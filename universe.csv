@@ -1,0 +1,36 @@
+symbol,name,sector
+RELIANCE,Reliance Industries,Energy
+TCS,Tata Consultancy Services,IT
+INFY,Infosys,IT
+HCLTECH,HCL Technologies,IT
+WIPRO,Wipro,IT
+HDFCBANK,HDFC Bank,Banks
+ICICIBANK,ICICI Bank,Banks
+SBIN,State Bank of India,Banks
+KOTAKBANK,Kotak Mahindra Bank,Banks
+AXISBANK,Axis Bank,Banks
+BAJFINANCE,Bajaj Finance,NBFC
+HINDUNILVR,Hindustan Unilever,FMCG
+ITC,ITC,FMCG
+BHARTIARTL,Bharti Airtel,Telecom
+LT,Larsen & Toubro,Infra
+ASIANPAINT,Asian Paints,Consumer
+MARUTI,Maruti Suzuki,Auto
+M&M,Mahindra & Mahindra,Auto
+TATAMOTORS,Tata Motors,Auto
+SUNPHARMA,Sun Pharma,Pharma
+DRREDDY,Dr Reddys Laboratories,Pharma
+CIPLA,Cipla,Pharma
+TITAN,Titan Company,Consumer
+ULTRACEMCO,UltraTech Cement,Cement
+NTPC,NTPC,Power
+POWERGRID,Power Grid Corp,Power
+TATASTEEL,Tata Steel,Metals
+VEDL,Vedanta,Metals
+COALINDIA,Coal India,Metals
+ONGC,ONGC,Energy
+ADANIPORTS,Adani Ports,Infra
+DLF,DLF,Realty
+HAL,Hindustan Aeronautics,Defence
+TRENT,Trent,Retail
+IRCTC,IRCTC,Services
