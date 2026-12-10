@@ -84,10 +84,10 @@ const sc = (x, lo, hi) => (x == null ? 40 : Math.round(Math.max(0, Math.min(1, (
 const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 
 // ---------- Fundamentals (Yahoo timeseries, no login needed) ----------
-const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
+const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS", "BasicEPS", "OperatingRevenue"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
 async function fund(sym) {
   const types = [...FQ.map((x) => "annual" + x), ...FA.map((x) => "annual" + x), ...FQ.map((x) => "quarterly" + x)].join(","), now = Math.floor(Date.now() / 1000);
-  const r = await fetch(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${sym}.NS?symbol=${sym}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`, YH);
+  const r = await fetch(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}.NS?symbol=${encodeURIComponent(sym)}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`, YH);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const o = {};
   for (const x of (await r.json())?.timeseries?.result || []) {
@@ -100,12 +100,12 @@ const cr = (v) => (v == null ? null : +(v / 1e7).toFixed(1)); // rupees -> crore
 const gr = (a, b) => (a != null && b != null && b > 0 ? +((a / b - 1) * 100).toFixed(1) : null);
 function rows(o, p) {
   return Object.keys(o).filter((d) => o[d][p + "TotalRevenue"] != null || o[d][p + "NetIncome"] != null).sort().map((d) => {
-    const g = (k) => o[d][p + k] ?? null;
+    const g = (k) => o[d][p + k] ?? (k === "DilutedEPS" ? o[d][p + "BasicEPS"] : k === "TotalRevenue" ? o[d][p + "OperatingRevenue"] : null) ?? null;
     return { d, rev: cr(g("TotalRevenue")), op: cr(g("OperatingIncome")), ni: cr(g("NetIncome")), eps: g("DilutedEPS") == null ? null : +g("DilutedEPS").toFixed(2), eq: cr(g("StockholdersEquity")), debt: cr(g("TotalDebt")), ocf: cr(g("OperatingCashFlow")), fcf: cr(g("FreeCashFlow")) };
   });
 }
 function metrics(q, a, price) {
-  const L = q.at(-1), P = q.at(-2), Y = q.length >= 5 ? q.at(-5) : null, A = a.at(-1), A0 = a.at(-2);
+  const L = q.at(-1), P = q.at(-2), Y = L ? q.find((x) => x.d.slice(5, 7) === L.d.slice(5, 7) && +x.d.slice(0, 4) === +L.d.slice(0, 4) - 1) : null, A = a.at(-1), A0 = a.at(-2);
   const sg = L && Y ? gr(L.rev, Y.rev) : A && A0 ? gr(A.rev, A0.rev) : null, pg = L && Y ? gr(L.ni, Y.ni) : A && A0 ? gr(A.ni, A0.ni) : null, qq = L && P ? gr(L.ni, P.ni) : null;
   const opm = L && L.rev && L.op != null ? +((L.op / L.rev) * 100).toFixed(1) : null;
   const opmY = opm != null && Y && Y.rev && Y.op != null ? +(opm - (Y.op / Y.rev) * 100).toFixed(1) : null;
@@ -195,6 +195,7 @@ async function analyse(sym) {
     symbol: sym, name: h.meta.longName || h.meta.shortName || sym, sector: "Other", partial: !fin,
     price: num(price), chg1d: num((price / c.at(-2) - 1) * 100), high52: num(hi), low52: num(lo),
     fromHigh: num(fromHigh, 1), fromLow: num(fromLow, 1),
+    eps: m.eps ?? null, opm: m.opm ?? null, opmY: m.opmY ?? null, npm: m.npm ?? null,
     pe: m.pe ?? null, roe: m.roe ?? null, de: m.de ?? null, promoter: null, salesGrowth: m.sg ?? null, profitGrowth: m.pg ?? null, profitQoQ: m.qq ?? null,
     rsi: num(rs, 0), above200, volSurge: num(volSurge), ret6m: num(ret6m, 1), relStrength: num(rel, 1), mcap: null,
     scores: { quality: fin ? quality : null, growth: fin ? growth : null, value: fin ? value : null, momentum, total },
@@ -269,7 +270,7 @@ export default {
       let sym = ""; try { sym = decodeURIComponent(p.slice(11)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
       if (limited(ip, 80)) return R({ error: "Too many requests. Try again in a minute." }, 429);
-      try { return R(await cached("s2:" + sym, 1800, () => analyse(sym))); }
+      try { return R(await cached("s3:" + sym, 1800, () => analyse(sym))); }
       catch (e) { return R({ error: "No data for " + sym }, 404); }
     }
 
