@@ -58,8 +58,8 @@ async function chart(t, range) {
   if (!r.ok) throw new Error("yahoo " + r.status);
   const x = (await r.json())?.chart?.result?.[0];
   if (!x || !x.timestamp) throw new Error("no data");
-  const q = x.indicators.quote[0], rows = x.timestamp.map((t, i) => ({ t, c: q.close[i], v: q.volume[i] || 0 })).filter((r) => typeof r.c === "number");
-  return { meta: x.meta || {}, c: rows.map((r) => r.c), v: rows.map((r) => r.v), t: rows.map((r) => r.t) };
+  const q = x.indicators.quote[0], rows = x.timestamp.map((t, i) => ({ t, o: q.open[i], h: q.high[i], l: q.low[i], c: q.close[i], v: q.volume[i] || 0 })).filter((r) => typeof r.c === "number");
+  return { meta: x.meta || {}, o: rows.map((r) => r.o), h: rows.map((r) => r.h), l: rows.map((r) => r.l), c: rows.map((r) => r.c), v: rows.map((r) => r.v), t: rows.map((r) => r.t) };
 }
 
 // ---------- Indicators ----------
@@ -199,7 +199,7 @@ async function analyse(sym) {
     rsi: num(rs, 0), above200, volSurge: num(volSurge), ret6m: num(ret6m, 1), relStrength: num(rel, 1), mcap: null,
     scores: { quality: fin ? quality : null, growth: fin ? growth : null, value: fin ? value : null, momentum, total },
     signals, fin, review: fin ? review(m, { rs, above200, signals, total }, fin.q) : null,
-    hist: { c: tail(c), d50: tail(d50), d200: tail(d200), v: h.v.slice(-250), t: h.t.slice(-250) },
+    hist: { o: tail(h.o), h: tail(h.h), l: tail(h.l), c: tail(c), d50: tail(d50), d200: tail(d200), v: h.v.slice(-250), t: h.t.slice(-250) },
   };
 }
 
@@ -222,6 +222,19 @@ async function ocr(rq, env, ip) {
   let list = []; try { list = JSON.parse(arr ? arr[0] : "[]"); } catch (e) {}
   const holdings = (Array.isArray(list) ? list : []).slice(0, 100).map((x) => ({ symbol: String((x && x.symbol) || "").toUpperCase().replace(/\.(NS|BO)$/, "").trim(), qty: +x.qty || 0, avg: +x.avg || 0 })).filter((x) => SYM.test(x.symbol) && x.qty > 0);
   return R({ holdings });
+}
+
+// ---------- News (Google News RSS, keyword scoring) ----------
+const POS = /\b(surges?|jumps?|rall(y|ies)|gains?|soars?|beats?|wins?|bags?|upgrades?|record|buyback|bonus|dividend|approval|rises?)\b/gi;
+const NEG = /\b(falls?|drops?|plunges?|slumps?|crash(es)?|miss(es)?|downgrades?|probe|fraud|penalty|raid|loss|resigns?|default|ban|sinks?|tanks?)\b/gi;
+async function news(q) {
+  const r = await fetch("https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + encodeURIComponent(q + " when:7d"));
+  if (!r.ok) throw new Error("news " + r.status);
+  const tag = (x, t) => ((new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(x) || [])[1] || "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+  return (await r.text()).split("<item>").slice(1).map((x) => {
+    const title = tag(x, "title"), link = tag(x, "link"), date = tag(x, "pubDate");
+    return { title, link: link.startsWith("https://") ? link : "", date, score: (title.match(POS) || []).length - (title.match(NEG) || []).length };
+  }).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 40);
 }
 
 // ---------- Router ----------
@@ -256,8 +269,15 @@ export default {
       let sym = ""; try { sym = decodeURIComponent(p.slice(11)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
       if (limited(ip, 80)) return R({ error: "Too many requests. Try again in a minute." }, 429);
-      try { return R(await cached("s:" + sym, 1800, () => analyse(sym))); }
+      try { return R(await cached("s2:" + sym, 1800, () => analyse(sym))); }
       catch (e) { return R({ error: "No data for " + sym }, 404); }
+    }
+
+    if (p === "/api/news") {
+      const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").slice(0, 80);
+      if (limited("n" + ip, 80)) return R({ error: "Too many requests" }, 429);
+      try { return R({ items: await cached("n:" + q, 900, () => news(q)) }); }
+      catch (e) { return R({ error: "News unavailable" }, 502); }
     }
 
     // Company name -> NSE symbol (used when a broker CSV has names instead of tickers)
