@@ -116,13 +116,35 @@ async function analyse(sym) {
   };
 }
 
+// ---------- Screenshot import (needs the ANTHROPIC_API_KEY secret) ----------
+const OCR_PROMPT = 'This is a screenshot of a stock portfolio or holdings page from an Indian broker app. Extract every holding. Reply with a JSON array only, no other text: [{"symbol":"NSE ticker in capitals without .NS (convert company names to NSE tickers)","qty":number,"avg":number or null}]. "avg" is the average buy price per share, null if not visible. Skip totals, indices and mutual funds. If nothing is readable reply [].';
+async function ocr(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  if (!env.ANTHROPIC_API_KEY) return R({ error: "Screenshot reading is not switched on yet. Upload a CSV instead, or add the ANTHROPIC_API_KEY secret (see README)." }, 501);
+  if (env.OCR_PASSCODE && rq.headers.get("x-passcode") !== env.OCR_PASSCODE) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (limited("ocr" + ip, 6)) return R({ error: "Too many uploads. Try again in a minute." }, 429);
+  const b = await rq.json().catch(() => null), m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec((b && b.image) || "");
+  if (!m || m[2].length > 6e6) return R({ error: "Please upload a JPG, PNG or WebP image under 4 MB." }, 400);
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 2000, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: OCR_PROMPT }] }] }),
+  });
+  if (!r.ok) return R({ error: "Could not read the screenshot right now. Please try a CSV." }, 502);
+  const j = await r.json().catch(() => ({})), txt = (j.content || []).map((x) => x.text || "").join(""), arr = /\[[\s\S]*\]/.exec(txt);
+  let list = []; try { list = JSON.parse(arr ? arr[0] : "[]"); } catch (e) {}
+  const holdings = (Array.isArray(list) ? list : []).slice(0, 100).map((x) => ({ symbol: String((x && x.symbol) || "").toUpperCase().replace(/\.(NS|BO)$/, "").trim(), qty: +x.qty || 0, avg: +x.avg || 0 })).filter((x) => SYM.test(x.symbol) && x.qty > 0);
+  return R({ holdings });
+}
+
 // ---------- Router ----------
 export default {
   async fetch(rq, env) {
     const url = new URL(rq.url), p = url.pathname;
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(rq);
-    if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
     const ip = rq.headers.get("cf-connecting-ip") || "x";
+    if (p === "/api/portfolio-image") return ocr(rq, env, ip);
+    if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
     if (p === "/api/health") return R({ ok: true, marketOpen: isOpen() });
 
@@ -146,9 +168,24 @@ export default {
     if (p.startsWith("/api/stock/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(11)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
-      if (limited(ip, 12)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      if (limited(ip, 80)) return R({ error: "Too many requests. Try again in a minute." }, 429);
       try { return R(await cached("s:" + sym, 1800, () => analyse(sym))); }
       catch (e) { return R({ error: "No data for " + sym }, 404); }
+    }
+
+    // Company name -> NSE symbol (used when a broker CSV has names instead of tickers)
+    if (p === "/api/resolve") {
+      const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").trim().slice(0, 60);
+      if (q.length < 2) return R({ error: "Bad query" }, 400);
+      if (limited(ip, 80)) return R({ error: "Too many requests" }, 429);
+      try {
+        const sym = await cached("r:" + q.toLowerCase(), 86400, async () => {
+          const r = await fetch("https://query1.finance.yahoo.com/v1/finance/search?quotesCount=8&newsCount=0&q=" + encodeURIComponent(q), YH);
+          const x = ((await r.json()).quotes || []).find((y) => y.symbol && y.symbol.endsWith(".NS") && (!y.quoteType || y.quoteType === "EQUITY"));
+          return x ? x.symbol.slice(0, -3) : "";
+        });
+        return sym ? R({ symbol: sym }) : R({ error: "No match" }, 404);
+      } catch (e) { return R({ error: "Lookup failed" }, 502); }
     }
 
     return R({ error: "Not found" }, 404);

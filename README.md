@@ -24,6 +24,23 @@ NSE stock analysis portal for **dalallens.juinaturals.com**, built the same way 
 
 No secrets, KV namespace or `ADMIN_PIN` are needed. This does not touch the juinaturals Worker.
 
+## Import your portfolio
+
+In the **Portfolio** tab, upload either:
+
+- **A CSV** from your broker (Zerodha, Groww, Upstox and similar). It works immediately, with no setup. Company names are matched to NSE symbols automatically.
+- **A screenshot** of your holdings. This needs one optional setup step in Cloudflare (**Worker > Settings > Variables and Secrets**):
+  - `ANTHROPIC_API_KEY` (secret): your Anthropic API key, used only to read the image.
+  - `OCR_PASSCODE` (secret, recommended): a passcode the site asks for once, so strangers cannot use your key.
+
+  Or from a terminal: `npx wrangler secret put ANTHROPIC_API_KEY`.
+
+Either way you review and edit the rows before they are added. Portfolios are stored in your own browser only.
+
+## If the stock list looks empty
+
+The list and signals come from `public/data.json`, which the GitHub Action creates. Until it has run, the portal builds a live technical analysis of the stocks in `universe.csv` on every visit (takes about a minute and says so at the top). Result performers, rebounds and red flags need fundamentals, so they appear only after the Action has run. Check **GitHub > Actions > Update market data**: it must have run once, and workflow permissions must be *Read and write*.
+
 ## Local test
 
 ```sh

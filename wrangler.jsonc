@@ -1,6 +1,7 @@
 {
   "name": "dalallens",
   "main": "worker.js",
+  "keep_vars": true,
   "compatibility_date": "2025-11-22",
   "assets": {
     "directory": "./dist",
