@@ -18,12 +18,12 @@ function isOpen() {
 }
 
 // Edge cache (works on custom domains; silently skipped on workers.dev)
-async function cached(key, ttl, fn) {
+async function cached(key, ttl, fn, keep = () => true) {
   const c = caches.default, k = new Request("https://dalallens.cache/" + encodeURIComponent(key));
   const hit = await c.match(k);
   if (hit) return hit.json();
   const v = await fn();
-  await c.put(k, new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + ttl } }));
+  if (keep(v)) await c.put(k, new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": "public, max-age=" + ttl } }));
   return v;
 }
 
@@ -37,9 +37,13 @@ function limited(ip, max) {
 }
 
 // ---------- Yahoo Finance ----------
+async function yf(u) {
+  const r = await fetch(u, YH);
+  return r.ok || r.status === 404 ? r : fetch(u.replace("query1.", "query2."), YH);
+}
 async function spark(tickers) {
   const u = "https://query1.finance.yahoo.com/v8/finance/spark?range=5d&interval=1d&symbols=" + tickers.map(encodeURIComponent).join(",");
-  const r = await fetch(u, YH);
+  const r = await yf(u);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const j = await r.json(), out = {};
   // Yahoo has used two response shapes for this endpoint; accept both.
@@ -54,7 +58,7 @@ async function spark(tickers) {
 }
 
 async function chart(t, range) {
-  const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=${range}&interval=1d`, YH);
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=${range}&interval=1d`);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const x = (await r.json())?.chart?.result?.[0];
   if (!x || !x.timestamp) throw new Error("no data");
@@ -87,7 +91,7 @@ const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS", "BasicEPS", "OperatingRevenue"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
 async function fund(sym) {
   const types = [...FQ.map((x) => "annual" + x), ...FA.map((x) => "annual" + x), ...FQ.map((x) => "quarterly" + x)].join(","), now = Math.floor(Date.now() / 1000);
-  const r = await fetch(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}.NS?symbol=${encodeURIComponent(sym)}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`, YH);
+  const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}.NS?symbol=${encodeURIComponent(sym)}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const o = {};
   for (const x of (await r.json())?.timeseries?.result || []) {
@@ -228,14 +232,22 @@ async function ocr(rq, env, ip) {
 // ---------- News (Google News RSS, keyword scoring) ----------
 const POS = /\b(surges?|jumps?|rall(y|ies)|gains?|soars?|beats?|wins?|bags?|upgrades?|record|buyback|bonus|dividend|approval|rises?)\b/gi;
 const NEG = /\b(falls?|drops?|plunges?|slumps?|crash(es)?|miss(es)?|downgrades?|probe|fraud|penalty|raid|loss|resigns?|default|ban|sinks?|tanks?)\b/gi;
-async function news(q) {
-  const r = await fetch("https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + encodeURIComponent(q + " when:7d"));
+const FEEDS = ["https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms", "https://www.livemint.com/rss/markets"];
+async function rss(u) {
+  const r = await fetch(u, { headers: { "user-agent": YH.headers["user-agent"] } });
   if (!r.ok) throw new Error("news " + r.status);
-  const tag = (x, t) => ((new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(x) || [])[1] || "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+  const tag = (x, t) => ((new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(x) || [])[1] || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").trim();
   return (await r.text()).split("<item>").slice(1).map((x) => {
     const title = tag(x, "title"), link = tag(x, "link"), date = tag(x, "pubDate");
     return { title, link: link.startsWith("https://") ? link : "", date, score: (title.match(POS) || []).length - (title.match(NEG) || []).length };
-  }).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 40);
+  });
+}
+async function news(q) {
+  const stock = / share$/.test(q), word = q.split(" ")[0].toLowerCase();
+  const got = await Promise.allSettled(["https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + encodeURIComponent(q + " when:7d"), ...FEEDS].map(rss));
+  const seen = new Set(), all = got.flatMap((g, i) => (g.status !== "fulfilled" ? [] : i && stock ? g.value.filter((x) => x.title.toLowerCase().includes(word)) : g.value));
+  if (!all.length) throw new Error("no news");
+  return all.filter((x) => x.title && !seen.has(x.title) && seen.add(x.title) && !(Date.now() - new Date(x.date) > 7 * 864e5)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 40);
 }
 
 // ---------- Router ----------
@@ -250,10 +262,10 @@ export default {
     if (p === "/api/health") return R({ ok: true, marketOpen: isOpen() });
 
     if (p === "/api/quotes") {
-      const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 80);
+      const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
       const tk = [...syms.map((s) => s + ".NS"), ...Object.keys(IDX)];
       try {
-        const q = await cached("q:" + [...tk].sort().join(","), 45, async () => {
+        const q = await cached("q:" + [...tk].sort().join(","), 15, async () => {
           const chunks = [];
           for (let i = 0; i < tk.length; i += 20) chunks.push(tk.slice(i, i + 20));
           return Object.assign({}, ...(await Promise.all(chunks.map((c) => spark(c).catch(() => ({}))))));
@@ -269,9 +281,9 @@ export default {
     if (p.startsWith("/api/stock/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(11)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
-      if (limited(ip, 80)) return R({ error: "Too many requests. Try again in a minute." }, 429);
-      try { return R(await cached("s3:" + sym, 1800, () => analyse(sym))); }
-      catch (e) { return R({ error: "No data for " + sym }, 404); }
+      if (limited(ip, 400)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try { return R(await cached("s4:" + sym, 1800, () => analyse(sym), (v) => !v.partial)); }
+      catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
     }
 
     if (p === "/api/news") {
