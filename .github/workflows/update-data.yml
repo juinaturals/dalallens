@@ -3,19 +3,37 @@ on:
   schedule: [{cron: "30 11 * * 1-5"}]
   workflow_dispatch:
 permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt && python scripts/fetch_data.py
       - run: python scripts/fetch_all.py
         continue-on-error: true
+        timeout-minutes: 25
       - run: python scripts/fetch_events.py
         continue-on-error: true
+        timeout-minutes: 10
+      - run: node scripts/scan.mjs
+        continue-on-error: true
+        timeout-minutes: 20
+      - run: node scripts/backtest.mjs
+        continue-on-error: true
+        timeout-minutes: 15
       - run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git add public/*.json
-          git diff --cached --quiet || (git commit -m "data update" && git push)
+          git diff --cached --quiet && exit 0
+          git commit -m "data update"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs && git push && exit 0
+            git rebase --abort || true
+            sleep 15
+          done
+          exit 1
