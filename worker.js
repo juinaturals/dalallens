@@ -6,7 +6,8 @@
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
-const SYM = /^[A-Z0-9&-]{1,20}$/;
+const SYM = /^[A-Z0-9&-]{1,20}(\.BO)?$/;
+const tk = (s) => (s.endsWith(".BO") ? s : s + ".NS");
 const YH = { headers: { "user-agent": "Mozilla/5.0 (compatible; DalalLens/1.0)", accept: "application/json" } };
 const IDX = { "^NSEI": "Nifty 50", "^NSEBANK": "Bank Nifty", "^BSESN": "Sensex", "^INDIAVIX": "India VIX" };
 const num = (x, d = 2) => (typeof x === "number" && isFinite(x) ? +x.toFixed(d) : null);
@@ -91,7 +92,7 @@ const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS", "BasicEPS", "OperatingRevenue"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
 async function fund(sym) {
   const types = [...FQ.map((x) => "annual" + x), ...FA.map((x) => "annual" + x), ...FQ.map((x) => "quarterly" + x)].join(","), now = Math.floor(Date.now() / 1000);
-  const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(sym)}.NS?symbol=${encodeURIComponent(sym)}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`);
+  const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(tk(sym))}?symbol=${encodeURIComponent(tk(sym))}&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const o = {};
   for (const x of (await r.json())?.timeseries?.result || []) {
@@ -164,7 +165,7 @@ function review(m, t, q) {
 
 async function analyse(sym) {
   const [h, n6, fd] = await Promise.all([
-    chart(sym + ".NS", "2y"),
+    chart(tk(sym), "2y"),
     cached("nifty6", 3600, async () => { const x = await chart("^NSEI", "1y"); return x.c.length > 126 ? (x.c.at(-1) / x.c.at(-126) - 1) * 100 : null; }),
     fund(sym).catch(() => null),
   ]);
@@ -250,6 +251,29 @@ async function news(q) {
   return all.filter((x) => x.title && !seen.has(x.title) && seen.add(x.title) && !(Date.now() - new Date(x.date) > 7 * 864e5)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 40);
 }
 
+// ---------- Full history ----------
+const IS = "TotalRevenue OperatingRevenue CostOfRevenue GrossProfit OperatingExpense OperatingIncome EBITDA EBIT InterestExpense InterestIncome OtherIncomeExpense PretaxIncome TaxProvision NetIncome BasicEPS DilutedEPS DilutedAverageShares ReconciledDepreciation".split(" ");
+const BS = "TotalAssets CurrentAssets CashAndCashEquivalents AccountsReceivable Inventory NetPPE Goodwill TotalLiabilitiesNetMinorityInterest CurrentLiabilities AccountsPayable TotalDebt NetDebt StockholdersEquity RetainedEarnings WorkingCapital OperatingCashFlow InvestingCashFlow FinancingCashFlow CapitalExpenditure FreeCashFlow".split(" ");
+async function history(sym) {
+  const t = encodeURIComponent(tk(sym)), now = Math.floor(Date.now() / 1000);
+  const get = async (p) => {
+    const types = [...IS, ...BS].map((x) => p + x).join(",");
+    const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${t}?symbol=${t}&type=${types}&merge=false&period1=493590046&period2=${now}`);
+    if (!r.ok) throw new Error("yahoo " + r.status);
+    const o = {};
+    for (const x of (await r.json())?.timeseries?.result || []) {
+      const k = x.meta?.type?.[0];
+      for (const e of (k && x[k]) || []) if (typeof e?.reportedValue?.raw === "number") (o[e.asOfDate] ||= {})[k.slice(p.length)] = e.reportedValue.raw;
+    }
+    return o;
+  };
+  const [quarterly, annual, r] = await Promise.all([get("quarterly"), get("annual"), yf(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=max&interval=1mo&events=div,splits`)]);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const ev = (await r.json())?.chart?.result?.[0]?.events || {};
+  const list = (o, f) => Object.values(o || {}).sort((a, b) => b.date - a.date).map((e) => [new Date((e.date + 19800) * 1000).toISOString().slice(0, 10), f(e)]);
+  return { quarterly, annual, dividends: list(ev.dividends, (e) => e.amount), splits: list(ev.splits, (e) => e.splitRatio) };
+}
+
 // ---------- Router ----------
 export default {
   async fetch(rq, env) {
@@ -263,7 +287,7 @@ export default {
 
     if (p === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
-      const tk = [...syms.map((s) => s + ".NS"), ...Object.keys(IDX)];
+      const tk = [...syms.map(tk), ...Object.keys(IDX)];
       try {
         const q = await cached("q:" + [...tk].sort().join(","), 15, async () => {
           const chunks = [];
@@ -272,7 +296,7 @@ export default {
         });
         return R({
           asOf: new Date().toISOString(), marketOpen: isOpen(),
-          quotes: Object.fromEntries(syms.filter((s) => q[s + ".NS"]).map((s) => [s, { price: num(q[s + ".NS"][0]), chg: num(q[s + ".NS"][1]) }])),
+          quotes: Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]) }])),
           indices: Object.entries(IDX).filter(([t]) => q[t]).map(([t, n]) => ({ name: n, price: num(q[t][0]), chg: num(q[t][1]) })),
         });
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
@@ -291,6 +315,14 @@ export default {
       if (limited("n" + ip, 80)) return R({ error: "Too many requests" }, 429);
       try { return R({ items: await cached("n:" + q, 900, () => news(q)) }); }
       catch (e) { return R({ error: "News unavailable" }, 502); }
+    }
+
+    if (p.startsWith("/api/history/")) {
+      let sym = ""; try { sym = decodeURIComponent(p.slice(13)).toUpperCase(); } catch (e) {}
+      if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+      if (limited("h" + ip, 60)) return R({ error: "Too many requests" }, 429);
+      try { return R(await cached("h:" + sym, 21600, () => history(sym))); }
+      catch (e) { return R({ error: "History unavailable" }, 503); }
     }
 
     if (p === "/api/indices") {
