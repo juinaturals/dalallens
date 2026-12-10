@@ -151,6 +151,8 @@ def main():
     stocks, failed = [], []
     with open(ROOT / "universe.csv", newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    (OUT.parent / "universe.json").write_text(json.dumps([{k: r[k].strip() for k in ("symbol", "name", "sector")} for r in rows], separators=(",", ":")), encoding="utf-8")
     for i, row in enumerate(rows, 1):
         sym = row["symbol"].strip()
         try:
