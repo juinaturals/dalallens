@@ -189,7 +189,7 @@ hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e)
 async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;$("lkm").textContent="Analysing "+s+"… up to 20 seconds";
 try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}render();openS(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
-const SYMRE=/^[A-Z0-9&-]{1,20}$/;
+const SYMRE=/^[A-Z0-9&-]{1,20}(\.BO)?$/;
 const cleanSym=s=>String(s||"").toUpperCase().replace(/^(NSE|BSE):/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM)$/,"").trim();
 const nm=v=>{const n=parseFloat(String(v||"").replace(/[₹,\s]/g,""));return isFinite(n)?n:0};
 function pd(v){v=String(v||"").trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):""}
