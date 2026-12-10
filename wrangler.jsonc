@@ -1,0 +1,13 @@
+{
+  "name": "dalallens",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-22",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [
+    { "pattern": "dalallens.juinaturals.com", "custom_domain": true }
+  ]
+}

@@ -1,52 +1,48 @@
 # DalalLens
 
-Free, self-updating NSE stock analysis portal. A Python script pulls data from Yahoo Finance, scores every stock, and a GitHub Action refreshes it each weekday. The site is plain static HTML hosted on GitHub Pages, so there is no server to pay for.
+NSE stock analysis portal for **dalallens.juinaturals.com**, built the same way as Jui Naturals: a Cloudflare Worker deployed from GitHub with Wrangler.
 
 > For analysis and education only. Not investment advice. Not SEBI registered. Data may be delayed or wrong.
 
-## Features
+## How it works
 
-- **Screener:** presets (Top scored, Quality, Growth, Value, Momentum), PE / ROE / D/E filters, search, sortable columns, watchlist, CSV export
-- **Scores (0-100):** quality, growth, value, momentum, plus a blended total
-- **Signals:** result performers, rebound candidates, possibly bottoming, 52-week breakouts, golden cross, red flags
-- **Stock detail:** price chart with 50 and 200-day averages, key ratios, relative strength vs Nifty
-- **Portfolio:** P&L, XIRR (with buy dates), sector allocation, portfolio score, concentration and red-flag warnings. Stored only in your browser.
-- **Sectors:** average score, PE, profit growth, share of stocks above the 200-day average
+- `public/index.html` is the portal (screener, signals, portfolio, sectors, stock detail charts).
+- `public/data.json` holds daily fundamentals, scores and signals. A GitHub Action (`scripts/fetch_data.py`, yfinance) rebuilds it at 17:00 IST on weekdays and commits it; Cloudflare then redeploys automatically.
+- `worker.js` serves the site and a live API: `/api/quotes` (prices about 15 min delayed, plus Nifty, Bank Nifty, Sensex, VIX) and `/api/stock/SYMBOL` (technical analysis of any NSE stock).
+- `npm run build` copies `public/` to `dist/`, like the storefront.
 
-## Setup (10 minutes)
+## Deploy (same as juinaturals)
 
-1. Create a new GitHub repository and upload everything in this folder (keep the structure, including `.github/`).
-2. **Settings > Pages:** Source = *Deploy from a branch*, Branch = `main`, Folder = `/docs`.
-3. **Settings > Actions > General > Workflow permissions:** choose *Read and write permissions*.
-4. **Actions tab > Update market data > Run workflow** to fetch data the first time.
-5. Open `https://<your-username>.github.io/<repo-name>/`.
+1. Create a **new GitHub repo** (for example `juinaturals/dalallens`) and upload everything in this folder, keeping `.github/`.
+2. In GitHub: **Settings > Actions > General > Workflow permissions > Read and write**.
+3. In Cloudflare: **Workers & Pages > Create > Import a repository**, pick the new repo, branch `main`, repository root.
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+4. `wrangler.jsonc` already attaches the custom domain `dalallens.juinaturals.com`. This needs juinaturals.com to be a zone in the same Cloudflare account. If the deploy complains that a DNS record for that hostname already exists, delete that record and redeploy, or remove the `routes` block and add the domain under **Settings > Domains & Routes** instead.
+5. In GitHub **Actions > Update market data > Run workflow** once. It commits `public/data.json`, Cloudflare redeploys, and the portal fills with data.
+6. Test `https://dalallens.juinaturals.com/` and `/api/health`.
 
-It then refreshes automatically at 17:00 IST on weekdays.
+No secrets, KV namespace or `ADMIN_PIN` are needed. This does not touch the juinaturals Worker.
 
-## Run locally
+## Local test
 
-```bash
-pip install -r requirements.txt
-python scripts/fetch_data.py
-cd docs && python -m http.server 8000   # open http://localhost:8000
+```sh
+npm run build
+npx wrangler dev
 ```
 
 ## Add more stocks
 
-Edit `universe.csv` (`symbol,name,sector`) using NSE symbols without the `.NS` suffix. Around 100 to 200 stocks is fine; the script waits 0.6s between stocks to stay polite, so large lists take longer.
+Edit `universe.csv` (`symbol,name,sector`, NSE symbols without `.NS`). Anyone can also type any NSE symbol into "Analyse any NSE stock" in the Screener tab (technicals only; remembered in their browser).
 
 ## Known limits
 
-- Yahoo Finance via `yfinance` is unofficial and can break or rate-limit. Failed symbols are listed in `data.json`.
-- Quarterly growth uses Yahoo's last 4-5 quarters. If unavailable it falls back to Yahoo's growth fields, and some stocks will show blanks.
-- "Promoter" uses Yahoo's insider holding, which can differ from NSE shareholding patterns. Promoter holding *change* is not included yet.
-- Signals are rule-based and fail often. Treat them as a shortlist for your own research.
-- For serious reliability, swap `fetch_data.py` for a broker API (Zerodha Kite, Upstox, Angel One) or a licensed data vendor. The frontend only needs the `data.json` format.
+- Yahoo Finance is free and unofficial: prices are about 15 minutes delayed and can occasionally fail. Failed stocks are listed in `data.json`.
+- Stocks outside the daily list get technicals only (no PE, ROE, growth or quality score).
+- Promoter holding is Yahoo's insider figure; promoter changes are not tracked.
+- Signals are rules that surface candidates for your own research and fail often.
+- For true real-time ticks, use a broker API (Zerodha Kite Connect, Upstox, Angel One).
 
-## Ideas to extend
+## Next ideas
 
-- NSE bulk/block deals and FII/DII flows
-- Backtesting the signals
-- Price alerts through Telegram (add a step in the workflow)
-- Earnings calendar and result-date tracker
-- Peer comparison and DCF calculator
+KV-backed login so portfolios sync across devices, price alerts to WhatsApp or Telegram (same pattern as your OTP code), NSE bulk and block deals, FII/DII flows, signal backtesting.
