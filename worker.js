@@ -293,6 +293,12 @@ export default {
       catch (e) { return R({ error: "News unavailable" }, 502); }
     }
 
+    if (p === "/api/indices") {
+      const list = [["^NSEI", "Nifty 50"], ["^CRSLDX", "Nifty 500"], ["^BSESN", "Sensex"], ["^NSMIDCP", "Nifty Next 50"], ["^NSEBANK", "Bank Nifty"]];
+      const got = await cached("idx", 3600, async () => (await Promise.allSettled(list.map(async ([t, name]) => ({ name, c: (await chart(t, "1y")).c })))).filter((x) => x.status === "fulfilled").map((x) => x.value), (v) => v.length > 0);
+      return R({ indices: got });
+    }
+
     // Company name -> NSE symbol (used when a broker CSV has names instead of tickers)
     if (p === "/api/resolve") {
       const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").trim().slice(0, 60);
