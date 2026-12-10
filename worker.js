@@ -58,8 +58,8 @@ async function chart(t, range) {
   if (!r.ok) throw new Error("yahoo " + r.status);
   const x = (await r.json())?.chart?.result?.[0];
   if (!x || !x.timestamp) throw new Error("no data");
-  const q = x.indicators.quote[0], rows = x.timestamp.map((_, i) => ({ c: q.close[i], v: q.volume[i] || 0 })).filter((r) => typeof r.c === "number");
-  return { meta: x.meta || {}, c: rows.map((r) => r.c), v: rows.map((r) => r.v) };
+  const q = x.indicators.quote[0], rows = x.timestamp.map((t, i) => ({ t, c: q.close[i], v: q.volume[i] || 0 })).filter((r) => typeof r.c === "number");
+  return { meta: x.meta || {}, c: rows.map((r) => r.c), v: rows.map((r) => r.v), t: rows.map((r) => r.t) };
 }
 
 // ---------- Indicators ----------
@@ -83,10 +83,86 @@ function rsi(c, n = 14) {
 const sc = (x, lo, hi) => (x == null ? 40 : Math.round(Math.max(0, Math.min(1, (x - lo) / (hi - lo))) * 100));
 const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 
+// ---------- Fundamentals (Yahoo timeseries, no login needed) ----------
+const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
+async function fund(sym) {
+  const types = [...FQ.map((x) => "annual" + x), ...FA.map((x) => "annual" + x), ...FQ.map((x) => "quarterly" + x)].join(","), now = Math.floor(Date.now() / 1000);
+  const r = await fetch(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${sym}.NS?symbol=${sym}.NS&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`, YH);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const o = {};
+  for (const x of (await r.json())?.timeseries?.result || []) {
+    const t = x.meta?.type?.[0];
+    if (t && x[t]) for (const e of x[t]) if (e && typeof e.reportedValue?.raw === "number") (o[e.asOfDate] ||= {})[t] = e.reportedValue.raw;
+  }
+  return o;
+}
+const cr = (v) => (v == null ? null : +(v / 1e7).toFixed(1)); // rupees -> crore
+const gr = (a, b) => (a != null && b != null && b > 0 ? +((a / b - 1) * 100).toFixed(1) : null);
+function rows(o, p) {
+  return Object.keys(o).filter((d) => o[d][p + "TotalRevenue"] != null || o[d][p + "NetIncome"] != null).sort().map((d) => {
+    const g = (k) => o[d][p + k] ?? null;
+    return { d, rev: cr(g("TotalRevenue")), op: cr(g("OperatingIncome")), ni: cr(g("NetIncome")), eps: g("DilutedEPS") == null ? null : +g("DilutedEPS").toFixed(2), eq: cr(g("StockholdersEquity")), debt: cr(g("TotalDebt")), ocf: cr(g("OperatingCashFlow")), fcf: cr(g("FreeCashFlow")) };
+  });
+}
+function metrics(q, a, price) {
+  const L = q.at(-1), P = q.at(-2), Y = q.length >= 5 ? q.at(-5) : null, A = a.at(-1), A0 = a.at(-2);
+  const sg = L && Y ? gr(L.rev, Y.rev) : A && A0 ? gr(A.rev, A0.rev) : null, pg = L && Y ? gr(L.ni, Y.ni) : A && A0 ? gr(A.ni, A0.ni) : null, qq = L && P ? gr(L.ni, P.ni) : null;
+  const opm = L && L.rev && L.op != null ? +((L.op / L.rev) * 100).toFixed(1) : null;
+  const opmY = opm != null && Y && Y.rev && Y.op != null ? +(opm - (Y.op / Y.rev) * 100).toFixed(1) : null;
+  const npm = L && L.rev && L.ni != null ? +((L.ni / L.rev) * 100).toFixed(1) : null;
+  const e4 = q.slice(-4), full = e4.length === 4;
+  const eps = full && e4.every((x) => x.eps != null) ? e4.reduce((s, x) => s + x.eps, 0) : A?.eps ?? null;
+  const ni4 = full && e4.every((x) => x.ni != null) ? e4.reduce((s, x) => s + x.ni, 0) : A?.ni ?? null;
+  return {
+    sg, pg, qq, opm, opmY, npm, eps,
+    pe: eps > 0 ? +(price / eps).toFixed(1) : null,
+    roe: ni4 != null && A?.eq > 0 ? +((ni4 / A.eq) * 100).toFixed(1) : null,
+    de: A?.debt != null && A.eq > 0 ? +(A.debt / A.eq).toFixed(2) : null,
+    cc: A?.ocf != null && A.ni > 0 ? +(A.ocf / A.ni).toFixed(2) : null,
+    fcf: A?.fcf ?? null,
+  };
+}
+function review(m, t, q) {
+  const good = [], bad = [], miss = [], steps = [], f1 = (x) => x.toFixed(1);
+  if (m.sg != null) { if (m.sg >= 15) good.push(`Sales grew ${f1(m.sg)}% YoY, a strong top line.`); else if (m.sg < 0) bad.push(`Sales fell ${f1(-m.sg)}% YoY.`); else if (m.sg < 12) miss.push(`Sales growth of ${f1(m.sg)}% is below the 12% bar for growth stocks.`); }
+  if (m.pg != null) { if (m.pg >= 20) good.push(`Net profit grew ${f1(m.pg)}% YoY.`); else if (m.pg < 0) bad.push(`Net profit fell ${f1(-m.pg)}% YoY.`); else if (m.pg < 15) miss.push(`Profit growth of ${f1(m.pg)}% is below the 15% bar.`); }
+  if (m.sg != null && m.pg != null) {
+    if (m.pg > m.sg + 10 && m.pg > 0) good.push("Profit is growing much faster than sales, which points to operating leverage.");
+    if (m.sg > 5 && m.pg < 0) bad.push("Sales are up but profit is down: costs, interest or one-offs are eating the gains.");
+  }
+  if (m.qq != null && m.qq < -10) bad.push(`Profit dropped ${f1(-m.qq)}% versus the previous quarter.`);
+  const ni = q.slice(-4).map((x) => x.ni);
+  if (ni.length === 4 && ni.every((x) => x != null) && ni[0] > ni[1] && ni[1] > ni[2] && ni[2] > ni[3]) bad.push("Net profit has fallen three quarters in a row.");
+  if (m.opmY != null) { if (m.opmY >= 1) good.push(`Operating margin expanded ${f1(m.opmY)} points to ${f1(m.opm)}%.`); else if (m.opmY <= -1) bad.push(`Operating margin shrank ${f1(-m.opmY)} points to ${f1(m.opm)}%.`); }
+  if (m.npm != null && m.npm < 0) bad.push("The company made a net loss in the latest quarter.");
+  if (m.roe != null) { if (m.roe >= 15) good.push(`ROE of ${f1(m.roe)}% shows efficient use of shareholder money.`); else if (m.roe < 10) miss.push(`ROE of ${f1(m.roe)}% is below the 15% quality bar.`); }
+  if (m.de != null) { if (m.de > 2) bad.push(`Debt/Equity of ${m.de} is high. (Normal for banks and NBFCs, which should be judged on asset quality instead.)`); else if (m.de > 1) miss.push(`Debt/Equity of ${m.de} is above the comfort level of 1.`); else if (m.de <= 0.5) good.push(`Low leverage (Debt/Equity ${m.de}).`); }
+  if (m.cc != null && m.cc < 0.7) miss.push(`Operating cash flow is only ${m.cc}x net profit, so profits are not fully turning into cash.`);
+  if (m.fcf != null && m.fcf < 0) miss.push("Free cash flow is negative; growth is being funded by cash burn or borrowing.");
+  if (m.pe != null) {
+    const peg = m.pg > 0 ? m.pe / m.pg : null;
+    if (m.pe > 50) miss.push(`PE of ${m.pe} is rich and needs sustained 25%+ earnings growth.`);
+    if (peg != null && peg < 1) good.push(`PEG of ${peg.toFixed(1)} suggests growth is cheap for the price.`);
+    else if (peg != null && peg > 2) miss.push(`PEG of ${peg.toFixed(1)} means you pay a lot for each point of growth.`);
+  }
+  if (t.above200) good.push("Price is above the 200-day average: the long-term trend is up."); else bad.push("Price is below the 200-day average: the long-term trend is down.");
+  if (t.rs >= 70) miss.push(`RSI ${Math.round(t.rs)} is overbought; a pullback is common after this.`);
+  if (bad.length >= 2) steps.push("Read the latest earnings call to separate one-off causes from lasting problems.");
+  if (m.opmY != null && m.opmY <= -1) steps.push("Compare margins with the two closest peers and check commentary on input costs and pricing power.");
+  if (m.pe > 40 && (m.pg == null || m.pg < 20)) steps.push("Avoid adding at this valuation. Wait for a correction toward the 50-day average or a stronger quarter.");
+  if (good.length >= 4 && bad.length === 0) steps.push("Shortlist for deeper research: read the annual report, check promoter pledging and the order book, and consider staggered entries.");
+  if (t.signals.includes("rebound") || t.signals.includes("bottoming")) steps.push("Wait for confirmation: a close above the 50-day average on rising volume, with a stop below the recent low.");
+  if (t.rs <= 30) steps.push(`RSI ${Math.round(t.rs)} is oversold: a bounce is possible, but wait for a close above the 20-day high before acting.`);
+  if (!t.above200) steps.push("If you hold it, review position size and set an exit level. Do not average down without a clear thesis.");
+  steps.push("Check the next result date, promoter pledging and bulk/block deals on NSE and BSE before acting.");
+  return { verdict: t.total >= 70 ? "Strong" : t.total >= 55 ? "Healthy" : t.total >= 40 ? "Mixed" : "Weak", good, bad, miss, steps };
+}
+
 async function analyse(sym) {
-  const [h, n6] = await Promise.all([
+  const [h, n6, fd] = await Promise.all([
     chart(sym + ".NS", "2y"),
     cached("nifty6", 3600, async () => { const x = await chart("^NSEI", "1y"); return x.c.length > 126 ? (x.c.at(-1) / x.c.at(-126) - 1) * 100 : null; }),
+    fund(sym).catch(() => null),
   ]);
   const c = h.c;
   if (c.length < 120) throw new Error("not enough history");
@@ -97,22 +173,33 @@ async function analyse(sym) {
   const fromHigh = (price / hi - 1) * 100, fromLow = (price / lo - 1) * 100, above200 = d200.at(-1) != null && price > d200.at(-1);
   const momentum = Math.round(0.3 * (above200 ? 100 : 0) + 0.25 * sc(rs, 40, 65) + 0.2 * sc(rel, -10, 25) + 0.25 * sc(fromHigh, -40, 0));
 
+  let fin = null, m = {};
+  if (fd) { const q = rows(fd, "quarterly").slice(-8), a = rows(fd, "annual").slice(-5); if (q.length || a.length) { fin = { q, a }; m = metrics(q, a, price); } }
+  const quality = Math.round(0.5 * sc(m.roe, 5, 25) + 0.5 * sc(m.de == null ? null : -m.de, -2, 0)), growth = Math.round(0.5 * sc(m.sg, -5, 25) + 0.5 * sc(m.pg, -10, 40)), value = m.pe > 0 ? sc(-m.pe, -50, -10) : 30;
+  const total = fin ? Math.round(0.3 * quality + 0.3 * growth + 0.2 * value + 0.2 * momentum) : momentum;
+
   const signals = [];
   if (fromLow <= 15 && rs >= 30 && rs <= 55 && Math.min(...c.slice(-20)) > Math.min(...c.slice(-60, -20))) signals.push("bottoming");
   if (price >= 0.97 * hi && (volSurge || 0) >= 1.3) signals.push("breakout");
   let cross = false;
   for (let i = c.length - 15; i < c.length; i++) if (d50[i] != null && d200[i] != null && d50[i - 1] != null && d200[i - 1] != null && d50[i] > d200[i] && d50[i - 1] <= d200[i - 1]) cross = true;
   if (cross && d50.at(-1) > d200.at(-1)) signals.push("golden_cross");
+  if (fin) {
+    if (m.sg != null && m.pg != null && m.sg >= 15 && m.pg >= 20 && (m.qq == null || m.qq > 0)) signals.push("result_performer");
+    if (fromHigh <= -35 && (m.qq || 0) > 0 && rs >= 40 && price > d50.at(-1)) signals.push("rebound");
+    if ((m.pg != null && m.pg <= -25) || (m.de != null && m.de > 1.5 && (m.qq || 0) < 0)) signals.push("red_flag");
+  }
 
   const tail = (a) => a.slice(-250).map((x) => num(x));
   return {
-    symbol: sym, name: h.meta.longName || h.meta.shortName || sym, sector: "Other", partial: true,
+    symbol: sym, name: h.meta.longName || h.meta.shortName || sym, sector: "Other", partial: !fin,
     price: num(price), chg1d: num((price / c.at(-2) - 1) * 100), high52: num(hi), low52: num(lo),
     fromHigh: num(fromHigh, 1), fromLow: num(fromLow, 1),
-    pe: null, roe: null, de: null, promoter: null, salesGrowth: null, profitGrowth: null, profitQoQ: null,
+    pe: m.pe ?? null, roe: m.roe ?? null, de: m.de ?? null, promoter: null, salesGrowth: m.sg ?? null, profitGrowth: m.pg ?? null, profitQoQ: m.qq ?? null,
     rsi: num(rs, 0), above200, volSurge: num(volSurge), ret6m: num(ret6m, 1), relStrength: num(rel, 1), mcap: null,
-    scores: { quality: null, growth: null, value: null, momentum, total: momentum },
-    signals, hist: { c: tail(c), d50: tail(d50), d200: tail(d200) },
+    scores: { quality: fin ? quality : null, growth: fin ? growth : null, value: fin ? value : null, momentum, total },
+    signals, fin, review: fin ? review(m, { rs, above200, signals, total }, fin.q) : null,
+    hist: { c: tail(c), d50: tail(d50), d200: tail(d200), v: h.v.slice(-250), t: h.t.slice(-250) },
   };
 }
 
