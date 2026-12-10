@@ -4,6 +4,8 @@
 //   GET /api/stock/PIDILITIND          on-demand technical analysis of any NSE stock
 // Daily fundamentals come from public/data.json, built by the GitHub Action.
 
+import "./public/engine.js";
+
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
 const SYM = /^[A-Z0-9&-]{1,20}(\.BO)?$/;
@@ -287,11 +289,11 @@ export default {
 
     if (p === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
-      const tk = [...syms.map(tk), ...Object.keys(IDX)];
+      const tks = [...syms.map(tk), ...Object.keys(IDX)];
       try {
-        const q = await cached("q:" + [...tk].sort().join(","), 15, async () => {
+        const q = await cached("q:" + [...tks].sort().join(","), 15, async () => {
           const chunks = [];
-          for (let i = 0; i < tk.length; i += 20) chunks.push(tk.slice(i, i + 20));
+          for (let i = 0; i < tks.length; i += 20) chunks.push(tks.slice(i, i + 20));
           return Object.assign({}, ...(await Promise.all(chunks.map((c) => spark(c).catch(() => ({}))))));
         });
         return R({
@@ -308,6 +310,22 @@ export default {
       if (limited(ip, 400)) return R({ error: "Too many requests. Try again in a minute." }, 429);
       try { return R(await cached("s4:" + sym, 1800, () => analyse(sym), (v) => !v.partial)); }
       catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
+    }
+
+    // Multi-timeframe deep analysis (daily + weekly + monthly): patterns, divergences, reversal scores, trade plan
+    if (p.startsWith("/api/deep/")) {
+      let sym = ""; try { sym = decodeURIComponent(p.slice(10)).toUpperCase().trim(); } catch (e) {}
+      if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+      if (limited("d" + ip, 120)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try {
+        return R(await cached("deep1:" + sym, 1800, async () => {
+          const [h, bench] = await Promise.all([chart(tk(sym), "10y"), cached("bench1", 3600, async () => { const x = await chart("^NSEI", "2y"), c = x.c; return { ret6m: c.length > 126 ? (c.at(-1) / c.at(-127) - 1) * 100 : 0, ret12m: c.length > 252 ? (c.at(-1) / c.at(-253) - 1) * 100 : null }; })]);
+          const a = globalThis.Engine.analyse({ t: h.t, o: h.o, h: h.h, l: h.l, c: h.c, v: h.v }, { series: true, bench });
+          if (!a) throw new Error("not enough history");
+          a.symbol = sym; a.name = h.meta.longName || h.meta.shortName || sym;
+          return a;
+        }));
+      } catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
     }
 
     if (p === "/api/news") {
