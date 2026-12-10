@@ -68,12 +68,12 @@ function go(t){tab=t;nav();render()}
 function render(){$("app").innerHTML=({Screener:pScr,Signals:pSig,Portfolio:pPort,Sectors:pSec})[tab]()}
 
 function sigTags(s){return s.signals.map(x=>`<span class="tag ${x=="red_flag"?"b":"s"}">${SIG[x][0]}</span>`).join("")}
-function row(s){return `<tr class="r" data-s="${esc(s.symbol)}" onclick="openS(this.dataset.s)"><td><span class="star" data-s="${esc(s.symbol)}" onclick="event.stopPropagation();tw(this.dataset.s)">${WL.includes(s.symbol)?"★":"☆"}</span></td><td><b>${esc(s.symbol)}</b> <span class="k">${esc(s.sector)}</span></td><td>${f(s.price,1)}</td><td>${pc(s.chg1d)}</td><td>${f(s.pe,1)}</td><td>${f(s.roe,1)}</td><td>${f(s.de,2)}</td><td>${pc(s.profitGrowth)}</td><td>${pc(s.fromHigh)}</td><td>${f(s.rsi)}</td><td><b>${s.scores.total}</b></td></tr>`}
+function row(s){return `<tr class="r" data-s="${esc(s.symbol)}" onclick="openS(this.dataset.s)"><td><span class="star" data-s="${esc(s.symbol)}" onclick="event.stopPropagation();tw(this.dataset.s)">${WL.includes(s.symbol)?"★":"☆"}</span></td><td><b>${esc(s.symbol)}</b> <span class="k">${esc(s.sector)}</span></td><td>${f(s.price,1)}</td><td>${pc(s.chg1d)}</td><td>${f(s.pe,1)}</td><td>${f(s.eps,1)}</td><td>${f(s.opm,1)}</td><td>${pc(s.salesGrowth)}</td><td>${f(s.roe,1)}</td><td>${f(s.de,2)}</td><td>${pc(s.profitGrowth)}</td><td>${pc(s.fromHigh)}</td><td>${f(s.rsi)}</td><td><b>${s.scores.total}</b></td></tr>`}
 function filtered(){const p=PRE[F.preset][1],q=F.q.toLowerCase();
 return D.stocks.filter(s=>p(s)&&(!q||(s.symbol+s.name+s.sector).toLowerCase().includes(q))&&(s.pe==null||s.pe<=F.pe)&&(s.roe==null||s.roe>=F.roe)&&(s.de==null||s.de<=F.de)&&(!F.wl||WL.includes(s.symbol)))
 .sort((a,b)=>{const x=g(a,sortK),y=g(b,sortK);return ((x==null)-(y==null))||(typeof x=="string"?x.localeCompare(y):x-y)*sortD})}
 function pScr(){const r=filtered();
-const cols=[["","★"],["symbol","Stock"],["price","Price"],["chg1d","1D"],["pe","PE"],["roe","ROE%"],["de","D/E"],["profitGrowth","Profit YoY"],["fromHigh","vs 52W high"],["rsi","RSI"],["scores.total","Score"]];
+const cols=[["","★"],["symbol","Stock"],["price","Price"],["chg1d","1D"],["pe","PE"],["eps","EPS"],["opm","OPM%"],["salesGrowth","Sales YoY"],["roe","ROE%"],["de","D/E"],["profitGrowth","Profit YoY"],["fromHigh","vs 52W high"],["rsi","RSI"],["scores.total","Score"]];
 return `<div class="card"><div class="row" style="margin-bottom:10px">${Object.keys(PRE).map(k=>`<button class="chip ${F.preset==k?"on":""}" onclick="F.preset='${k}';render()">${PRE[k][0]}</button>`).join("")}</div>
 <div class="row"><label>Search<input value="${esc(F.q)}" oninput="F.q=this.value;rr()" style="width:130px"></label>
 <label>Max PE<input type="number" value="${F.pe==999?"":F.pe}" onchange="F.pe=this.value===""?999:+this.value;render()"></label>
