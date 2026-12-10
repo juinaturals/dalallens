@@ -31,7 +31,7 @@ for i in range(0, len(syms), 100):
         if len(c) > 126:
             row[4] = round(float(c.iloc[-1] / c.iloc[-126] - 1) * 100, 1)
         if len(c) >= 200:
-            row[5] = int(c.iloc[-1] > c[-200:].mean())
+            row[5] = int(c.iloc[-1] > c.iloc[-200:].mean())
         out.append(row)
 json.dump(out, open("public/all.json", "w"), separators=(",", ":"))
 print(len(out), "stocks")
