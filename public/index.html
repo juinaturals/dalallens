@@ -223,5 +223,6 @@ await Promise.all(need.map(s=>jget("/api/stock/"+encodeURIComponent(s)).then(x=>
 hdr();render();poll();setInterval(()=>{if(isOpen())poll()},60000)}
 boot();
 </script>
+<script src="pro.js"></script>
 </body>
 </html>
