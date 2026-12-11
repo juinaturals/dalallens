@@ -360,6 +360,12 @@ export default {
       catch (e) { return R({ error: "History unavailable" }, 503); }
     }
 
+    if (p === "/api/global") {
+      const list = [["^NSEI", "Nifty 50"], ["^INDIAVIX", "India VIX"], ["ES=F", "US futures"], ["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"], ["^DJI", "Dow"], ["^N225", "Nikkei"], ["^HSI", "Hang Seng"], ["000001.SS", "Shanghai"], ["^FTSE", "FTSE 100"], ["^GDAXI", "DAX"], ["BZ=F", "Brent crude"], ["GC=F", "Gold"], ["INR=X", "USD/INR"]];
+      const items = await cached("glob2", 300, async () => (await Promise.allSettled(list.map(async ([t, n]) => { const x = await chart(t, "5d"), i = x.c.length - 1; return { n, at: x.meta.regularMarketTime, p: x.c[i], c: (x.c[i] / x.c[i - 1] - 1) * 100, d: new Date(x.t[i] * 1000).toISOString().slice(5, 10) }; }))).filter((x) => x.status === "fulfilled").map((x) => x.value), (v) => v.length > 0);
+      return R({ items }, 200, "public, max-age=120");
+    }
+
     if (p === "/api/indices") {
       const list = [["^NSEI", "Nifty 50"], ["^CRSLDX", "Nifty 500"], ["^BSESN", "Sensex"], ["^NSMIDCP", "Nifty Next 50"], ["^NSEBANK", "Bank Nifty"]];
       const got = await cached("idx", 3600, async () => (await Promise.allSettled(list.map(async ([t, name]) => ({ name, c: (await chart(t, "1y")).c })))).filter((x) => x.status === "fulfilled").map((x) => x.value), (v) => v.length > 0);
