@@ -24,7 +24,7 @@ function ltPlan(){const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0
    if(q>=3){x.act="ADD";x.q=q;x.at=Math.min(p,pv.S1);const n=Math.floor(q/3);x.why.push("Healthy company score, trends not against you, and room to grow.");x.how=`Buy ${q-2*n} near ${rs(x.at)}, ${n} near ${rs(Math.min(w10,pv.S2))}, ${n} after a daily close above ${rs(a.plan.bull.trigger)}.`;x.first=q-2*n}}}
  return{L:L.sort((a,b)=>b.w-a.w),total,sec,lots,miss:all.filter(x=>!L.includes(x)).map(x=>x.h.s)}}
 
-const stockBtn=k=>`<button class="chip" data-s="${esc(k)}" onclick="openStock(this.dataset.s)">Chart and analysis</button>`;
+let stockBtn=k=>`<button class="chip" data-s="${esc(k)}" onclick="openStock(this.dataset.s)">Chart and analysis</button>`;
 const actCard=x=>`<div class="card"><b>${esc(x.h.s)}</b> <span class="tag ${/EXIT|TRIM/.test(x.act)?"b":"s"}">${x.act}${x.q?" "+x.q:""}</span> ${rs(x.a.price)}<p>${esc(x.why.join(" "))}</p><p><b>${x.how}</b></p>${stockBtn(x.h.s)}</div>`;
 
 function planView(P){const{L,total,sec,lots}=P,sum=k=>L.filter(x=>k.test(x.act)).reduce((t,x)=>t+x.q*x.a.price,0);
