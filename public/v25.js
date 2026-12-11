@@ -2,7 +2,7 @@
 (()=>{
 window.dlParseTax=sheets=>{const R=n=>(sheets[Object.keys(sheets).find(k=>k.startsWith(n))]||[]).map(r=>r.filter(c=>c!==""&&c!=null));
  let sec="",H=null;const X=[];
- for(const r of R("Tradewise")){if(r.length===1){sec=String(r[0]);H=null}else if(r[0]==="Symbol")H=r;else if(H&&r.length){const v=k=>r[H.indexOf(k)];X.push({s:String(v("Symbol")),p:+v("Profit"),d:+v("Period of Holding"),sec})}}
+ for(const r of R("Tradewise")){if(r.length===1){sec=String(r[0]);H=null}else if(r[0]==="Symbol")H=r;else if(H&&r.length){const v=k=>r[H.indexOf(k)];X.push({s:String(v("Symbol")),e:String(v("Entry Date")).slice(0,10),q:+v("Quantity"),b:+v("Buy Value"),p:+v("Profit"),d:+v("Period of Holding"),sec})}}
  const val=(n,l)=>+(R(n).find(r=>r[0]===l)?.[1]||0);
  return{X,period:String(R("Tradewise").find(r=>/^Tradewise/.test(r[0]))?.[0]||"").replace("Tradewise Exits ",""),div:val("Dividends","Total Dividend Amount"),st:val("Equity and","Equity Short Term profit"),lt:val("Equity and","Equity Long Term profit"),intra:val("Equity and","Equity Intraday/Speculative profit"),other:val("Equity and","Non Equity Short Term profit"),mst:val("Mutual","Equity Short Term profit"),mlt:val("Mutual","Equity Long Term profit"),stt:val("Equity and","Securities Transaction Tax - Z")}};
 window.dlTax=async file=>{try{await xl();const w=XLSX.read(await file.arrayBuffer()),sheets={};w.SheetNames.forEach(n=>sheets[n]=XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:""}));const t=dlParseTax(sheets);if(!t.X.length)throw 0;ls("dl_tax",t);render()}catch(e){alert("Could not read this file. Use the Zerodha Tax P&L .xlsx.")}};
@@ -18,7 +18,7 @@ function card(){const t=ls("dl_tax"),up='<label class="k">Import Zerodha Tax P&L
  if(B[2][2]<0&&B[2][2]<B[0][2])tips.push("Most damage came from positions held over 90 days. Review any loser at 90 days against your written reason.");
  const net=t.st+t.lt+t.intra+t.other+t.mst+t.mlt;
  return`<div class="card"><h3>Realised results ${esc(t.period)}</h3><p>Booked profit or loss: ${money(net)} before charges. Dividends: ${money(t.div)}.</p>
- <div>Shares, short term ${money(t.st)}, long term ${money(t.lt)}, intraday ${money(t.intra)}</div><div>Funds and ETFs, short term ${money(t.mst)}, long term ${money(t.mlt)}</div><div class="k">Securities transaction tax paid ₹${f(t.stt)}</div>
+ <div>Shares, short term ${money(t.st)}, long term ${money(t.lt)}, intraday ${money(t.intra)}</div><div>Mutual funds, short term ${money(t.mst)}, long term ${money(t.mlt)}</div><div class="k">Securities transaction tax paid ₹${f(t.stt)}</div>
  <p><b>${E.length?f(W.length/E.length*100):0}%</b> of ${E.length} share lots sold made money. Average win ₹${f(aw)}, average loss ₹${f(al)}.</p>
  ${B.map(([n,c,v])=>`<div>${n}: ${c} lots, ${money(v)}</div>`).join("")}
  <p><b>Cost you most</b><br>${S.filter(x=>x[1]<0).slice(0,5).map(([s,v])=>`${esc(s)} ${money(v)}`).join("<br>")}</p><p><b>Earned most</b><br>${S.filter(x=>x[1]>0).slice(-5).reverse().map(([s,v])=>`${esc(s)} ${money(v)}`).join("<br>")}</p>

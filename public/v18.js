@@ -16,6 +16,7 @@ const slow=()=>nifty()?.ctx.dirs.W<0||weakWorld();
 
 function verdict(x){const{a,s,h}=x,p=a.price,gain=(x.val/h.c-1)*100,rsi=a.tf.D.rsi,m=ret(a,21),nm=ret(nifty(),21),lag=m!=null&&nm!=null&&m<nm-3,bull=a.rev.bull.grade,t=a.plan.bull,good=!s.partial&&s.scores.total>=55&&!s.signals.includes("red_flag");
  if(/TRIM|EXIT/.test(x.act))return[x.act+" "+x.q,x.how,lag];
+ if(isFund(h.s))return["Hold","Fund holding: judge it by your asset mix, not by company rules.",lag];
  const R=a.tf.W.lev.res[0]?.p;
  if(gain>=20&&(rsi>=70||(R&&p>=R*.97))){const q=Math.floor(h.q/4);if(q)return["Book part: "+q,`Up ${f(gain)}% and stretched or near resistance. Selling a quarter near ${rs(p)} locks some profit. Check tax first.`,lag]}
  if((lag||gain<0)&&bull&&good&&x.w<x.cap){const q=Math.floor(Math.min((x.cap-x.w)/100*x.total,x.total*.03)/t.trigger/(slow()?2:1));
