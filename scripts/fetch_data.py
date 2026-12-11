@@ -97,7 +97,11 @@ def analyse(sym, name, sector, nifty_ret6m):
     rs_now = float(r.iloc[-1])
     rel = (ret6m - nifty_ret6m) if (ret6m is not None and nifty_ret6m is not None) else None
 
-    quality = round(0.4 * sc(roe, 5, 25) + 0.4 * sc(-de if de is not None else None, -2, 0) + 0.2 * sc(promoter, 20, 65))
+    is_fin = (sector or "") in ("Banks", "NBFC", "Financials", "Financial Services", "Insurance") or "financ" in str(info.get("sector", "")).lower()
+    if is_fin:  # banks and NBFCs run on borrowed money by design: judge on ROE, not Debt/Equity
+        quality = round(0.8 * sc(roe, 8, 20) + 0.2 * sc(promoter, 20, 65))
+    else:
+        quality = round(0.4 * sc(roe, 5, 25) + 0.4 * sc(-de if de is not None else None, -2, 0) + 0.2 * sc(promoter, 20, 65))
     growth_s = round(0.5 * sc(sg, -5, 25) + 0.5 * sc(pg, -10, 40))
     value = sc(-pe, -50, -10) if (pe is not None and pe > 0) else 30
     momentum = round(0.3 * (100 if above200 else 0) + 0.25 * sc(rs_now, 40, 65)
@@ -117,7 +121,7 @@ def analyse(sym, name, sector, nifty_ret6m):
     cross = (d50 > d200).astype(int).diff()
     if bool(d50.iloc[-1] > d200.iloc[-1]) and (cross[-15:] == 1).any():
         signals.append("golden_cross")
-    if (pg is not None and pg <= -25) or (de is not None and de > 1.5 and (qq or 0) < 0):
+    if (pg is not None and pg <= -25) or (not is_fin and de is not None and de > 1.5 and (qq or 0) < 0):
         signals.append("red_flag")
 
     tail = slice(-HIST_DAYS, None)
