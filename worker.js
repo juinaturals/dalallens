@@ -12,6 +12,7 @@ const SYM = /^[A-Z0-9&-]{1,20}(\.BO)?$/;
 const tk = (s) => (s.endsWith(".BO") ? s : s + ".NS");
 const YH = { headers: { "user-agent": "Mozilla/5.0 (compatible; DalalLens/1.0)", accept: "application/json" } };
 const IDX = { "^NSEI": "Nifty 50", "^NSEBANK": "Bank Nifty", "^BSESN": "Sensex", "^INDIAVIX": "India VIX" };
+const FINRE = /\b(bank|finance|financial|finserv|fincorp|capital|housing|insurance|assurance|nbfc|credit|microfin|amc|securities|broking|holdings?)\b/i;
 const num = (x, d = 2) => (typeof x === "number" && isFinite(x) ? +x.toFixed(d) : null);
 
 // Market hours in IST (UTC+5:30), Mon-Fri 09:15-15:30
@@ -40,9 +41,13 @@ function limited(ip, max) {
 }
 
 // ---------- Yahoo Finance ----------
+const ft = (u, o = {}, ms = 9000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
 async function yf(u) {
-  const r = await fetch(u, YH);
-  return r.ok || r.status === 404 ? r : fetch(u.replace("query1.", "query2."), YH);
+  const go = async (x) => { try { return await ft(x, YH); } catch (e) { return null; } };
+  let r = await go(u);
+  if (!r || (!r.ok && r.status !== 404)) { const r2 = await go(u.replace("query1.", "query2.")); if (r2) r = r2; }
+  if (!r) throw new Error("yahoo timeout");
+  return r;
 }
 async function spark(tickers) {
   const u = "https://query1.finance.yahoo.com/v8/finance/spark?range=5d&interval=1d&symbols=" + tickers.map(encodeURIComponent).join(",");
@@ -143,9 +148,10 @@ function review(m, t, q) {
   if (m.opmY != null) { if (m.opmY >= 1) good.push(`Operating margin expanded ${f1(m.opmY)} points to ${f1(m.opm)}%.`); else if (m.opmY <= -1) bad.push(`Operating margin shrank ${f1(-m.opmY)} points to ${f1(m.opm)}%.`); }
   if (m.npm != null && m.npm < 0) bad.push("The company made a net loss in the latest quarter.");
   if (m.roe != null) { if (m.roe >= 15) good.push(`ROE of ${f1(m.roe)}% shows efficient use of shareholder money.`); else if (m.roe < 10) miss.push(`ROE of ${f1(m.roe)}% is below the 15% quality bar.`); }
-  if (m.de != null) { if (m.de > 2) bad.push(`Debt/Equity of ${m.de} is high. (Normal for banks and NBFCs, which should be judged on asset quality instead.)`); else if (m.de > 1) miss.push(`Debt/Equity of ${m.de} is above the comfort level of 1.`); else if (m.de <= 0.5) good.push(`Low leverage (Debt/Equity ${m.de}).`); }
+  if (m.de != null && !m.isFin) { if (m.de > 2) bad.push(`Debt/Equity of ${m.de} is high. (Normal for banks and NBFCs, which should be judged on asset quality instead.)`); else if (m.de > 1) miss.push(`Debt/Equity of ${m.de} is above the comfort level of 1.`); else if (m.de <= 0.5) good.push(`Low leverage (Debt/Equity ${m.de}).`); }
   if (m.cc != null && m.cc < 0.7) miss.push(`Operating cash flow is only ${m.cc}x net profit, so profits are not fully turning into cash.`);
   if (m.fcf != null && m.fcf < 0) miss.push("Free cash flow is negative; growth is being funded by cash burn or borrowing.");
+  if (m.isFin) miss.push("Bank/NBFC: judge on asset quality (gross NPA), net interest margin and capital ratio too. Debt/Equity is not used for scoring.");
   if (m.pe != null) {
     const peg = m.pg > 0 ? m.pe / m.pg : null;
     if (m.pe > 50) miss.push(`PE of ${m.pe} is rich and needs sustained 25%+ earnings growth.`);
@@ -175,14 +181,15 @@ async function analyse(sym) {
   if (c.length < 120) throw new Error("not enough history");
   const price = c.at(-1), last = c.slice(-250), hi = Math.max(...last), lo = Math.min(...last);
   const d50 = smaS(c, 50), d200 = smaS(c, 200), rs = rsi(c);
-  const ret6m = (price / c.at(-126) - 1) * 100, rel = n6 == null ? null : ret6m - n6;
+  const ret6m = c.length > 126 ? (price / c.at(-126) - 1) * 100 : null, rel = n6 == null || ret6m == null ? null : ret6m - n6;
   const volSurge = avg(h.v.slice(-50)) ? avg(h.v.slice(-5)) / avg(h.v.slice(-50)) : null;
   const fromHigh = (price / hi - 1) * 100, fromLow = (price / lo - 1) * 100, above200 = d200.at(-1) != null && price > d200.at(-1);
   const momentum = Math.round(0.3 * (above200 ? 100 : 0) + 0.25 * sc(rs, 40, 65) + 0.2 * sc(rel, -10, 25) + 0.25 * sc(fromHigh, -40, 0));
 
   let fin = null, m = {};
-  if (fd) { const q = rows(fd, "quarterly").slice(-8), a = rows(fd, "annual").slice(-5); if (q.length || a.length) { fin = { q, a }; m = metrics(q, a, price); } }
-  const quality = Math.round(0.5 * sc(m.roe, 5, 25) + 0.5 * sc(m.de == null ? null : -m.de, -2, 0)), growth = Math.round(0.5 * sc(m.sg, -5, 25) + 0.5 * sc(m.pg, -10, 40)), value = m.pe > 0 ? sc(-m.pe, -50, -10) : 30;
+  const isFin = FINRE.test(h.meta.longName || h.meta.shortName || sym);
+  if (fd) { const q = rows(fd, "quarterly").slice(-8), a = rows(fd, "annual").slice(-5); if (q.length || a.length) { fin = { q, a }; m = metrics(q, a, price); m.isFin = isFin; } }
+  const quality = isFin ? Math.round(sc(m.roe, 8, 20)) : Math.round(0.5 * sc(m.roe, 5, 25) + 0.5 * sc(m.de == null ? null : -m.de, -2, 0)), growth = Math.round(0.5 * sc(m.sg, -5, 25) + 0.5 * sc(m.pg, -10, 40)), value = m.pe > 0 ? sc(-m.pe, -50, -10) : 30;
   const total = fin ? Math.round(0.3 * quality + 0.3 * growth + 0.2 * value + 0.2 * momentum) : momentum;
 
   const signals = [];
@@ -194,12 +201,12 @@ async function analyse(sym) {
   if (fin) {
     if (m.sg != null && m.pg != null && m.sg >= 15 && m.pg >= 20 && (m.qq == null || m.qq > 0)) signals.push("result_performer");
     if (fromHigh <= -35 && (m.qq || 0) > 0 && rs >= 40 && price > d50.at(-1)) signals.push("rebound");
-    if ((m.pg != null && m.pg <= -25) || (m.de != null && m.de > 1.5 && (m.qq || 0) < 0)) signals.push("red_flag");
+    if ((m.pg != null && m.pg <= -25) || (!isFin && m.de != null && m.de > 1.5 && (m.qq || 0) < 0)) signals.push("red_flag");
   }
 
   const tail = (a) => a.slice(-250).map((x) => num(x));
   return {
-    symbol: sym, name: h.meta.longName || h.meta.shortName || sym, sector: "Other", partial: !fin,
+    symbol: sym, name: h.meta.longName || h.meta.shortName || sym, sector: isFin ? "Financials" : "Other", partial: !fin,
     price: num(price), chg1d: num((price / c.at(-2) - 1) * 100), high52: num(hi), low52: num(lo),
     fromHigh: num(fromHigh, 1), fromLow: num(fromLow, 1),
     eps: m.eps ?? null, opm: m.opm ?? null, opmY: m.opmY ?? null, npm: m.npm ?? null,
@@ -220,11 +227,11 @@ async function ocr(rq, env, ip) {
   if (limited("ocr" + ip, 6)) return R({ error: "Too many uploads. Try again in a minute." }, 429);
   const b = await rq.json().catch(() => null), m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec((b && b.image) || "");
   if (!m || m[2].length > 6e6) return R({ error: "Please upload a JPG, PNG or WebP image under 4 MB." }, 400);
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+  const r = await ft("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 2000, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }, { type: "text", text: OCR_PROMPT }] }] }),
-  });
+  }, 40000);
   if (!r.ok) return R({ error: "Could not read the screenshot right now. Please try a CSV." }, 502);
   const j = await r.json().catch(() => ({})), txt = (j.content || []).map((x) => x.text || "").join(""), arr = /\[[\s\S]*\]/.exec(txt);
   let list = []; try { list = JSON.parse(arr ? arr[0] : "[]"); } catch (e) {}
@@ -237,7 +244,7 @@ const POS = /\b(surges?|jumps?|rall(y|ies)|gains?|soars?|beats?|wins?|bags?|upgr
 const NEG = /\b(falls?|drops?|plunges?|slumps?|crash(es)?|miss(es)?|downgrades?|probe|fraud|penalty|raid|loss|resigns?|default|ban|sinks?|tanks?)\b/gi;
 const FEEDS = ["https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms", "https://www.livemint.com/rss/markets"];
 async function rss(u) {
-  const r = await fetch(u, { headers: { "user-agent": YH.headers["user-agent"] } });
+  const r = await ft(u, { headers: { "user-agent": YH.headers["user-agent"] } }, 8000);
   if (!r.ok) throw new Error("news " + r.status);
   const tag = (x, t) => ((new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(x) || [])[1] || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&").trim();
   return (await r.text()).split("<item>").slice(1).map((x) => {
@@ -285,7 +292,7 @@ export default {
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
-    if (p === "/api/health") return R({ ok: true, marketOpen: isOpen() });
+    if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b1" });
 
     if (p === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
@@ -300,15 +307,15 @@ export default {
           asOf: new Date().toISOString(), marketOpen: isOpen(),
           quotes: Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]) }])),
           indices: Object.entries(IDX).filter(([t]) => q[t]).map(([t, n]) => ({ name: n, price: num(q[t][0]), chg: num(q[t][1]) })),
-        });
+        }, 200, "public, max-age=10");
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
     }
 
     if (p.startsWith("/api/stock/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(11)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
-      if (limited(ip, 400)) return R({ error: "Too many requests. Try again in a minute." }, 429);
-      try { return R(await cached("s4:" + sym, 1800, () => analyse(sym), (v) => !v.partial)); }
+      if (limited("s" + ip, 400)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try { return R(await cached("s4:" + sym, 1800, () => analyse(sym), (v) => !v.partial), 200, "public, max-age=300, stale-while-revalidate=900"); }
       catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
     }
 
@@ -324,14 +331,14 @@ export default {
           if (!a) throw new Error("not enough history");
           a.symbol = sym; a.name = h.meta.longName || h.meta.shortName || sym;
           return a;
-        }));
+        }), 200, "public, max-age=300, stale-while-revalidate=900");
       } catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
     }
 
     if (p === "/api/news") {
       const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").slice(0, 80);
       if (limited("n" + ip, 80)) return R({ error: "Too many requests" }, 429);
-      try { return R({ items: await cached("n:" + q, 900, () => news(q)) }); }
+      try { return R({ items: await cached("n:" + q, 900, () => news(q)) }, 200, "public, max-age=300"); }
       catch (e) { return R({ error: "News unavailable" }, 502); }
     }
 
@@ -339,28 +346,28 @@ export default {
       let sym = ""; try { sym = decodeURIComponent(p.slice(13)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
       if (limited("h" + ip, 60)) return R({ error: "Too many requests" }, 429);
-      try { return R(await cached("h:" + sym, 21600, () => history(sym))); }
+      try { return R(await cached("h:" + sym, 21600, () => history(sym)), 200, "public, max-age=3600"); }
       catch (e) { return R({ error: "History unavailable" }, 503); }
     }
 
     if (p === "/api/indices") {
       const list = [["^NSEI", "Nifty 50"], ["^CRSLDX", "Nifty 500"], ["^BSESN", "Sensex"], ["^NSMIDCP", "Nifty Next 50"], ["^NSEBANK", "Bank Nifty"]];
       const got = await cached("idx", 3600, async () => (await Promise.allSettled(list.map(async ([t, name]) => ({ name, c: (await chart(t, "1y")).c })))).filter((x) => x.status === "fulfilled").map((x) => x.value), (v) => v.length > 0);
-      return R({ indices: got });
+      return R({ indices: got }, 200, "public, max-age=600");
     }
 
     // Company name -> NSE symbol (used when a broker CSV has names instead of tickers)
     if (p === "/api/resolve") {
       const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").trim().slice(0, 60);
       if (q.length < 2) return R({ error: "Bad query" }, 400);
-      if (limited(ip, 80)) return R({ error: "Too many requests" }, 429);
+      if (limited("r" + ip, 80)) return R({ error: "Too many requests" }, 429);
       try {
         const sym = await cached("r:" + q.toLowerCase(), 86400, async () => {
-          const r = await fetch("https://query1.finance.yahoo.com/v1/finance/search?quotesCount=8&newsCount=0&q=" + encodeURIComponent(q), YH);
+          const r = await ft("https://query1.finance.yahoo.com/v1/finance/search?quotesCount=8&newsCount=0&q=" + encodeURIComponent(q), YH, 8000);
           const x = ((await r.json()).quotes || []).find((y) => y.symbol && y.symbol.endsWith(".NS") && (!y.quoteType || y.quoteType === "EQUITY"));
           return x ? x.symbol.slice(0, -3) : "";
         });
-        return sym ? R({ symbol: sym }) : R({ error: "No match" }, 404);
+        return sym ? R({ symbol: sym }, 200, "public, max-age=86400") : R({ error: "No match" }, 404);
       } catch (e) { return R({ error: "Lookup failed" }, 502); }
     }
 
