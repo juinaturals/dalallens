@@ -9,14 +9,14 @@ function dayPivot(a){const s=a.tf.D.series;let i=s.c.length-1;const ist=t=>new D
 function ltPlan(){const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0,c:0};o.q+=x.q;o.c+=x.q*x.a}
  const all=Object.values(lots).map(h=>({h,s:get(h.s)||need(h.s),a:deep(h.s)}));
  if(all.some(x=>x.a===null||x.s===null))return null;
- const L=all.filter(x=>x.s&&!x.s.err&&x.a&&!x.a.err),total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={},hard=Math.max(CAP,10)*1.2;
+ const L=all.filter(x=>x.s&&!x.s.err&&x.a&&!x.a.err),total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={},hard=Math.max(Math.max(CAP,10)*1.2,150/(all.length||1));
  L.forEach(x=>{x.w=x.val/total*100;sec[x.s.sector]=(sec[x.s.sector]||0)+x.w});
  for(const x of L){const{s,a,h}=x,p=a.price,d=a.ctx.dirs,sc=s.partial?null:s.scores.total,red=s.signals?.includes("red_flag"),etf=/ETF|BEES/.test(h.s),cap=etf?10:tier(s,a)[1]||4,pv=dayPivot(a),w10=a.tf.W.ma[0].v;
   Object.assign(x,{act:"HOLD",q:0,cap,pv,why:[`Monthly: ${a.ctx.labels.M}. Weekly: ${a.ctx.labels.W}. ${sc==null?"No results data.":`Company score ${sc}/100.`} Weight ${f(x.w,1)}%.`],how:`Review if it closes the week below ${rs(a.ctx.stopWide)}.`});
   const trim=(q,why)=>{x.act="TRIM";x.q=Math.min(h.q,q);x.why.push(why);x.at=Math.max(p,pv.R1);x.how=`Sell on a bounce, limit near ${rs(x.at)}. If it closes below ${rs(a.ctx.stopWide)} first, do not wait for the bounce.`};
   if(etf)x.why.push("Fund holding: company rules do not apply. Hold as part of your asset mix.");
   else if(red&&d.M<0&&d.W<0){trim(h.q,"Results warning with monthly and weekly downtrends: the long-term case looks broken.");x.act="EXIT"}
-  else if(x.w>hard)trim(Math.ceil((x.w-cap)/100*total/p),`One stock is over ${f(hard)}% of the portfolio, which is too much risk in one place.`);
+  else if(x.w>hard)trim(Math.ceil((x.w-hard)/100*total/p),`One stock is over ${f(hard)}% of the portfolio, which is too much risk in one place.`);
   else if(sc!=null&&sc<40&&d.M<0&&d.W<0)trim(Math.floor(h.q/3),"Weak company score and downtrends on both long charts. Cut a third.");
   else if(d.M<0)x.why.push("Monthly chart is weak. Keep it, but do not average down.");
   else if(x.w>cap)x.why.push(`Already above its ${cap}% size. No need to sell; just do not add.`);

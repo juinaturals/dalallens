@@ -1,12 +1,12 @@
 // v20: stock-wise circles for today and after each of the three order steps.
 const ST={step:0,fresh:true};
-const levels=(a,first)=>[first,Math.min(a.tf.W.ma[0].v,dayPivot(a).S2),a.plan.bull.trigger];
+const buyLevels=(a,first)=>[first,Math.min(a.tf.W.ma[0].v,dayPivot(a).S2),a.plan.bull.trigger];
 
 function stages(P){const O=[]; // {s, step, q (negative = sell), at}
  for(const x of P.L){if(/TRIM|EXIT/.test(x.act))O.push({s:x.h.s,step:1,q:-x.q,at:x.at});
-  if(x.act==="ADD"){const n=Math.floor(x.q/3),q=[x.q-2*n,n,n];levels(x.a,x.at).forEach((at,i)=>O.push({s:x.h.s,step:i+1,q:q[i],at}))}}
+  if(x.act==="ADD"){const n=Math.floor(x.q/3),q=[x.q-2*n,n,n];buyLevels(x.a,x.at).forEach((at,i)=>O.push({s:x.h.s,step:i+1,q:q[i],at}))}}
  if(ST.fresh)D.stocks.filter(s=>!P.lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&(P.sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3).forEach(s=>{
-  const a=deep(s.symbol);if(!a||a.err)return;const at=levels(a,Math.min(a.price,dayPivot(a).S1)),n=Math.floor(P.total*.04/at[0]),q1=Math.ceil(n/3),q2=Math.ceil((n-q1)/2);
+  const a=deep(s.symbol);if(!a||a.err)return;const at=buyLevels(a,Math.min(a.price,dayPivot(a).S1)),n=Math.floor(P.total*.04/at[0]),q1=Math.ceil(n/3),q2=Math.ceil((n-q1)/2);
   [q1,q2,n-q1-q2].forEach((q,i)=>q&&O.push({s:s.symbol,step:i+1,q,at:at[i],isNew:1}))});
  const price={};P.L.forEach(x=>price[x.h.s]=x.a.price);O.forEach(o=>price[o.s]??=DP[o.s].price);
  const W=[0,1,2,3].map(k=>{const q={};P.L.forEach(x=>q[x.h.s]=x.h.q);O.filter(o=>o.step<=k).forEach(o=>q[o.s]=(q[o.s]||0)+o.q);
