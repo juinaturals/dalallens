@@ -2,7 +2,7 @@
 (()=>{
 window.dlParseTax=sheets=>{const R=n=>(sheets[Object.keys(sheets).find(k=>k.startsWith(n))]||[]).map(r=>r.filter(c=>c!==""&&c!=null));
  let sec="",H=null;const X=[];
- for(const r of R("Tradewise")){if(r.length===1){sec=String(r[0]);H=null}else if(r[0]==="Symbol")H=r;else if(H&&r.length){const v=k=>r[H.indexOf(k)];X.push({s:String(v("Symbol")),e:String(v("Entry Date")).slice(0,10),q:+v("Quantity"),b:+v("Buy Value"),p:+v("Profit"),d:+v("Period of Holding"),sec})}}
+ for(const r of R("Tradewise")){if(r.length===1){sec=String(r[0]);H=null}else if(r[0]==="Symbol")H=r;else if(H&&r.length){const v=k=>r[H.indexOf(k)];X.push({s:String(v("Symbol")),e:String(v("Entry Date")).slice(0,10),x:String(v("Exit Date")).slice(0,10),q:+v("Quantity"),b:+v("Buy Value"),p:+v("Profit"),d:+v("Period of Holding"),sec})}}
  const val=(n,l)=>+(R(n).find(r=>r[0]===l)?.[1]||0);
  return{X,period:String(R("Tradewise").find(r=>/^Tradewise/.test(r[0]))?.[0]||"").replace("Tradewise Exits ",""),div:val("Dividends","Total Dividend Amount"),st:val("Equity and","Equity Short Term profit"),lt:val("Equity and","Equity Long Term profit"),intra:val("Equity and","Equity Intraday/Speculative profit"),other:val("Equity and","Non Equity Short Term profit"),mst:val("Mutual","Equity Short Term profit"),mlt:val("Mutual","Equity Long Term profit"),stt:val("Equity and","Securities Transaction Tax - Z")}};
 window.dlTax=async file=>{try{await xl();const w=XLSX.read(await file.arrayBuffer()),sheets={};w.SheetNames.forEach(n=>sheets[n]=XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:""}));const t=dlParseTax(sheets);if(!t.X.length)throw 0;ls("dl_tax",t);render()}catch(e){alert("Could not read this file. Use the Zerodha Tax P&L .xlsx.")}};
