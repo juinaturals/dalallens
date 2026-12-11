@@ -14,6 +14,26 @@ const splitFactor=value=>{
 window.dlSplitFactor=splitFactor;
 const setActions=actions=>ls("dl_actions",actions.sort((a,b)=>a.d-b.d||a.s.localeCompare(b.s)));
 const actionKey=a=>`${a.s}|${new Date(a.d).toISOString().slice(0,10)}`;
+const adjustHoldings=(holdings,a)=>{
+ const multiplier=a.type==="split"?a.factor:a.type==="bonus"?1+a.factor:NaN,key=actionKey(a),date=new Date(a.d).toISOString().slice(0,10);
+ if(!Number.isFinite(multiplier)||multiplier<=0)return{holdings,changed:0,missing:0,already:0,later:0,unitsAdded:0};
+ let changed=0,missing=0,already=0,later=0,unitsAdded=0;
+ const next=holdings.map(h=>{
+  if(h.s!==a.s)return h;
+  const buyDate=String(h.d||"").slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(buyDate)){missing++;return h}
+  if(buyDate>date){later++;return h}
+  const history=h.caApplied||{},prior=history[key];
+  if(prior&&prior.multiplier===multiplier){already++;return h}
+  const baseQ=prior?.baseQ??h.q,baseA=prior?.baseA??h.a;
+  if(!(baseQ>0)||!(baseA>=0)){missing++;return h}
+  const q=baseQ*multiplier;
+  unitsAdded+=q-(prior?baseQ*prior.multiplier:baseQ);
+  changed++;
+  return{...h,q,a:baseA/multiplier,caApplied:{...history,[key]:{baseQ,baseA,multiplier}}};
+ });
+ return{holdings:next,changed,missing,already,later,unitsAdded};
+};
 const mergeActions=(old,found,succeeded)=>{
  const stale=old.filter(a=>a.source==="Yahoo Finance"&&!succeeded.has(a.s)),unique=new Map();
  [...stale,...found,...old.filter(a=>a.source==="Manual")].forEach(a=>{
@@ -24,6 +44,7 @@ const mergeActions=(old,found,succeeded)=>{
 };
 let actionStatus="";
 window.dlMergeCorporateActions=mergeActions;
+window.dlAdjustHoldingsForAction=adjustHoldings;
 
 window.dlDetectCorporateActions=async()=>{
  const names=symbols();if(!names.length){actionStatus="Import trade sheets or holdings first.";render();return}
@@ -69,6 +90,19 @@ window.dlSetCorporateAction=(i,type,factor)=>{
  a.type=type;if(type!=="review"&&type!=="ignore")a.factor=n;
  setActions(actions);render();
 };
+window.dlApplyActionToHoldings=i=>{
+ const a=actionList()[i];
+ if(!a||!["split","bonus"].includes(a.type)){toast("Classify and verify this event before adjusting holdings.","warn");return}
+ const result=adjustHoldings(H,a);
+ if(!result.changed){
+  toast(result.missing?"No dated saved holdings can be adjusted; verify and add the pre-action purchase dates first.":"No eligible unadjusted holdings were found.",result.missing?"warn":"");
+  return;
+ }
+ const ask=`Apply verified ${a.type} to ${result.changed} saved ${a.s} holding row(s)?\n\nEstimated added shares: ${f(result.unitsAdded,4)}\nAverage cost per share will be recalculated.\n\nOnly continue if these saved quantities are from before the action. If they already include the bonus/split, cancel to avoid doubling shares.`;
+ if(!confirm(ask))return;
+ H.splice(0,H.length,...result.holdings);ls("dl_holds",H);render();
+ toast(`Adjusted ${result.changed} ${a.s} holding row(s); saved quantity and average cost updated.`);
+};
 window.dlDeleteCorporateAction=i=>{const actions=actionList();actions.splice(i,1);setActions(actions);render()};
 window.dlRebuildAdjusted=()=>{
  const T=ls("dl_trades")||[];
@@ -84,15 +118,20 @@ function corporateActionsCard(){
   const date=new Date(a.d).toISOString().slice(0,10),bonus=a.source==="Yahoo Finance"&&a.type==="review"?Math.max(0,a.factor-1):a.factor;
   const factor=a.type==="bonus"?bonus:a.factor;
   const details=a.source==="Yahoo Finance"&&a.type==="review"?"Unclassified provider split ratio; review company notices before applying.":a.type==="split"?`${f(a.factor,4)} new shares per old share; cost per share is divided by this factor.`:a.type==="bonus"?`${f(a.factor,4)} additional free shares per existing share; bonus lot uses zero cost and this date.`:a.type==="ignore"?"Ignored; not applied to holdings or tax lots.":"Needs review; not applied.";
-  return`<tr><td>${esc(a.s)}</td><td>${date}</td><td>${esc(a.rawRatio||"Manual")}</td><td><select aria-label="Corporate action type for ${esc(a.s)} ${date}" onchange="dlSetCorporateAction(${i},this.value,this.parentElement.parentElement.querySelector('[data-factor]').value)"><option value="review" ${a.type==="review"?"selected":""}>Review</option><option value="split" ${a.type==="split"?"selected":""}>Stock split</option><option value="bonus" ${a.type==="bonus"?"selected":""}>Bonus issue</option><option value="ignore" ${a.type==="ignore"?"selected":""}>Ignore</option></select></td><td><input data-factor type="number" step="0.01" min="0.01" value="${factor}" aria-label="Share factor for ${esc(a.s)} ${date}" style="width:95px" onchange="dlSetCorporateAction(${i},this.parentElement.parentElement.querySelector('select').value,this.value)"></td><td>${details}</td><td><button class="btn g" onclick="dlDeleteCorporateAction(${i})" aria-label="Remove ${esc(a.s)} corporate action">Remove</button></td></tr>`;
+   const eligible=(H||[]).filter(h=>{
+    const prior=h.caApplied?.[actionKey(a)];
+    return h.s===a.s&&String(h.d||"").slice(0,10)<=date&&(!prior||prior.multiplier!==(a.type==="split"?a.factor:a.type==="bonus"?1+a.factor:NaN));
+   });
+   const apply=a.type==="review"||a.type==="ignore"?"":eligible.length?`<button class="chip" onclick="dlApplyActionToHoldings(${i})">Apply to ${eligible.length} saved holding row(s)</button>`:`<span class="k">${(H||[]).some(h=>h.s===a.s)?"No dated, eligible saved rows":"No saved holding"}</span>`;
+   return`<tr><td>${esc(a.s)}</td><td>${date}</td><td>${esc(a.rawRatio||"Manual")}</td><td><select aria-label="Corporate action type for ${esc(a.s)} ${date}" onchange="dlSetCorporateAction(${i},this.value,this.parentElement.parentElement.querySelector('[data-factor]').value)"><option value="review" ${a.type==="review"?"selected":""}>Review</option><option value="split" ${a.type==="split"?"selected":""}>Stock split</option><option value="bonus" ${a.type==="bonus"?"selected":""}>Bonus issue</option><option value="ignore" ${a.type==="ignore"?"selected":""}>Ignore</option></select></td><td><input data-factor type="number" step="0.01" min="0.01" value="${factor}" aria-label="Share factor for ${esc(a.s)} ${date}" style="width:95px" onchange="dlSetCorporateAction(${i},this.parentElement.parentElement.querySelector('select').value,this.value)"></td><td>${details}</td><td>${apply}</td><td><button class="btn g" onclick="dlDeleteCorporateAction(${i})" aria-label="Remove ${esc(a.s)} corporate action">Remove</button></td></tr>`;
  }).join("");
- return`<div class="card"><h3>Corporate actions: bonus issues and stock splits</h3><p class="d">Provider history can detect a ratio but cannot reliably distinguish a stock split from a bonus issue. New events are therefore marked “Review” and are excluded until you classify them. Verify the effective/allotment date and ratio against the company notice or broker statement. A split divides per-share cost; a bonus creates zero-cost shares dated on the allotment date.</p><div class="row"><button class="btn" onclick="dlDetectCorporateActions()">Check held and traded stocks for events</button><button class="chip" onclick="dlRebuildAdjusted()">Rebuild holdings from dated trades</button></div><p class="k" role="status">${esc(actionStatus)}</p><details><summary>Add a corporate action manually</summary><div class="row" style="margin-top:8px"><label>Symbol<input id="caSymbol" list="caSymbols" placeholder="TCS"></label><datalist id="caSymbols">${names.map(s=>`<option value="${esc(s)}">`).join("")}</datalist><label>Effective/allotment date<input id="caDate" type="date"></label><label>Action<select id="caType" onchange="$('caFactorLabel').textContent=this.value==='bonus'?'Additional bonus shares per existing share':'New shares per old share'"><option value="split">Stock split</option><option value="bonus">Bonus issue</option></select></label><label><span id="caFactorLabel">New shares per old share</span><input id="caFactor" type="number" min="0.01" step="0.01" value="2"></label><button class="btn" onclick="dlAddCorporateAction()">Add</button></div><p class="d">For a 2-for-1 split enter 2. For a 1:1 bonus, enter 1 additional share per old share. Changes apply when rebuilding holdings from complete dated tradebooks; imported current holding quantities are not silently changed.</p></details>${actions.length?`<div class="tw"><table><tr><th>Symbol</th><th>Date</th><th>Detected ratio</th><th>Classify</th><th>Factor</th><th>Effect / review</th><th></th></tr>${eventRows}</table></div>`:'<p class="d">No corporate actions are saved yet.</p>'}</div>`;
+  return`<div class="card"><h3>Corporate actions: bonus issues and stock splits</h3><p class="d">Provider history can detect a ratio but cannot reliably distinguish a stock split from a bonus issue. New events are therefore marked “Review” and are excluded until you classify them. Verify the effective/allotment date and ratio against the company notice or broker statement. A split divides per-share cost; a bonus creates zero-cost shares dated on the allotment date.</p><div class="row"><button class="btn" onclick="dlDetectCorporateActions()">Check held and traded stocks for events</button><button class="chip" onclick="dlRebuildAdjusted()">Rebuild holdings from dated trades</button></div><p class="k" role="status">${esc(actionStatus)}</p><details><summary>Add a corporate action manually</summary><div class="row" style="margin-top:8px"><label>Symbol<input id="caSymbol" list="caSymbols" placeholder="TCS"></label><datalist id="caSymbols">${names.map(s=>`<option value="${esc(s)}">`).join("")}</datalist><label>Effective/allotment date<input id="caDate" type="date"></label><label>Action<select id="caType" onchange="$('caFactorLabel').textContent=this.value==='bonus'?'Additional bonus shares per existing share':'New shares per old share'"><option value="split">Stock split</option><option value="bonus">Bonus issue</option></select></label><label><span id="caFactorLabel">New shares per old share</span><input id="caFactor" type="number" min="0.01" step="0.01" value="2"></label><button class="btn" onclick="dlAddCorporateAction()">Add</button></div><p class="d">For a 2-for-1 split enter 2. For a 1:1 bonus, enter 1 additional share per old share. Rebuilding updates complete dated tradebooks. To adjust saved dated holdings directly, first verify the event, then use its Apply button. Quantities are not silently changed.</p></details>${actions.length?`<div class="tw"><table><tr><th>Symbol</th><th>Date</th><th>Detected ratio</th><th>Classify</th><th>Factor</th><th>Effect / review</th><th>Apply to saved holdings</th><th></th></tr>${eventRows}</table></div>`:'<p class="d">No corporate actions are saved yet.</p>'}</div>`;
 }
 
 const render0=render;
 render=function(){
  render0();
- if(tab==="Tax")$("app").insertAdjacentHTML("afterbegin",corporateActionsCard());
+ if(tab==="Tax"||tab==="Portfolio")$("app").insertAdjacentHTML("afterbegin",corporateActionsCard());
 };
 
 function filteredTools(){return[...new Set(TABS)].sort((a,b)=>a.localeCompare(b))}

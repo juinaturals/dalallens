@@ -124,6 +124,7 @@ assert.equal(builtBonus.hold[0].a, 0);
 assert.equal(builtBonus.booked.BONUS.st, -250);
 
 const actionContext = vm.createContext({
+  tab: "Other",
   render() {},
   document: { head: { insertAdjacentHTML() {} } },
 });
@@ -146,5 +147,57 @@ const mergedActions = actionContext.window.dlMergeCorporateActions([
 assert.equal(mergedActions.length, 2);
 assert.equal(mergedActions.find(x => x.s === "ABC").type, "bonus");
 assert.equal(mergedActions.find(x => x.s === "XYZ").factor, 3);
+
+const savedHoldings = [
+  { s: "TRENT", q: 10, a: 1200, d: "2024-01-01" },
+  { s: "TRENT", q: 5, a: 1500, d: "2025-04-01" },
+  { s: "OTHER", q: 8, a: 50, d: "2024-01-01" },
+  { s: "TRENT", q: 2, a: 900 },
+];
+const trentBonus = {
+  s: "TRENT",
+  d: date("2025-03-01"),
+  type: "bonus",
+  factor: 1,
+};
+const adjusted = actionContext.window.dlAdjustHoldingsForAction(savedHoldings, trentBonus);
+assert.equal(adjusted.changed, 1);
+assert.equal(adjusted.missing, 1);
+assert.equal(adjusted.later, 1);
+assert.equal(adjusted.holdings[0].q, 20);
+assert.equal(adjusted.holdings[0].a, 600);
+assert.equal(adjusted.holdings[1].q, 5);
+assert.equal(adjusted.holdings[2].q, 8);
+assert.equal(adjusted.holdings[3].q, 2);
+const repeatedAdjustment = actionContext.window.dlAdjustHoldingsForAction(adjusted.holdings, trentBonus);
+assert.equal(repeatedAdjustment.changed, 0);
+assert.equal(repeatedAdjustment.already, 1);
+const correctedRatio = actionContext.window.dlAdjustHoldingsForAction(adjusted.holdings, {
+  ...trentBonus,
+  factor: 2,
+});
+assert.equal(correctedRatio.holdings[0].q, 30);
+assert.equal(correctedRatio.holdings[0].a, 400);
+assert.equal(correctedRatio.unitsAdded, 10);
+const splitHolding = actionContext.window.dlAdjustHoldingsForAction(
+  [{ s: "TRENT", q: 10, a: 1200, d: "2024-01-01" }],
+  { s: "TRENT", d: date("2025-03-01"), type: "split", factor: 2 }
+);
+assert.equal(splitHolding.holdings[0].q, 20);
+assert.equal(splitHolding.holdings[0].a, 600);
+
+const actionStorage = { dl_actions: [trentBonus] };
+actionContext.H = [{ s: "TRENT", q: 10, a: 1200, d: "2024-01-01" }];
+actionContext.ls = (key, ...values) => {
+  if (values.length) actionStorage[key] = values[0];
+  return actionStorage[key];
+};
+actionContext.confirm = () => true;
+actionContext.toast = () => {};
+actionContext.f = value => String(value);
+actionContext.window.dlApplyActionToHoldings(0);
+assert.equal(actionContext.H[0].q, 20);
+assert.equal(actionContext.H[0].a, 600);
+assert.equal(actionStorage.dl_holds[0].caApplied["TRENT|2025-03-01"].multiplier, 2);
 
 console.log("Tax ledger checks passed.");
