@@ -37,6 +37,8 @@ In the **Portfolio** tab, upload either:
 
 Either way you review and edit the rows before they are added. Portfolios are stored in your own browser only.
 
+The **Tax** tool is in **More → Tax**. Import dated tradebooks (select multiple files together) to build a FIFO capital-gains ledger, or add a Zerodha Tax P&L workbook for broker-reported totals. The ledger can estimate tax for eligible listed-equity delivery trades and show an incremental estimate beside sell recommendations. Trade sheets must include the complete dated purchase history; unmatched sales are flagged. This is not a filing-ready return and does not model other income, deductions, carry-forward losses, corporate actions, surcharge or brokerage. Reconcile with your broker's annual tax report and a tax professional.
+
 ## If the stock list looks empty
 
 The list and signals come from `public/data.json`, which the GitHub Action creates. Until it has run, the portal builds a live technical analysis of the stocks in `universe.csv` on every visit (takes about a minute and says so at the top). Result performers, rebounds and red flags need fundamentals, so they appear only after the Action has run. Check **GitHub > Actions > Update market data**: it must have run once, and workflow permissions must be *Read and write*.
@@ -45,6 +47,7 @@ The list and signals come from `public/data.json`, which the GitHub Action creat
 
 ```sh
 npm run build
+npm test
 npx wrangler dev
 ```
 
