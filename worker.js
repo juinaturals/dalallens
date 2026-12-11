@@ -288,9 +288,11 @@ async function history(sym) {
   };
   const [quarterly, annual, r] = await Promise.all([get("quarterly"), get("annual"), yf(`https://query1.finance.yahoo.com/v8/finance/chart/${t}?range=max&interval=1mo&events=div,splits`)]);
   if (!r.ok) throw new Error("yahoo " + r.status);
-  const ev = (await r.json())?.chart?.result?.[0]?.events || {};
+  const res = (await r.json())?.chart?.result?.[0] || {}, ev = res.events || {};
+  const px = res.indicators?.adjclose?.[0]?.adjclose || res.indicators?.quote?.[0]?.close || [];
+  const monthly = (res.timestamp || []).map((x, i) => [x, px[i]]).filter((x) => x[1] > 0).slice(-133);
   const list = (o, f) => Object.values(o || {}).sort((a, b) => b.date - a.date).map((e) => [new Date((e.date + 19800) * 1000).toISOString().slice(0, 10), f(e)]);
-  return { quarterly, annual, dividends: list(ev.dividends, (e) => e.amount), splits: list(ev.splits, (e) => e.splitRatio) };
+  return { monthly, quarterly, annual, dividends: list(ev.dividends, (e) => e.amount), splits: list(ev.splits, (e) => e.splitRatio) };
 }
 
 // ---------- Router ----------
@@ -356,7 +358,7 @@ export default {
       let sym = ""; try { sym = decodeURIComponent(p.slice(13)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
       if (limited("h" + ip, 60)) return R({ error: "Too many requests" }, 429);
-      try { return R(await cached("h:" + sym, 21600, () => history(sym)), 200, "public, max-age=3600"); }
+      try { return R(await cached("h2:" + sym, 21600, () => history(sym)), 200, "public, max-age=3600"); }
       catch (e) { return R({ error: "History unavailable" }, 503); }
     }
 
