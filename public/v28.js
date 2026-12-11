@@ -11,16 +11,24 @@ const heldOverYear=(buy,sell)=>{
  const last=new Date(Date.UTC(y,m+1,0)).getUTCDate(),cutoff=Date.UTC(y,m,Math.min(day,last));
  return sell>cutoff;
 };
-function ledger(T){
+function ledger(T,actions=ls("dl_actions")||[]){
  const matches=[],openLots={},unknown=[];
  const by={};
  for(const t of validTrades(T)){(by[t.s]||=[]).push({...t})}
+ for(const a of actions.filter(a=>["split","bonus"].includes(a.type)&&Number.isFinite(a.d)&&a.factor>0))(by[a.s]||=[]);
  for(const [s,rows] of Object.entries(by)){
   const lots=[];
   const days={};
   for(const t of rows)(days[dayKey(t.d)]||=[]).push(t);
+  const CA=actions.filter(a=>a.s===s&&["split","bonus"].includes(a.type)&&Number.isFinite(a.d)&&a.factor>0);
+  CA.forEach(a=>(days[dayKey(a.d)]||=[]));
   for(const day of Object.keys(days).sort()){
-   const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy),d=Date.parse(`${day}T00:00:00Z`);
+   const d=Date.parse(`${day}T00:00:00Z`);
+   for(const a of CA.filter(x=>dayKey(x.d)===day)){
+    if(a.type==="split")lots.forEach(l=>{l.q*=a.factor;l.p/=a.factor});
+    else lots.push({s,q:lots.reduce((n,l)=>n+l.q,0)*a.factor,p:0,d});
+   }
+   const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy);
    for(const x of S)for(const y of B){
     const n=Math.min(x.q,y.q);
     if(n>0){matches.push({s,d,q:n,p:x.p,b:y.p,e:d,term:"intraday",gain:n*(x.p-y.p)});x.q-=n;y.q-=n}
@@ -47,7 +55,8 @@ function due(g,stRate,ltRate,exemption,cessRate){
 function selectedMatches(L,fy){return L.matches.filter(x=>fyOf(x.d)===fy&&x.term!=="intraday")}
 function taxEstimate(symbol,qty,price,fy=currentFY()){
  const T=validTrades(ls("dl_trades")),L=ledger(T),held=(H||[]).filter(h=>h.s===symbol).reduce((n,h)=>n+h.q,0),lots=(L.openLots[symbol]||[]).map(x=>({...x})),out=[];
- if(!lots.length||held+1e-6<qty)return{unknown:true};
+ const lotQty=lots.reduce((n,l)=>n+l.q,0);
+ if(!lots.length||held+1e-6<qty||Math.abs(lotQty-held)>1e-4)return{unknown:true};
  let left=qty,d=Date.now();
  for(const l of lots){
   if(left<=1e-6)break;
