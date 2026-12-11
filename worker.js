@@ -220,11 +220,21 @@ async function analyse(sym) {
 
 // ---------- Screenshot import (needs the ANTHROPIC_API_KEY secret) ----------
 const OCR_PROMPT = 'This is a screenshot of a stock portfolio or holdings page from an Indian broker app. Extract every holding. Reply with a JSON array only, no other text: [{"symbol":"NSE ticker in capitals without .NS (convert company names to NSE tickers)","qty":number,"avg":number or null}]. "avg" is the average buy price per share, null if not visible. Skip totals, indices and mutual funds. If nothing is readable reply [].';
+// Daily cap for the paid screenshot reader (uses the edge cache; skipped on workers.dev)
+async function dailyCap(max) {
+  const c = caches.default, k = new Request("https://dalallens.cache/ocr-day-" + new Date().toISOString().slice(0, 10)), h = await c.match(k), n = h ? +(await h.text()) || 0 : 0;
+  if (n >= max) return true;
+  await c.put(k, new Response(String(n + 1), { headers: { "cache-control": "public, max-age=86400" } }));
+  return false;
+}
+const safeEq = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 async function ocr(rq, env, ip) {
   if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
   if (!env.ANTHROPIC_API_KEY) return R({ error: "Screenshot reading is not switched on yet. Upload a CSV instead, or add the ANTHROPIC_API_KEY secret (see README)." }, 501);
-  if (env.OCR_PASSCODE && rq.headers.get("x-passcode") !== env.OCR_PASSCODE) return R({ error: "Passcode required", need: "passcode" }, 401);
-  if (limited("ocr" + ip, 6)) return R({ error: "Too many uploads. Try again in a minute." }, 429);
+  if (env.OCR_PASSCODE && !safeEq(rq.headers.get("x-passcode") || "", String(env.OCR_PASSCODE))) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (+rq.headers.get("content-length") > 8e6) return R({ error: "Image is too large. Use one under 4 MB." }, 413);
+  if (limited("ocr" + ip, env.OCR_PASSCODE ? 6 : 3)) return R({ error: "Too many uploads. Try again in a minute." }, 429);
+  if (await dailyCap(+env.OCR_DAILY_CAP || 60)) return R({ error: "Daily screenshot limit reached. Upload a CSV instead, or try tomorrow." }, 429);
   const b = await rq.json().catch(() => null), m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec((b && b.image) || "");
   if (!m || m[2].length > 6e6) return R({ error: "Please upload a JPG, PNG or WebP image under 4 MB." }, 400);
   const r = await ft("https://api.anthropic.com/v1/messages", {
@@ -292,7 +302,7 @@ export default {
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
-    if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b1" });
+    if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b2", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE });
 
     if (p === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
