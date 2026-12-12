@@ -36,6 +36,7 @@ window.dlFin=async(sym,file)=>{try{await xl();const w=XLSX.read(await file.array
  const Q=P("Q"),last=shares?+shares.filter(x=>x!=="").at(-1):null;if(last>0)Q.forEach(r=>{if(r.n!=null)r.e=eps(r.n,last)});
  if(!A.length&&!Q.length)throw 0;const all=fin();all[sym]={A,Q};ls("dl_fin",all);fillFin()}catch(e){alert("Could not read this file. Use the Excel from Screener.in (Export to Excel) for this company.")}};
 
+window.dlFinInfo=k=>{const d=data(k);return{q:d.Q.length,a:d.A.length,s:d.src,imp:d.imp}};
 window.dlMomentum=k=>{const d=data(k),Q=yoy(d.Q,1).slice(0,4),A=yoy(d.A,0).slice(0,3);if(!Q.length)return null;const g=Q.map(r=>r.yn).filter(x=>x!=null),up=g.filter(x=>x>0).length;
  return{n:g.length,up,last:g[0]??null,bad:g.length>=2&&g[0]<0&&g[1]<0,good:g.length>=3&&up>=3&&g[0]>0,text:g.length?`Profit rose year-on-year in ${up} of the last ${g.length} quarters${g[0]!=null?` (latest ${f(g[0],0)}%)`:""}.`:"Not enough quarters to judge profit momentum."}};
 const draw0=spDraw;spDraw=function(){draw0();{const k=SP.sym;let n=0;const t=setInterval(()=>{if(++n>8||!$("spfin")||SP.sym!==k)return clearInterval(t);fillFin()},900)}const e=$("spc");if(e)e.insertAdjacentHTML("afterend",`<div class="card"><h3>Results history and valuation</h3><div id="spfin">${body(SP.sym)}</div></div>`)};
