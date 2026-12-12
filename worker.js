@@ -60,7 +60,7 @@ async function spark(tickers) {
     const cl = (x?.indicators?.quote?.[0]?.close || x?.close || []).filter((v) => typeof v === "number");
     if (cl.length < 2) continue;
     const price = x?.meta?.regularMarketPrice ?? cl[cl.length - 1], prev = cl[cl.length - 2];
-    out[s] = [price, (price / prev - 1) * 100];
+    out[s] = [price, (price / prev - 1) * 100, x?.meta?.regularMarketTime ?? (x?.timestamp || []).at(-1) ?? null];
   }
   return out;
 }
@@ -317,9 +317,29 @@ export default {
         });
         return R({
           asOf: new Date().toISOString(), marketOpen: isOpen(),
-          quotes: Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]) }])),
+          quotes: Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]), t: q[tk(s)][2] }])),
           indices: Object.entries(IDX).filter(([t]) => q[t]).map(([t, n]) => ({ name: n, price: num(q[t][0]), chg: num(q[t][1]) })),
         }, 200, "public, max-age=10");
+      } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
+    }
+
+    // Accurate last price for a portfolio: Yahoo chart meta (spark can return the previous close)
+    if (p === "/api/ltp") {
+      const syms = [...new Set((url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)))].slice(0, 40);
+      if (limited("l" + ip, 120)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try {
+        const q = await cached("ltp1:" + [...syms].sort().join(","), 15, async () => {
+          const out = {};
+          for (let i = 0; i < syms.length; i += 8) await Promise.all(syms.slice(i, i + 8).map(async (s) => {
+            try {
+              const h = await chart(tk(s), "5d"), m = h.meta || {}, last = h.c.at(-1), price = typeof m.regularMarketPrice === "number" ? m.regularMarketPrice : last;
+              const prev = Math.abs(last - price) < 0.01 ? h.c.at(-2) : last;
+              out[s] = { price: num(price), chg: prev ? num((price / prev - 1) * 100) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
+            } catch (e) {}
+          }));
+          return out;
+        });
+        return R({ asOf: new Date().toISOString(), quotes: q }, 200, "public, max-age=10");
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
     }
 
