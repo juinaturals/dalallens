@@ -222,6 +222,26 @@ def quarterly_block(t, financial=False):
     return rows
 
 
+def keep_history(rec, old):
+    """Yahoo returns only about 5 quarters. Keep older saved ones so YoY fills in over time."""
+    new = rec.get("quarterly") or []
+    have = {r["quarterEnd"] for r in new}
+    rows = new + [r for r in ((old or {}).get("quarterly") or []) if r["quarterEnd"] not in have]
+    rows.sort(key=lambda r: r["quarterEnd"], reverse=True)
+    rows = rows[:12]
+    for r in rows:
+        me = S.pdate(r["quarterEnd"])
+        for o in rows:
+            od = S.pdate(o["quarterEnd"])
+            if me and od and 335 <= (me - od).days <= 395:
+                if r.get("revenue") and o.get("revenue"):
+                    r["revYoY"] = round((r["revenue"] / o["revenue"] - 1) * 100, 1)
+                if r.get("netIncome") is not None and o.get("netIncome"):
+                    r["profitYoY"] = round((r["netIncome"] - o["netIncome"]) / abs(o["netIncome"]) * 100, 1)
+    if rows:
+        rec["quarterly"] = rows
+
+
 def actions_block(t):
     """Dividends, splits and listing date from ONE full-history request. Dividends and splits are [date, value] pairs."""
     out = {"dividends": [], "dividendsByYear": {}, "splits": [], "listed": None}
@@ -415,6 +435,7 @@ def run(queue, budget_s, workers, limit=None):
                     with lock:
                         state["ok"] += 1
                         state["rl"] = max(0, state["rl"] - 1)
+                keep_history(rec, S.load_static(sym))
                 b, r = S.dump_gz(rec, S.qpath(sym))
                 with lock:
                     state["bytes"] += b
