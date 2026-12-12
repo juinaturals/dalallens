@@ -123,7 +123,7 @@ const avg = (a) => a.reduce((p, c) => p + c, 0) / (a.length || 1);
 const FQ = ["TotalRevenue", "NetIncome", "OperatingIncome", "DilutedEPS", "BasicEPS", "OperatingRevenue"], FA = ["StockholdersEquity", "TotalDebt", "OperatingCashFlow", "FreeCashFlow"];
 async function fund(sym) {
   const types = [...FQ.map((x) => "annual" + x), ...FA.map((x) => "annual" + x), ...FQ.map((x) => "quarterly" + x)].join(","), now = Math.floor(Date.now() / 1000);
-  const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(tk(sym))}?symbol=${encodeURIComponent(tk(sym))}&type=${types}&merge=false&period1=${now - 6 * 31536000}&period2=${now + 86400}`);
+  const r = await yf(`https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/${encodeURIComponent(tk(sym))}?symbol=${encodeURIComponent(tk(sym))}&type=${types}&merge=false&period1=493590046&period2=${now + 86400}`);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const o = {};
   for (const x of (await r.json())?.timeseries?.result || []) {
@@ -212,7 +212,7 @@ async function analyse(sym) {
 
   let fin = null, m = {};
   const isFin = FINRE.test(h.meta.longName || h.meta.shortName || sym);
-  if (fd) { const q = rows(fd, "quarterly").slice(-8), a = rows(fd, "annual").slice(-5); if (q.length || a.length) { fin = { q, a }; m = metrics(q, a, price); m.isFin = isFin; } }
+  if (fd) { const q = rows(fd, "quarterly").slice(-40), a = rows(fd, "annual").slice(-40); if (q.length || a.length) { fin = { q, a }; m = metrics(q, a, price); m.isFin = isFin; } }
   const quality = isFin ? Math.round(sc(m.roe, 8, 20)) : Math.round(0.5 * sc(m.roe, 5, 25) + 0.5 * sc(m.de == null ? null : -m.de, -2, 0)), growth = Math.round(0.5 * sc(m.sg, -5, 25) + 0.5 * sc(m.pg, -10, 40)), value = m.pe > 0 ? sc(-m.pe, -50, -10) : 30;
   const total = fin ? Math.round(0.3 * quality + 0.3 * growth + 0.2 * value + 0.2 * momentum) : momentum;
 
