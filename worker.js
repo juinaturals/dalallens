@@ -33,6 +33,26 @@ async function cached(key, ttl, fn, keep = () => true) {
 
 // Best-effort per-IP limit for the heavier endpoint
 const hits = new Map();
+async function mcpCall(url, calls) {
+  const H = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+  let sid = null;
+  const post = async (body) => {
+    const r = await fetch(url, { method: "POST", headers: { ...H, ...(sid ? { "mcp-session-id": sid } : {}) }, body: JSON.stringify(body) });
+    sid = r.headers.get("mcp-session-id") || sid;
+    const t = (await r.text()).trim();
+    if (!r.ok) throw new Error("NSE answered " + r.status + " " + t.slice(0, 100));
+    if (!t) return null;
+    if (t.startsWith("{")) return JSON.parse(t);
+    const m = t.match(/data:\s*(\{.*\})/);
+    return m ? JSON.parse(m[1]) : null;
+  };
+  await post({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "dalallens", version: "1" } } });
+  await post({ jsonrpc: "2.0", method: "notifications/initialized" }).catch(() => {});
+  const out = [null];
+  let id = 2;
+  for (const c of calls) out.push(await post({ jsonrpc: "2.0", id: id++, method: c.method, params: c.params }));
+  return out;
+}
 function limited(ip, max) {
   const now = Date.now(), a = (hits.get(ip) || []).filter((t) => now - t < 60000);
   a.push(now); hits.set(ip, a);
@@ -407,6 +427,32 @@ export default {
       if (limited("h" + ip, 60)) return R({ error: "Too many requests" }, 429);
       try { return R(await cached("h2:" + sym, 21600, () => history(sym)), 200, "public, max-age=3600"); }
       catch (e) { return R({ error: "History unavailable" }, 503); }
+    }
+
+    // Official NSE MCP servers (free, no key). Called from here because they only allow NSE web origins.
+    if (p === "/api/nse/probe" || p === "/api/nse/call") {
+      if (limited("n" + ip, 30)) return R({ error: "Too many requests" }, 429);
+      const srv = { bhavcopy: "https://mcp.nseindia.in/bhavcopy/cm/mcp", live: "https://mcp.nseindia.in/cmmkt/mcp" };
+      try {
+        if (p === "/api/nse/probe") {
+          const out = await cached("nseprobe", 3600, async () => {
+            const o = {};
+            for (const [k, u] of Object.entries(srv)) {
+              try { const [, l] = await mcpCall(u, [{ method: "tools/list", params: {} }]); o[k] = (l?.result?.tools || []).map((t) => ({ name: t.name, about: String(t.description || "").slice(0, 160), args: t.inputSchema?.properties ? Object.keys(t.inputSchema.properties) : [] })); }
+              catch (e) { o[k] = { error: String(e.message || e).slice(0, 160) }; }
+            }
+            return o;
+          }, (v) => Object.values(v).some((x) => Array.isArray(x) && x.length));
+          return R(out, 200, "public, max-age=300");
+        }
+        const server = url.searchParams.get("server"), tool = url.searchParams.get("tool") || "";
+        let args = {}; try { args = JSON.parse(url.searchParams.get("args") || "{}"); } catch (e) { return R({ error: "args must be JSON" }, 400); }
+        if (!srv[server] || !/^[a-z0-9_]{2,60}$/.test(tool)) return R({ error: "Bad server or tool" }, 400);
+        const [, res] = await mcpCall(srv[server], [{ method: "tools/call", params: { name: tool, arguments: args } }]);
+        const text = res?.result?.content?.map((c) => c.text).join("") || "";
+        let data = text; try { data = JSON.parse(text); } catch (e) {}
+        return R({ ok: !res?.result?.isError, data, error: res?.error?.message }, 200, "no-store");
+      } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 
     if (p === "/api/global") {
