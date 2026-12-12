@@ -24,6 +24,21 @@ NSE stock analysis portal for **dalallens.juinaturals.com**, built the same way 
 
 No secrets, KV namespace or `ADMIN_PIN` are needed. This does not touch the juinaturals Worker.
 
+## Ideas tab
+
+**Ideas** ranks stocks to buy for three horizons (Swing, Positional, Long term). Each idea shows a 0 to 100 conviction score, a buy zone, a stop, two targets and how many shares to buy.
+
+- **Score**: weighted blend of trend (daily/weekly/monthly), reversal or pullback setup, reward-to-risk, strength against Nifty, and, where `data.json` has them, company quality, growth and value. Weights differ per horizon (see `WT` in `public/v42.js`). Missing factors are dropped and the rest re-weighted. Tap "Why this score" on a card to see the bars.
+- **Adjustments**: lower in a weak Nifty trend, within 7 days of results, or when reward is thin. Excluded: results red flags, thinly traded stocks (under ₹5 crore a day), and downtrends on the chart that matters for the horizon.
+- **Universe**: the stocks in `data.json` (company scores) plus the 16 best liquid A/B setups from `reversals.json` (chart only, capped at 64, never "Strong", not used for Long term).
+- **Size**: Swing and Positional size by risk (capital x risk % / distance to stop), halved in a weak market and cut for volatile stocks, and limited by your "My rules" in My Analysis (max per stock and per sector). Long term uses 2 to 4% of capital in three parts.
+- **What to do now**: combines the same TRIM / EXIT / ADD logic as My Analysis, results-date warnings and the best buy-now ideas.
+- **Track this idea** saves the idea in your browser and later shows the change since, with a stop/target status from the latest price. This is the only real test of the score, because it has not been back-tested.
+
+## More menu
+
+The phone "More" sheet is drawn above the bottom bar (`.ov{z-index:55}`) and scrolls inside itself, so the last row can no longer be covered. The bar holds Pulse, Portfolio, Ideas and Stocks; every other tool, including Reversals, Compare and Tax, is in More.
+
 ## Import your portfolio
 
 In the **Portfolio** tab, upload either:
