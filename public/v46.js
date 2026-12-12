@@ -16,8 +16,9 @@ const tbl=(head,rows)=>`<div class="tw"><table><tr>${head.map((h,i)=>`<th style=
 window.DETAILS=DT;   // shared with v47 so it knows when the newer results table is available
 
 function quarters(d){
- const Q=d.quarterly||[];
- if(!Q.length)return`<p class="k">Quarterly results are not in the saved file for this stock.</p>`;
+ if(!Array.isArray(d.quarterly))return`<p class="k">This saved file was made before this section was added. Run the Update market data workflow, then redeploy, to load it.</p>`;
+ const Q=d.quarterly;
+ if(!Q.length)return`<p class="k">The data source returned no quarterly figures for this stock.</p>`;
  return tbl(["Quarter end","Revenue ₹cr","Revenue YoY","Net profit ₹cr","Profit YoY","Profit QoQ","Op. margin","EPS ₹","Debt ₹cr"],
   Q.slice(0,8).map(q=>[q.quarterEnd,N3(q.revenue,0)??NA,growth(q.revYoY),sgnNum(q.netIncome,0),growth(q.profitYoY),growth(q.profitQoQ),q.opm==null?NA:N3(q.opm,1)+"%",rupee(q.epsDiluted),cr(q.totalDebt)]))+`<p class="k" style="margin-top:6px">Quarter-end figures from Yahoo. YoY compares with the same quarter a year earlier; QoQ with the previous quarter. "n/a" means the source did not return it.</p>`;
 }
@@ -34,6 +35,11 @@ function annual(d){
  return tbl(["Year ending",...Y],body);
 }
 function dividends(d){
+ if(!d.corporate){
+  const o=d.dividends;
+  if(o&&o.count)return`<p class="k">This saved file was made before this section was added. Run the Update market data workflow, then redeploy, to load it. Until then, the saved summary: ${o.count} payments found, ₹${N3(o.total5y,2)} per share in the last 5 years.</p>`;
+  return`<p class="k">This saved file was made before this section was added. Run the Update market data workflow, then redeploy, to load it.</p>`;
+ }
  const c=d.corporate||{}, by=c.dividendsByYear||{}, list=c.dividends||[];
  const years=Object.keys(by).sort().reverse(), total=Object.values(by).reduce((a,b)=>a+b,0);
  const cnt={};list.forEach(x=>{const y=x.date.slice(0,4);cnt[y]=(cnt[y]||0)+1});
@@ -43,7 +49,8 @@ function dividends(d){
  +`<details style="margin-top:6px"><summary>Every payment (date and amount)</summary>${tbl(["Ex-date","Amount ₹"],[...list].reverse().map(x=>[x.date,rupee(x.amount)]))}</details>`;
 }
 function splits(d){
- const S=(d.corporate||{}).splits||[];
+ if(!d.corporate)return`<p class="k">This saved file was made before this section was added. Run the Update market data workflow, then redeploy, to load it.</p>`;
+ const S=d.corporate.splits||[];
  if(!S.length)return`<p class="k">No splits or bonus issues found in the source for this stock.</p>`;
  const meaning=r=>r>1&&Math.abs(r-Math.round(r))<1e-6?`Split 1 into ${Math.round(r)}, or a 1:1 bonus (each share becomes ${Math.round(r)})`:r>1?`Bonus: 1 new share for every ${N3(1/(r-1),1)} held`:`Reverse split`;
  return tbl(["Date","Factor","What it means"],[...S].reverse().map(x=>[x.date,`×${N3(x.ratio,2)}`,meaning(x.ratio)]))+`<p class="k" style="margin-top:6px">Yahoo lists splits and bonus issues together. A whole-number factor can be a split or a 1:1 bonus, so check the company's notice. Your holdings are already adjusted in the portal for those you recorded.</p>`;
