@@ -445,9 +445,12 @@ export default {
           }, (v) => Object.values(v).some((x) => Array.isArray(x) && x.length));
           return R(out, 200, "public, max-age=300");
         }
-        const server = url.searchParams.get("server"), tool = url.searchParams.get("tool") || "";
-        let args = {}; try { args = JSON.parse(url.searchParams.get("args") || "{}"); } catch (e) { return R({ error: "args must be JSON" }, 400); }
-        if (!srv[server] || !/^[a-z0-9_]{2,60}$/.test(tool)) return R({ error: "Bad server or tool" }, 400);
+        const server = url.searchParams.get("server") || "", tool = (url.searchParams.get("tool") || "").trim();
+        if (!srv[server]) return R({ error: "Choose a server: live or bhavcopy." }, 400);
+        if (!tool) return R({ error: "No tool selected. Tap Check NSE connection, then choose a tool from the list." }, 400);
+        if (!/^[a-z0-9_]{2,60}$/.test(tool)) return R({ error: "\"" + tool.slice(0, 60) + "\" is not a valid tool name. Names look like cm_get_stock_quote." }, 400);
+        let args = {}; try { args = JSON.parse(url.searchParams.get("args") || "{}"); } catch (e) { return R({ error: "Inputs must be valid JSON, for example {\"symbol\":\"RELIANCE\"}." }, 400); }
+        if (!args || typeof args !== "object" || Array.isArray(args)) return R({ error: "Inputs must be a JSON object, for example {\"symbol\":\"RELIANCE\"}." }, 400);
         const [, res] = await mcpCall(srv[server], [{ method: "tools/call", params: { name: tool, arguments: args } }]);
         const text = res?.result?.content?.map((c) => c.text).join("") || "";
         let data = text; try { data = JSON.parse(text); } catch (e) {}
