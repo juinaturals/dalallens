@@ -40,6 +40,7 @@ function card(sym){
  <p><b>Best fit: ${r.bucket}</b> <span class="k">· Short: ${rd(r.x.hs)} · Medium: ${rd(r.x.hm)} · Long: ${rd(r.x.hl)}</span></p>
  <p class="k">${r.h?`You hold ${f(r.h.q)} @ ₹${f(r.h.a,1)} · now ₹${f(r.p,1)} (${f(r.gain,1)}%) · ${f(r.w,1)}% of portfolio`:`Not in your portfolio · price ₹${f(r.p,1)}`} · Last close. Fixed rules, not advice.</p></div>`;
 }
+window.DLPlan={plan,load,lots};
 const dr0=spDraw;
 spDraw=function(){
  dr0();const k=SP.sym,e=$("spc");

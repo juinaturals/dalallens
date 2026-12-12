@@ -8,6 +8,7 @@ function rankOf(el){
  if(el.tagName==="H2")return 1;
  if(el.classList.contains("spcalls"))return 3;
  if(el.id==="mycard")return 2.5;
+ if(el.id==="dcfcard"||el.id==="rdcard")return 9.5;
  if(el.id==="fscard")return 3.5;
  if(el.id==="nsecard")return 5;
  if(el.id==="spc")return 6;
