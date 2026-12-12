@@ -1,71 +1,125 @@
-"""Nightly full-detail importer.
+"""Quarterly tier: full company details for EVERY listed stock -> public/dq/SYMBOL.bin (gzip JSON).
 
-Writes one JSON file per stock to public/details/SYMBOL.json, plus public/details/index.json with
-the time of each refresh and how many fields were found for each stock. The portal reads these
-static files directly, so a stock page never waits on Yahoo.
+What it holds per stock: profile, quarterly results (up to 12 quarters with YoY and QoQ), annual income statement,
+balance sheet and cash flow, ratios Yahoo reports, every dividend and split since listing, holders.
+These change when a company reports, so a stock is fetched again only when it is due:
 
-Data source: Yahoo Finance through yfinance (the same source the NSE/BSE MCP server uses).
-Every value is either a number, text, a list, or null. null means Yahoo did not supply it.
-Nothing is estimated here.
+  priority 0  never fetched (first full load; resumable, runs over as many nights as it needs)
+  priority 1  results date has passed (calendar.json or the date we remembered) and the file predates it.
+              If Yahoo has not published the new quarter yet it is retried daily for up to 12 days.
+  priority 2  safety nets: the latest quarter we hold is older than SEBI's deadline allows (checked weekly),
+              the file has no quarters at all (monthly), or it is more than 100 days old
+  priority 3  Yahoo returned nothing last time (retried after 3, then 14, then 30 days)
 
-Usage: python scripts/fetch_details.py [budget_minutes]
+Everything else is skipped, so a normal night fetches only the companies that reported.
+Every value is a number, text, a list or absent. Nothing is estimated here.
+
+Usage: python scripts/fetch_details.py [budget_minutes] [--workers N] [--limit N] [--force SYM,SYM] [--all]
 """
-import csv
-import json
+import argparse
 import math
+import os
+import random
+import re
 import sys
+import threading
 import time
-from datetime import datetime, timezone
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
 
-import yfinance as yf
+import dlstore as S
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "public" / "details"
-BUDGET = float(sys.argv[1]) * 60 if len(sys.argv) > 1 else 25 * 60
+try:
+    import yfinance as yf
+except Exception:  # lets the tests inject a stand-in
+    yf = None
 
-# Ratios and per-share values from yfinance's info dictionary, stored as returned
 INFO_FIELDS = [
-    "shortName", "sector", "industry", "exchange", "currency",
-    "marketCap", "enterpriseValue", "sharesOutstanding", "floatShares",
-    "trailingPE", "forwardPE", "priceToBook", "trailingEps", "forwardEps", "bookValue",
-    "dividendYield", "payoutRatio", "lastDividendValue", "lastDividendDate", "exDividendDate",
+    "shortName", "longName", "sector", "industry", "exchange", "currency", "financialCurrency",
+    "website", "fullTimeEmployees", "city", "state", "country",
+    "marketCap", "enterpriseValue", "sharesOutstanding", "floatShares", "currentPrice", "regularMarketPrice",
+    "trailingPE", "forwardPE", "priceToBook", "priceToSalesTrailing12Months", "enterpriseToEbitda", "enterpriseToRevenue",
+    "pegRatio", "trailingEps", "forwardEps", "bookValue",
+    "dividendRate", "dividendYield", "fiveYearAvgDividendYield", "payoutRatio", "lastDividendValue", "lastDividendDate", "exDividendDate",
     "beta", "fiftyTwoWeekHigh", "fiftyTwoWeekLow", "averageVolume10days",
-    "profitMargins", "operatingMargins", "grossMargins", "returnOnEquity", "returnOnAssets",
-    "debtToEquity", "currentRatio", "quickRatio", "freeCashflow", "operatingCashflow",
+    "profitMargins", "operatingMargins", "grossMargins", "ebitdaMargins", "returnOnEquity", "returnOnAssets",
+    "debtToEquity", "currentRatio", "quickRatio", "totalCash", "totalDebt", "freeCashflow", "operatingCashflow",
     "totalRevenue", "revenueGrowth", "earningsGrowth", "earningsQuarterlyGrowth",
     "heldPercentInsiders", "heldPercentInstitutions",
     "targetMeanPrice", "targetHighPrice", "targetLowPrice", "numberOfAnalystOpinions", "recommendationKey",
 ]
 
-# Rows from the annual statements, mapped to short keys. Monetary values are converted to crore.
+# Annual rows (label candidates in Yahoo's statements). Money is converted to crore (1 crore = 10 million).
 ANNUAL_ROWS = {
     "income": {
         "revenue": ["Total Revenue", "Operating Revenue"],
         "grossProfit": ["Gross Profit"],
+        "totalExpenses": ["Total Expenses"],
         "operatingIncome": ["Operating Income"],
         "ebitda": ["EBITDA", "Normalized EBITDA"],
+        "interestExpense": ["Interest Expense", "Interest Expense Non Operating"],
+        "pretaxIncome": ["Pretax Income"],
+        "taxProvision": ["Tax Provision"],
         "netIncome": ["Net Income", "Net Income Common Stockholders"],
         "epsDiluted": ["Diluted EPS"],
         "epsBasic": ["Basic EPS"],
     },
     "balance": {
         "totalAssets": ["Total Assets"],
+        "currentAssets": ["Current Assets"],
+        "totalLiabilities": ["Total Liabilities Net Minority Interest"],
+        "currentLiabilities": ["Current Liabilities"],
+        "totalDebt": ["Total Debt"],
+        "equity": ["Stockholders Equity", "Common Stock Equity"],
+        "cash": ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"],
+        "receivables": ["Accounts Receivable", "Receivables"],
+        "inventory": ["Inventory"],
+        "netPPE": ["Net PPE"],
+        "retainedEarnings": ["Retained Earnings"],
+    },
+    "cashflow": {
+        "operatingCashFlow": ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
+        "investingCashFlow": ["Investing Cash Flow", "Cash Flow From Continuing Investing Activities"],
+        "financingCashFlow": ["Financing Cash Flow", "Cash Flow From Continuing Financing Activities"],
+        "capex": ["Capital Expenditure"],
+        "freeCashFlow": ["Free Cash Flow"],
+        "dividendsPaid": ["Cash Dividends Paid Common Stock", "Cash Dividends Paid", "Common Stock Dividend Paid"],
+    },
+}
+QUARTER_ROWS = {
+    "income": {
+        "revenue": ["Total Revenue", "Operating Revenue"],
+        "grossProfit": ["Gross Profit"],
+        "totalExpenses": ["Total Expenses"],
+        "operatingIncome": ["Operating Income"],
+        "ebitda": ["EBITDA", "Normalized EBITDA"],
+        "interestExpense": ["Interest Expense", "Interest Expense Non Operating"],
+        "pretaxIncome": ["Pretax Income"],
+        "taxProvision": ["Tax Provision"],
+        "netIncome": ["Net Income", "Net Income Common Stockholders"],
+        "epsDiluted": ["Diluted EPS"],
+        "epsBasic": ["Basic EPS"],
+    },
+    "balance": {
         "totalDebt": ["Total Debt"],
         "equity": ["Stockholders Equity", "Common Stock Equity"],
         "cash": ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"],
     },
     "cashflow": {
         "operatingCashFlow": ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
-        "capex": ["Capital Expenditure"],
         "freeCashFlow": ["Free Cash Flow"],
     },
 }
 EPS_KEYS = {"epsDiluted", "epsBasic"}
+RATE_RE = re.compile(r"429|too many requests|rate.?limit", re.I)
+
+
+class RateLimited(Exception):
+    pass
 
 
 def clean(x):
-    """Turn numpy/pandas values into plain JSON values. NaN and inf become null."""
+    """numpy/pandas values to plain JSON values. NaN and inf become None."""
     if x is None:
         return None
     try:
@@ -84,8 +138,7 @@ def info_block(info):
     return {k: clean(info.get(k)) for k in INFO_FIELDS if info.get(k) is not None}
 
 
-def statement(df, rows, scale_crore=True, periods=4):
-    """Pick the named rows from a yfinance statement (labels as rows, dates as columns)."""
+def statement(df, rows, periods=4):
     out = {}
     if df is None or getattr(df, "empty", True):
         return out
@@ -97,94 +150,30 @@ def statement(df, rows, scale_crore=True, periods=4):
             continue
         series = {}
         for col in cols:
-            v = clean(df.loc[label, col])
+            try:
+                v = clean(df.loc[label, col])
+            except Exception:
+                v = None
             if v is None:
                 continue
-            if key not in EPS_KEYS and scale_crore and isinstance(v, (int, float)):
-                v = round(v / 1e7, 2)
-            elif isinstance(v, float):
-                v = round(v, 2)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                v = round(v, 2) if key in EPS_KEYS else round(v / 1e7, 2)
             series[str(col)[:10]] = v
         if series:
             out[key] = series
     return out
 
 
-def dividends(t):
-    try:
-        s = t.dividends
-    except Exception:
-        return None
-    if s is None or len(s) == 0:
-        return {"count": 0, "last10": [], "total5y": 0}
-    now = datetime.now(timezone.utc)
-    recent = [(d.strftime("%Y-%m-%d"), round(float(a), 2)) for d, a in s.items()]
-    total5 = 0.0
-    for d, a in s.items():
-        try:
-            if (now - d.to_pydatetime().replace(tzinfo=timezone.utc)).days <= 5 * 365:
-                total5 += float(a)
-        except Exception:
-            pass
-    return {"count": len(recent), "last10": recent[-10:], "total5y": round(total5, 2)}
-
-
-def holders(t):
-    out = {"major": None, "institutional": None}
-    try:
-        mh = t.major_holders
-        if mh is not None and not mh.empty:
-            # yfinance returns two columns: value and description (newer versions) or index/label (older)
-            rows = []
-            for i in range(len(mh)):
-                vals = [clean(x) for x in mh.iloc[i].tolist()]
-                rows.append([str(v) for v in vals])
-            out["major"] = rows
-    except Exception:
-        pass
-    try:
-        ih = t.institutional_holders
-        if ih is not None and not ih.empty:
-            top = []
-            for _, r in ih.head(10).iterrows():
-                top.append({
-                    "holder": str(r.get("Holder", "")),
-                    "shares": int(r.get("Shares", 0) or 0),
-                    "pctOut": round(float(r.get("% Out", 0) or 0) * 100, 2),
-                    "reported": str(r.get("Date Reported", ""))[:10],
-                    "valueCr": round(float(r.get("Value", 0) or 0) / 1e7, 2),
-                })
-            out["institutional"] = top
-    except Exception:
-        pass
-    return out
-
-
-
-QUARTER_ROWS = {
-    "income": {
-        "revenue": ["Total Revenue", "Operating Revenue"],
-        "operatingIncome": ["Operating Income"],
-        "netIncome": ["Net Income", "Net Income Common Stockholders"],
-        "epsDiluted": ["Diluted EPS"],
-        "epsBasic": ["Basic EPS"],
-    },
-    "balance": {
-        "totalDebt": ["Total Debt"],
-        "equity": ["Stockholders Equity", "Common Stock Equity"],
-    },
-    "cashflow": {
-        "operatingCashFlow": ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
-        "freeCashFlow": ["Free Cash Flow"],
-    },
-}
-
-
 def quarterly_block(t):
-    """Up to 12 quarters, newest first. Each row carries its own year-on-year and quarter-on-quarter change where the earlier quarter exists."""
+    """Up to 12 quarters, newest first, with YoY and QoQ where the earlier quarter exists."""
     parts = {}
-    for stmt, attr in [("income", "quarterly_financials"), ("balance", "quarterly_balance_sheet"), ("cashflow", "quarterly_cashflow")]:
-        parts[stmt] = statement(getattr(t, attr, None), QUARTER_ROWS[stmt], periods=12)
+    for stmt, attr in (("income", "quarterly_financials"), ("balance", "quarterly_balance_sheet"), ("cashflow", "quarterly_cashflow")):
+        try:
+            parts[stmt] = statement(getattr(t, attr, None), QUARTER_ROWS[stmt], periods=12)
+        except Exception as e:
+            if RATE_RE.search(str(e)):
+                raise RateLimited(str(e))
+            parts[stmt] = {}
     dates = sorted({d for stmt in parts.values() for m in stmt.values() for d in m}, reverse=True)[:12]
     rows = []
     for d in dates:
@@ -196,135 +185,260 @@ def quarterly_block(t):
         rev, op = r.get("revenue"), r.get("operatingIncome")
         r["opm"] = round(op / rev * 100, 1) if rev and op is not None else None
         rows.append(r)
-    # growth against the same quarter one year earlier, and against the previous quarter
-    from datetime import date as _d
-    def parse(x):
-        try:
-            return _d.fromisoformat(x)
-        except Exception:
-            return None
     for r in rows:
-        me = parse(r["quarterEnd"])
+        me = S.pdate(r["quarterEnd"])
         r["revYoY"] = r["profitYoY"] = None
         if not me:
             continue
         for o in rows:
-            od = parse(o["quarterEnd"])
+            od = S.pdate(o["quarterEnd"])
             if od and 335 <= (me - od).days <= 395:
                 if r.get("revenue") and o.get("revenue"):
                     r["revYoY"] = round((r["revenue"] / o["revenue"] - 1) * 100, 1)
                 if r.get("netIncome") is not None and o.get("netIncome"):
-                    r["profitYoY"] = round((r["netIncome"] / o["netIncome"] - 1) * 100, 1)
-    for i, r in enumerate(rows[:-1]):
-        nxt = rows[i + 1]
-        r["profitQoQ"] = round((r["netIncome"] / nxt["netIncome"] - 1) * 100, 1) if r.get("netIncome") is not None and nxt.get("netIncome") else None
-    if rows:
-        rows[-1]["profitQoQ"] = None
+                    r["profitYoY"] = round((r["netIncome"] - o["netIncome"]) / abs(o["netIncome"]) * 100, 1)
+    for i, r in enumerate(rows):
+        nxt = rows[i + 1] if i + 1 < len(rows) else None
+        r["profitQoQ"] = (round((r["netIncome"] - nxt["netIncome"]) / abs(nxt["netIncome"]) * 100, 1)
+                          if nxt and r.get("netIncome") is not None and nxt.get("netIncome") else None)
     return rows
 
 
-def corporate_actions(t):
-    """Dividends and splits or bonus issues for the full history, plus the listing date when Yahoo has it."""
+def actions_block(t):
+    """Dividends, splits and listing date from ONE full-history request. Dividends and splits are [date, value] pairs."""
     out = {"dividends": [], "dividendsByYear": {}, "splits": [], "listed": None}
+    h = None
     try:
-        s = t.dividends
-        if s is not None and len(s):
+        h = t.history(period="max", interval="1d", auto_adjust=False, actions=True)
+    except Exception as e:
+        if RATE_RE.search(str(e)):
+            raise RateLimited(str(e))
+    if h is None or not len(h):
+        return out
+    try:
+        out["listed"] = h.index[0].strftime("%Y-%m-%d")
+        if "Dividends" in h:
             by = {}
-            for d, a in s.items():
-                day = d.strftime("%Y-%m-%d")
-                out["dividends"].append({"date": day, "amount": round(float(a), 2)})
+            for d, a in h["Dividends"][h["Dividends"] > 0].items():
+                out["dividends"].append([d.strftime("%Y-%m-%d"), round(float(a), 2)])
                 by[d.year] = by.get(d.year, 0.0) + float(a)
-            out["dividends"] = out["dividends"][-300:]
+            out["dividends"] = out["dividends"][-400:]
             out["dividendsByYear"] = {str(y): round(v, 2) for y, v in sorted(by.items())}
-    except Exception:
-        pass
-    try:
-        sp = t.splits
-        if sp is not None and len(sp):
-            for d, r in sp.items():
-                ratio = float(r)
-                out["splits"].append({"date": d.strftime("%Y-%m-%d"), "ratio": round(ratio, 4)})
-    except Exception:
-        pass
-    try:
-        h = t.history(period="max", interval="1mo", auto_adjust=False)
-        if h is not None and len(h):
-            out["listed"] = h.index[0].strftime("%Y-%m-%d")
+        if "Stock Splits" in h:
+            for d, r in h["Stock Splits"][h["Stock Splits"] > 0].items():
+                out["splits"].append([d.strftime("%Y-%m-%d"), round(float(r), 4)])
     except Exception:
         pass
     return out
 
 
+def holders_block(t):
+    out = {"major": None, "institutional": None}
+    try:
+        mh = t.major_holders
+        if mh is not None and not mh.empty:
+            out["major"] = [[str(clean(x)) for x in mh.iloc[i].tolist()] for i in range(len(mh))]
+    except Exception as e:
+        if RATE_RE.search(str(e)):
+            raise RateLimited(str(e))
+    try:
+        ih = t.institutional_holders
+        if ih is not None and not ih.empty:
+            out["institutional"] = [{
+                "holder": str(r.get("Holder", "")),
+                "shares": int(r.get("Shares", 0) or 0),
+                "pctOut": round(float(r.get("% Out", 0) or 0) * 100, 2),
+                "reported": str(r.get("Date Reported", ""))[:10],
+                "valueCr": round(float(r.get("Value", 0) or 0) / 1e7, 2),
+            } for _, r in ih.head(10).iterrows()]
+    except Exception as e:
+        if RATE_RE.search(str(e)):
+            raise RateLimited(str(e))
+    return out
+
+
 def fetch_one(sym):
-    t = yf.Ticker(sym + ".NS")
+    t = yf.Ticker(S.ticker(sym))
     try:
         info = t.info or {}
-    except Exception:
+    except Exception as e:
+        if RATE_RE.search(str(e)):
+            raise RateLimited(str(e))
         info = {}
+    annual = {}
+    for stmt, attr in (("income", "financials"), ("balance", "balance_sheet"), ("cashflow", "cashflow")):
+        try:
+            annual[stmt] = statement(getattr(t, attr, None), ANNUAL_ROWS[stmt], periods=5)
+        except Exception as e:
+            if RATE_RE.search(str(e)):
+                raise RateLimited(str(e))
+            annual[stmt] = {}
+    quarterly = quarterly_block(t)
+    corp = actions_block(t)
+    hold = holders_block(t)
     rec = {
-        "symbol": sym,
-        "exchange": "NSE",
+        "v": S.SCHEMA, "symbol": sym, "status": "ok",
         "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "currency": info.get("financialCurrency") or "INR",
         "info": info_block(info),
-        "annual": {
-            "income": statement(getattr(t, "financials", None), ANNUAL_ROWS["income"]),
-            "balance": statement(getattr(t, "balance_sheet", None), ANNUAL_ROWS["balance"]),
-            "cashflow": statement(getattr(t, "cashflow", None), ANNUAL_ROWS["cashflow"]),
-        },
-        "dividends": dividends(t),
-        "quarterly": quarterly_block(t),
-        "corporate": corporate_actions(t),
-        "holders": holders(t),
-        "longBusinessSummary": (info.get("longBusinessSummary") or "")[:600] or None,
+        "quarterly": quarterly,
+        "latestQ": quarterly[0]["quarterEnd"] if quarterly else None,
+        "annual": annual,
+        "corporate": corp,
+        "holders": hold,
+        "longBusinessSummary": (info.get("longBusinessSummary") or "")[:900] or None,
     }
-    # Count how many fields have a value, so the portal can say what is missing
-    flat = {}
-    flat.update({f"info.{k}": v for k, v in rec["info"].items()})
-    for stmt, rows in rec["annual"].items():
-        for k, series in rows.items():
-            flat[f"annual.{stmt}.{k}"] = series
-    flat["quarterly"] = rec["quarterly"] or None
-    flat["splits"] = rec["corporate"]["splits"] or None
-    rec["coverage"] = {"found": sum(1 for v in flat.values() if v), "of": len(INFO_FIELDS) + sum(len(v) for v in ANNUAL_ROWS.values()) + 2}
+    found = len(rec["info"]) + sum(len(v) for v in annual.values()) + (1 if quarterly else 0) + (1 if corp["dividends"] else 0) + (1 if corp["splits"] else 0)
+    total = len(INFO_FIELDS) + sum(len(v) for v in ANNUAL_ROWS.values()) + 2
+    rec["coverage"] = {"found": found, "of": total}
     return rec
 
 
-def universe():
-    with open(ROOT / "universe.csv", newline="") as f:
-        return [r["symbol"].strip() for r in csv.DictReader(f) if r.get("symbol")]
+def stub(sym, prev):
+    misses = (prev.get("misses", 0) if prev and prev.get("status") == "nodata" else 0) + 1
+    return {"v": S.SCHEMA, "symbol": sym, "status": "nodata", "misses": misses,
+            "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "reason": "Yahoo Finance returned no company data for this stock."}
 
 
-def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    syms = universe()
+def quarter_end_on_or_before(d):
+    for y, m, day in ((d.year, 12, 31), (d.year, 9, 30), (d.year, 6, 30), (d.year, 3, 31), (d.year - 1, 12, 31)):
+        q = date(y, m, day)
+        if q <= d:
+            return q
+    return d
+
+
+def priority(rec, nr, today):
+    """Return a priority (lower is more urgent) when the stock is due, otherwise None."""
+    if rec is None:
+        return 0
+    fetched = S.pdate(rec.get("fetched")) or date(2000, 1, 1)
+    age = (today - fetched).days
+    if rec.get("status") == "nodata":
+        wait = (3, 14, 30)[min(max(rec.get("misses", 1), 1), 3) - 1]
+        return 3 if age >= wait else None
+    nrd = S.pdate(nr)
+    lq = S.pdate(rec.get("latestQ"))
+    if nrd and nrd + timedelta(days=1) <= today <= nrd + timedelta(days=12):
+        if fetched < nrd + timedelta(days=1):
+            return 1
+        if age >= 1 and (lq is None or lq < nrd - timedelta(days=30)):
+            return 1
+    expected = quarter_end_on_or_before(today - timedelta(days=60))
+    if lq is not None and lq < expected and age >= 7:
+        return 2
+    if lq is None and age >= 30:
+        return 2
+    if age >= 100:
+        return 2
+    return None
+
+
+def build_queue(syms, today, force=None, everything=False):
+    prev = S.load_daily()
+    cal = S.results_dates()
+    boost = S.boosted()
+    queue = []
+    for sym in syms:
+        rec = S.load_static(sym)
+        nr = cal.get(sym) or S.daily_row(prev, sym).get("nr")
+        p = 0 if (everything or (force and sym in force)) else priority(rec, nr, today)
+        if p is None:
+            continue
+        fetched = (rec or {}).get("fetched") or ""
+        queue.append((p, 0 if sym in boost else 1, fetched, sym, rec))
+    queue.sort(key=lambda x: x[:4])
+    return queue
+
+
+def run(queue, budget_s, workers, limit=None):
     start = time.time()
-    index, failed = {}, []
-    for i, sym in enumerate(syms):
-        if time.time() - start > BUDGET:
-            print(f"Time budget reached after {i} stocks; the rest keep their last saved file.")
-            break
-        try:
-            rec = fetch_one(sym)
-            if rec["coverage"]["found"] < 5:
-                raise ValueError("too few fields returned")
-            (OUT / f"{sym}.json").write_text(json.dumps(rec, separators=(",", ":"), default=str))
-            index[sym] = {"fetched": rec["fetched"], "found": rec["coverage"]["found"], "of": rec["coverage"]["of"]}
-        except Exception as e:
-            failed.append(sym)
-            print(sym, "failed:", str(e)[:120])
-        time.sleep(0.4)  # be gentle with Yahoo
-    # Keep saved files for stocks that were not refreshed this run
-    for p in OUT.glob("*.json"):
-        if p.name != "index.json" and p.stem not in index:
+    lock = threading.Lock()
+    state = {"done": 0, "ok": 0, "nodata": 0, "err": 0, "rl": 0, "abort": False, "bytes": 0, "raw": 0}
+    items = queue[:limit] if limit else queue
+    it = iter(items)
+
+    def take():
+        with lock:
+            if state["abort"] or time.time() - start > budget_s:
+                return None
+            return next(it, None)
+
+    def worker():
+        while True:
+            job = take()
+            if job is None:
+                return
+            _, _, _, sym, prev = job
             try:
-                prev = json.loads(p.read_text())
-                index[p.stem] = {"fetched": prev.get("fetched"), "found": prev.get("coverage", {}).get("found"), "of": prev.get("coverage", {}).get("of"), "stale": True}
-            except Exception:
-                pass
-    (OUT / "index.json").write_text(json.dumps({"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "count": len(index), "failed": failed, "stocks": index}, separators=(",", ":")))
-    saved = sum(1 for v in index.values() if not v.get("stale"))
-    print(f"Refreshed {saved} stocks; failed {len(failed)}; kept last saved copy for {len(index) - saved}.")
+                rec = None
+                for attempt in range(3):
+                    try:
+                        rec = fetch_one(sym)
+                        break
+                    except RateLimited:
+                        with lock:
+                            state["rl"] += 1
+                        time.sleep(8 * 3 ** attempt + random.random() * 3)
+                else:
+                    with lock:
+                        if state["rl"] >= 12:
+                            state["abort"] = True
+                            print("Yahoo is rate-limiting this run; stopping. The rest continue tomorrow.")
+                    continue
+                if rec["coverage"]["found"] < 5 and not rec["quarterly"]:
+                    rec = stub(sym, prev)
+                    with lock:
+                        state["nodata"] += 1
+                else:
+                    with lock:
+                        state["ok"] += 1
+                        state["rl"] = max(0, state["rl"] - 1)
+                b, r = S.dump_gz(rec, S.qpath(sym))
+                with lock:
+                    state["bytes"] += b
+                    state["raw"] += r
+            except Exception as e:
+                with lock:
+                    state["err"] += 1
+                print(sym, "failed:", str(e)[:120])
+            finally:
+                with lock:
+                    state["done"] += 1
+                    if state["done"] % 50 == 0:
+                        print(f"  {state['done']}/{len(items)} done, {int(time.time() - start)}s", flush=True)
+            time.sleep(0.25 + random.random() * 0.25)
+
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        for _ in range(workers):
+            ex.submit(worker)
+    return state, len(items)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("budget", nargs="?", type=float, default=30, help="minutes")
+    ap.add_argument("--workers", type=int, default=int(os.environ.get("DL_WORKERS", 4)))
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--force", default="")
+    ap.add_argument("--all", action="store_true", help="refetch every stock regardless of schedule")
+    a = ap.parse_args(argv)
+    today = S.today_ist()
+    syms = S.symbols()
+    force = {x.strip().upper() for x in a.force.split(",") if x.strip()}
+    queue = build_queue(syms, today, force, a.all)
+    by_p = {p: sum(1 for q in queue if q[0] == p) for p in range(4)}
+    print(f"{len(syms)} stocks. Due: first load {by_p[0]}, results {by_p[1]}, safety net {by_p[2]}, retry {by_p[3]}.")
+    if not queue:
+        print("Nothing is due.")
+        return 0
+    st, n = run(queue, a.budget * 60, max(1, a.workers), a.limit)
+    mb = lambda x: f"{x / 1e6:.2f} MB"
+    print(f"Fetched {st['ok']} with data, {st['nodata']} without data, {st['err']} errors; {n - st['done']} left for the next run. "
+          f"Written {mb(st['bytes'])} compressed ({mb(st['raw'])} raw).")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
