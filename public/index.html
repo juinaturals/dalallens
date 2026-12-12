@@ -49,11 +49,17 @@ h3{margin:0 0 4px;font-size:16px}p.d{margin:0 0 8px;color:var(--mu);font-size:12
 let D={stocks:[]},tab="Screener",sortK="scores.total",sortD=-1;
 let F={q:"",pe:999,roe:-99,de:99,preset:"all",wl:false};
 const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
-let WL=ls("dl_watch")||[],H=ls("dl_holds")||[];
+const ALIAS={"HDFC BANK":"HDFCBANK","HDFC":"HDFCBANK","ICICI BANK":"ICICIBANK","ICICI":"ICICIBANK","KOTAK BANK":"KOTAKBANK","KOTAK MAHINDRA BANK":"KOTAKBANK","DR READY":"DRREDDY","DR REDDY":"DRREDDY","DR REDDYS":"DRREDDY","DRREDDYS":"DRREDDY","DR REDDYS LABORATORIES":"DRREDDY","DR REDDYS LAB":"DRREDDY","BHARTI AIRTEL":"BHARTIARTL","AIRTEL":"BHARTIARTL","L&T":"LT","LARSEN":"LT","LARSEN & TOUBRO":"LT","LARSEN AND TOUBRO":"LT","MAHINDRA":"M&M","MAHINDRA & MAHINDRA":"M&M","MAHINDRA AND MAHINDRA":"M&M","EMMVEE PHOTOVOLTAIC":"EMMVEE","VARUN BEVERAGES":"VBL","VARUN":"VBL"};
+function normSym(s){let t=String(s||"").toUpperCase().replace(/\s+/g," ").replace(/^(NSE|BSE)\s*:\s*/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM|E)$/,"").trim();t=t.replace(/\s+(LTD|LIMITED)\.?$/,"").trim();if(ALIAS[t])return ALIAS[t];const d=t.replace(/\./g,"");if(ALIAS[d])return ALIAS[d];const k=t.replace(/[.']/g,"");if(D.stocks.length){const hit=D.stocks.find(x=>x.name&&x.name.toUpperCase().replace(/\s+(LTD|LIMITED)\.?$/,"").replace(/[.']/g,"")===k);if(hit)return hit.symbol}return t.replace(/\s+/g,"")}
+function migH(a){const m={};(a||[]).forEach(h=>{const s=normSym(h.s);if(!s||!(+h.q>0))return;if(m[s]){const o=m[s],q=o.q+ +h.q;o.a=q?(o.q*o.a+ +h.q*+h.a)/q:o.a;o.q=q;o.d=o.d||h.d||""}else m[s]={s,q:+h.q,a:+h.a,d:h.d||""}});const r=Object.values(m);if(JSON.stringify(r)!==JSON.stringify(a))ls("dl_holds",r);return r}
+let WL=ls("dl_watch")||[],H=migH(ls("dl_holds")||[]);
 const $=i=>document.getElementById(i);
 const g=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 const f=(n,d=0)=>n==null?"–":Number(n).toLocaleString("en-IN",{maximumFractionDigits:d});
 const pc=n=>n==null?"–":`<span class="${n>=0?"up":"dn"}">${n>=0?"+":""}${f(n,1)}%</span>`;
+const fx=(n,d=2)=>n==null||!isFinite(n)?"–":Number(n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d});
+const pc2=n=>n==null?"–":`<span class="${n>=0?"up":"dn"}">${n>=0?"+":""}${fx(n,2)}%</span>`;
+const dpl=(q,p,ch)=>{if(ch==null||!p)return"–";const d=q*(p-p/(1+ch/100));return `<span class="${d>=0?"up":"dn"}">${d>=0?"+":""}${fx(d)}</span>`};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const get=s=>D.stocks.find(x=>x.symbol==s);
 const SIG={result_performer:["Result performers","Sales growth 15%+, profit growth 20%+ YoY, profit up QoQ."],
@@ -70,7 +76,7 @@ function go(t){tab=t;nav();render()}
 function render(){$("app").innerHTML=({Screener:pScr,Signals:pSig,Portfolio:()=>pPort(),Sectors:pSec})[tab]()}
 
 function sigTags(s){return s.signals.map(x=>`<span class="tag ${x=="red_flag"?"b":"s"}">${SIG[x][0]}</span>`).join("")}
-function row(s){return `<tr class="r" data-s="${esc(s.symbol)}" onclick="openS(this.dataset.s)"><td><span class="star" data-s="${esc(s.symbol)}" onclick="event.stopPropagation();tw(this.dataset.s)">${WL.includes(s.symbol)?"★":"☆"}</span></td><td><b>${esc(s.symbol)}</b> <span class="k">${esc(s.sector)}</span></td><td>${f(s.price,1)}</td><td>${pc(s.chg1d)}</td><td>${f(s.pe,1)}</td><td>${f(s.eps,1)}</td><td>${f(s.opm,1)}</td><td>${pc(s.salesGrowth)}</td><td>${f(s.roe,1)}</td><td>${f(s.de,2)}</td><td>${pc(s.profitGrowth)}</td><td>${pc(s.fromHigh)}</td><td>${f(s.rsi)}</td><td><b>${s.scores.total}</b></td></tr>`}
+function row(s){return `<tr class="r" data-s="${esc(s.symbol)}" onclick="openS(this.dataset.s)"><td><span class="star" data-s="${esc(s.symbol)}" onclick="event.stopPropagation();tw(this.dataset.s)">${WL.includes(s.symbol)?"★":"☆"}</span></td><td><b>${esc(s.symbol)}</b> <span class="k">${esc(s.sector)}</span></td><td>${fx(s.price)}</td><td>${pc(s.chg1d)}</td><td>${f(s.pe,1)}</td><td>${f(s.eps,1)}</td><td>${f(s.opm,1)}</td><td>${pc(s.salesGrowth)}</td><td>${f(s.roe,1)}</td><td>${f(s.de,2)}</td><td>${pc(s.profitGrowth)}</td><td>${pc(s.fromHigh)}</td><td>${f(s.rsi)}</td><td><b>${s.scores.total}</b></td></tr>`}
 function filtered(){const p=PRE[F.preset][1],q=F.q.toLowerCase();
 return D.stocks.filter(s=>p(s)&&(!q||(s.symbol+s.name+s.sector).toLowerCase().includes(q))&&(s.pe==null||s.pe<=F.pe)&&(s.roe==null||s.roe>=F.roe)&&(s.de==null||s.de<=F.de)&&(!F.wl||WL.includes(s.symbol)))
 .sort((a,b)=>{const x=g(a,sortK),y=g(b,sortK);return ((x==null)-(y==null))||(typeof x=="string"?x.localeCompare(y):x-y)*sortD})}
@@ -98,22 +104,23 @@ function pSig(){const hasF=D.stocks.some(s=>!s.partial);return Object.keys(SIG).
 
 function xirr(cf){const t0=cf[0].d,fl=cf.map(c=>({t:(c.d-t0)/864e5,a:c.a}));const n=r=>fl.reduce((s,c)=>s+c.a/Math.pow(1+r,c.t/365),0);
 let lo=-.99,hi=20;if(n(lo)*n(hi)>0)return null;for(let i=0;i<120;i++){const m=(lo+hi)/2;if(n(lo)*n(m)<=0)hi=m;else lo=m}return(lo+hi)/2*100}
-function pPort(){let inv=0,cur=0,sec={},cf=[],rows="",sc=0,flags=[];
-H.forEach((h,i)=>{const s=get(h.s),xp=dlPx(h.s);if(!s){const a0=h.q*h.a,c0=xp?h.q*xp:a0;inv+=a0;cur+=c0;sec["ETF / other"]=(sec["ETF / other"]||0)+c0;if(!xp)flags.push(`${h.s} has no price, so it is counted at cost.`);rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td>${xp?`<td>${f(xp,2)}</td><td>${f(c0)}</td><td>${pc((c0/a0-1)*100)}</td><td></td>`:`<td colspan="4" class="k">No price, counted at cost</td>`}<td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,pp=dlPx(h.s)||s.price,c=h.q*pp;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
+function pPort(){let inv=0,cur=0,sec={},cf=[],rows="",sc=0,flags=[],WV=[];
+H.forEach((h,i)=>{const s=get(h.s),xp=dlPx(h.s);if(!s){const a0=h.q*h.a,c0=xp?h.q*xp:a0;WV[i]=c0;inv+=a0;cur+=c0;sec["Other (unscored)"]=(sec["Other (unscored)"]||0)+c0;if(!xp)flags.push(`${h.s} has no price, so it is counted at cost.`);rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${fx(h.a)}</td>${xp?`<td>${fx(xp)}</td><td>${fx(c0)}</td><td>${pc2((c0/a0-1)*100)}</td><td>__W${i}__</td><td>–</td><td></td>`:`<td colspan="6" class="k">No price, counted at cost</td>`}<td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,pp=dlPx(h.s)||s.price,c=h.q*pp;WV[i]=c;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
 if(h.d)cf.push({d:new Date(h.d),a:-a});
-rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td><td>${f(pp,1)}</td><td>${f(c)}</td><td>${pc((c/a-1)*100)}</td><td>${s.scores.total}</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`});
+rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${fx(h.a)}</td><td>${fx(pp)}</td><td>${fx(c)}</td><td>${pc2((c/a-1)*100)}</td><td>__W${i}__</td><td>${dpl(h.q,pp,s.chg1d)}</td><td>${s.scores.total}</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`});
 H.forEach(h=>{const s=get(h.s);if(!s)return;const w=h.q*(dlPx(h.s)||s.price)/cur*100;if(w>25)flags.push(`${h.s} is ${f(w)}% of the portfolio.`);if(s.signals.includes("red_flag"))flags.push(`${h.s} has a red flag (profit ${f(s.profitGrowth,0)}% YoY).`);if(s.scores.total<40)flags.push(`${h.s} scores low (${s.scores.total}).`)});
 Object.keys(sec).forEach(k=>{if(sec[k]/cur>.4)flags.push(`${k} sector is ${f(sec[k]/cur*100)}% of the portfolio.`)});
 let x=null;if(cf.length==H.length&&cf.length&&Date.now()-Math.min(...cf.map(c=>c.d))>30*864e5){x=xirr(cf.sort((a,b)=>a.d-b.d).concat([{d:new Date(),a:cur}]))}
+rows=rows.replace(/__W(\d+)__/g,(m,i)=>cur&&WV[i]!=null?fx(WV[i]/cur*100)+"%":"–");
 const bars=Object.keys(sec).sort((a,b)=>sec[b]-sec[a]).map(k=>{const p=sec[k]/cur*100;return `<div class="k">${esc(k)} ${f(p,1)}%</div><div class="bar" style="width:${p}%"></div>`}).join("");
 const up=`<div class="card"><h3>Import portfolio</h3><p class="d">Upload a CSV from your broker (Zerodha, Groww, Upstox and similar) or a screenshot of your holdings. You can review and edit before adding.</p><input type="file" id="pf" accept=".csv,.tsv,.txt,image/*" onchange="onFile(this)" style="max-width:100%"><p class="d" id="pmsg" style="margin-top:8px"></p></div>`;
-const pv=PV.length?`<div class="card"><h3>Review import (${PV.length})</h3><p class="d">Check symbols, quantities and prices against your broker, then add.</p><p><b>File total: ${f(PV.reduce((t,x)=>t+x.q,0),4)} units · invested ₹${f(PV.reduce((t,x)=>t+x.q*x.a,0),2)}</b></p><div class="tw"><table><tr><th></th><th>Symbol</th><th>Qty</th><th>Avg price</th><th>Buy date</th><th></th></tr>${PV.map((x,i)=>`<tr><td></td><td><input value="${esc(x.s)}" style="width:110px" onchange="PV[${i}].s=cleanSym(this.value)"></td><td><input type="number" value="${x.q}" style="width:80px" onchange="PV[${i}].q=+this.value"></td><td><input type="number" value="${x.a||""}" style="width:90px" onchange="PV[${i}].a=+this.value"></td><td><input type="date" value="${x.d||""}" style="width:140px" onchange="PV[${i}].d=this.value"></td><td><button class="btn g" onclick="PV.splice(${i},1);render()">x</button></td></tr>`).join("")}</table></div><div class="row" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="pvrep" checked style="width:auto"> Replace existing holdings</label><button class="btn" onclick="pvGo()">Add to portfolio</button><button class="btn g" style="color:var(--tx)" onclick="PV=[];render()">Cancel</button></div><p class="d" id="pvmsg"></p></div>`:"";
-return `${pv}<div class="card grid"><div><div class="k">Invested</div><div class="v">₹${f(inv,2)}</div></div><div><div class="k">Current</div><div class="v">₹${f(cur,2)}</div></div><div><div class="k">P&amp;L</div><div class="v ${cur>=inv?"up":"dn"}">₹${f(cur-inv,2)} (${f(inv?(cur/inv-1)*100:0,1)}%)</div></div><div><div class="k">XIRR</div><div class="v">${x==null?"–":f(x,1)+"%"}</div></div><div><div class="k">Portfolio score</div><div class="v">${cur?f(sc/cur):"–"}</div></div></div>
+const pv=PV.length?`<div class="card"><h3>Review import (${PV.length})</h3><p class="d">Check symbols, quantities and prices against your broker, then add.</p><p><b>File total: ${f(PV.reduce((t,x)=>t+x.q,0),4)} units · invested ₹${fx(PV.reduce((t,x)=>t+x.q*x.a,0))}</b></p><div class="tw"><table><tr><th></th><th>Symbol</th><th>Qty</th><th>Avg price</th><th>Buy date</th><th></th></tr>${PV.map((x,i)=>`<tr><td></td><td><input value="${esc(x.s)}" style="width:110px" onchange="PV[${i}].s=cleanSym(this.value)"></td><td><input type="number" value="${x.q}" style="width:80px" onchange="PV[${i}].q=+this.value"></td><td><input type="number" value="${x.a||""}" style="width:90px" onchange="PV[${i}].a=+this.value"></td><td><input type="date" value="${x.d||""}" style="width:140px" onchange="PV[${i}].d=this.value"></td><td><button class="btn g" onclick="PV.splice(${i},1);render()">x</button></td></tr>`).join("")}</table></div><div class="row" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="pvrep" checked style="width:auto"> Replace existing holdings</label><button class="btn" onclick="pvGo()">Add to portfolio</button><button class="btn g" style="color:var(--tx)" onclick="PV=[];render()">Cancel</button></div><p class="d" id="pvmsg"></p></div>`:"";
+return `${pv}<div class="card grid"><div><div class="k">Invested</div><div class="v">₹${fx(inv)}</div></div><div><div class="k">Current</div><div class="v">₹${fx(cur)}</div></div><div><div class="k">P&amp;L</div><div class="v ${cur>=inv?"up":"dn"}">₹${fx(cur-inv)} (${fx(inv?(cur/inv-1)*100:0)}%)</div></div><div><div class="k">XIRR</div><div class="v">${x==null?"–":f(x,1)+"%"}</div></div><div><div class="k">Portfolio score</div><div class="v">${cur?f(sc/cur):"–"}</div></div></div>
 <div class="card"><h3>Add holding</h3><div class="row"><label>Symbol<input id="hs" list="sl" placeholder="TCS"></label><datalist id="sl">${D.stocks.map(s=>`<option>${esc(s.symbol)}`).join("")}</datalist><label>Qty<input id="hq" type="number"></label><label>Avg price<input id="ha" type="number"></label><label>Buy date<input id="hd" type="date" style="width:140px"></label><button class="btn" onclick="ah()">Add</button></div><p class="d" style="margin-top:8px">Add a buy date for every holding to get XIRR. Data stays in this browser.</p></div>
-<div class="card tw"><table><tr><th></th><th>Stock</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Value</th><th>P&amp;L</th><th>Score</th><th></th></tr>${rows}</table></div>
+<div class="card tw"><table><tr><th></th><th>Stock</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th>Day P&amp;L</th><th>Score</th><th></th></tr>${rows}</table></div>
 ${up}<div class="card"><h3>Sector allocation</h3>${bars||"<p class='d'>No holdings yet.</p>"}</div>
 <div class="card"><h3>Risk check</h3>${flags.length?flags.map(r=>`<p class="d">⚠ ${esc(r)}</p>`).join(""):"<p class='d'>No major flags.</p>"}</div>`}
-function ah(){const s=$("hs").value.trim().toUpperCase(),q=+$("hq").value,a=+$("ha").value;if(!get(s)||q<=0||a<=0){alert("Enter a valid symbol, quantity and price.");return}H.push({s,q,a,d:$("hd").value});ls("dl_holds",H);render()}
+function ah(){const s=normSym($("hs").value),q=+$("hq").value,a=+$("ha").value;if(!SYMRE.test(s)||q<=0||a<=0){alert("Enter a valid NSE symbol, quantity and average price.");return}H.push({s,q,a,d:$("hd").value});H=migH(H);render()}
 function dh(i){H.splice(i,1);ls("dl_holds",H);render()}
 
 function pSec(){const m={};D.stocks.forEach(s=>(m[s.sector]=m[s.sector]||[]).push(s));
@@ -192,7 +199,7 @@ async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;
 try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}render();openS(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
 const SYMRE=/^[A-Z0-9&-]{1,20}(\.BO)?$/;
-const cleanSym=s=>String(s||"").toUpperCase().replace(/^(NSE|BSE):/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM|E)$/,"").trim();
+const cleanSym=s=>normSym(s);
 const nm=v=>{const n=parseFloat(String(v||"").replace(/[₹,\s]/g,""));return isFinite(n)?n:0};
 function pd(v){v=String(v||"").trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):""}
 function csvRows(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==","||ch=="\t"||ch==";"){r.push(c);c=""}else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&t[i+1]=="\n")i++;r.push(c);c="";if(r.some(x=>x.trim()))rows.push(r);r=[]}else c+=ch}r.push(c);if(r.some(x=>x.trim()))rows.push(r);return rows}
@@ -212,11 +219,11 @@ async function imgImport(file){pm("Reading screenshot… this can take 10 to 20 
 const r=await fetch("/api/portfolio-image",{method:"POST",headers:{"content-type":"application/json","x-passcode":ls("dl_pass")||""},body:JSON.stringify({image:img})});
 if(r.status==401){const p=prompt("Enter the upload passcode");if(p){ls("dl_pass",p);return imgImport(file)}pm("");return}
 const j=await r.json();if(!r.ok)throw new Error(j.error||"Could not read the screenshot");
-PV=j.holdings.map(x=>({s:x.symbol,raw:"",q:x.qty,a:x.avg,d:""}));if(!PV.length){pm("No holdings found in the screenshot. Try a clearer image or a CSV.");return}render();pm("")}catch(e){pm(e.message||"Upload failed")}}
+PV=j.holdings.map(x=>({s:normSym(x.symbol),raw:"",q:x.qty,a:x.avg,d:""}));if(!PV.length){pm("No holdings found in the screenshot. Try a clearer image or a CSV.");return}render();pm("")}catch(e){pm(e.message||"Upload failed")}}
 async function pvGo(){const items=PV.filter(x=>SYMRE.test(x.s)&&x.q>0);if(!items.length){alert("Fix the symbols first.");return}
 const need=[...new Set(items.map(x=>x.s).filter(s=>!get(s)))];$("pvmsg").textContent=need.length?"Fetching prices for "+need.length+" stocks…":"";
 await Promise.all(need.map(s=>jget("/api/stock/"+encodeURIComponent(s)).then(x=>{if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}}).catch(()=>{})));
-if($("pvrep")&&$("pvrep").checked)H=[];items.forEach(x=>H.push({s:x.s,q:x.q,a:x.a,d:x.d||""}));ls("dl_holds",H);PV=[];render()}
+if($("pvrep")&&$("pvrep").checked)H=[];items.forEach(x=>H.push({s:x.s,q:x.q,a:x.a,d:x.d||""}));H=migH(H);PV=[];render()}
 const softRender=()=>{const a=document.activeElement;if(!a||a.tagName!="INPUT")render()};
 async function liveLoad(){let U=[];try{U=await jget("universe.json")}catch(e){}let done=0,i=0;D.loading="Building live analysis… 0/"+U.length;hdr();
 const w=async()=>{while(i<U.length){const u=U[i++];try{const x=await jget("/api/stock/"+encodeURIComponent(u.symbol));x.name=u.name;x.sector=u.sector;D.stocks.push(x)}catch(e){}done++;D.loading=done<U.length?"Building live analysis… "+done+"/"+U.length:"";hdr();if(done%6==0||done==U.length)softRender()}};
@@ -256,5 +263,6 @@ document.addEventListener("DOMContentLoaded",()=>boot());
 <script src="v35.js"></script>
 <script src="v36.js"></script>
 <script src="v37.js"></script>
+<script src="v38.js"></script>
 </body>
 </html>
