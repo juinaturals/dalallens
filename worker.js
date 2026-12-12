@@ -40,6 +40,30 @@ function limited(ip, max) {
   return a.length > max;
 }
 
+// NSE official closing prices (what Zerodha shows as LTP after the close). Latest bhavcopy, kept in memory for an hour.
+let BH = null, BHT = 0;
+async function bhav() {
+  if (BH && Date.now() - BHT < 3600000) return BH;
+  const now = Date.now() + 19800000, p2 = (n) => String(n).padStart(2, "0");
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(now - k * 864e5), w = d.getUTCDay();
+    if (w === 0 || w === 6) continue;
+    const y = d.getUTCFullYear(), m = p2(d.getUTCMonth() + 1), dd = p2(d.getUTCDate());
+    try {
+      const r = await ft(`https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_${dd}${m}${y}.csv`, YH, 15000);
+      if (!r.ok) continue;
+      const L = (await r.text()).split(/\r?\n/), h = L[0].split(",").map((x) => x.trim().toUpperCase()), is = h.indexOf("SYMBOL"), ie = h.indexOf("SERIES"), ic = h.indexOf("CLOSE_PRICE"), px = {};
+      if (is < 0 || ic < 0) continue;
+      for (let i = 1; i < L.length; i++) {
+        const c = L[i].split(","), s = (c[is] || "").trim(), v = parseFloat(c[ic]);
+        if (s && v > 0 && (!(s in px) || (c[ie] || "").trim() === "EQ")) px[s] = v;
+      }
+      if (Object.keys(px).length > 500) { BH = { date: `${y}-${m}-${dd}`, px }; BHT = Date.now(); return BH; }
+    } catch (e) {}
+  }
+  return BH || { date: null, px: {} };
+}
+
 // ---------- Yahoo Finance ----------
 const ft = (u, o = {}, ms = 9000) => fetch(u, { ...o, signal: AbortSignal.timeout(ms) });
 async function yf(u) {
@@ -339,7 +363,9 @@ export default {
           }));
           return out;
         });
-        return R({ asOf: new Date().toISOString(), quotes: q }, 200, "public, max-age=10");
+        const bh = await bhav().catch(() => ({ date: null, px: {} }));
+        const quotes = Object.fromEntries(Object.entries(q).map(([s, x]) => [s, { ...x, c: bh.px[s] ?? null, cd: bh.date }]));
+        return R({ asOf: new Date().toISOString(), quotes }, 200, "public, max-age=10");
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
     }
 
