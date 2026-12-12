@@ -433,6 +433,11 @@ export default {
       catch (e) { return R({ error: "News unavailable" }, 502); }
     }
 
+    if (p === "/api/nifty") {
+      try { return R(await cached("nifty10y", 21600, async () => { const x = await chart("^NSEI", "10y"); return { t: x.t, c: x.c }; }), 200, "public, max-age=3600"); }
+      catch (e) { return R({ error: "Index history unavailable" }, 503); }
+    }
+
     if (p.startsWith("/api/history/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(13)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
