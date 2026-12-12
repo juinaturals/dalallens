@@ -53,6 +53,18 @@ async function mcpCall(url, calls) {
   for (const c of calls) out.push(await post({ jsonrpc: "2.0", id: id++, method: c.method, params: c.params }));
   return out;
 }
+
+// NSE live equity quotes (cm_get_equity_stocks). Values: prices in Rs, volume in shares, value in Rs crore.
+const NSE_LIVE_URL = "https://mcp.nseindia.in/cmmkt/mcp";
+const nseRow = (x) => ({ s: x.symbol, ser: x.series, o: x.openPrice, h: x.highPrice, l: x.lowPrice, pc: x.preClosePrice, p: x.lastTradedPrice, ch: x.change, chp: x.perChange, v: x.volume, valCr: x.value, hi52: x.fiftyTwoWeekHigh, lo52: x.fiftyTwoWeekLow, ch30: x.perChange30d, at: x.latestTimestamp });
+async function nseEquities(args) {
+  const [, res] = await mcpCall(NSE_LIVE_URL, [{ method: "tools/call", params: { name: "cm_get_equity_stocks", arguments: args } }]);
+  if (res?.error) throw new Error("NSE: " + (res.error.message || "error"));
+  const text = res?.result?.content?.map((c) => c.text).join("") || "";
+  let j; try { j = JSON.parse(text); } catch (e) { throw new Error("NSE returned an unreadable answer"); }
+  if (!Array.isArray(j.stocks)) throw new Error("NSE answer had no stock list");
+  return { at: j.updatedAt || null, returned: j.returned ?? j.stocks.length, stocks: j.stocks.map(nseRow) };
+}
 function limited(ip, max) {
   const now = Date.now(), a = (hits.get(ip) || []).filter((t) => now - t < 60000);
   a.push(now); hits.set(ip, a);
@@ -456,6 +468,27 @@ export default {
         let data = text; try { data = JSON.parse(text); } catch (e) {}
         return R({ ok: !res?.result?.isError, data, error: res?.error?.message }, 200, "no-store");
       } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
+    }
+
+    if (p.startsWith("/api/nse/equity/")) {
+      let sym = ""; try { sym = decodeURIComponent(p.slice(16)).toUpperCase().trim(); } catch (e) {}
+      if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+      if (limited("e" + ip, 240)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try {
+        const out = await cached("nseq:" + sym, isOpen() ? 60 : 900, async () => {
+          const r = await nseEquities({ symbolFilter: sym, limit: 5 });
+          const hit = r.stocks.find((x) => x.s === sym);
+          return hit ? { at: r.at, q: hit } : { notFound: true, at: r.at };
+        }, (v) => !!v);
+        if (out.notFound) return R({ error: sym + " is not in NSE's equity list. It may be a bond, another series, or delisted." }, 404, "public, max-age=300");
+        return R(out, 200, "public, max-age=30");
+      } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
+    }
+
+    if (p === "/api/nse/equities") {
+      if (limited("E" + ip, 20)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try { return R(await cached("nseall", isOpen() ? 300 : 3600, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length)), 200, "public, max-age=60"); }
+      catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 
     if (p === "/api/global") {
