@@ -38,15 +38,20 @@ jobs:
       - name: Build the daily table
         run: python scripts/fetch_daily.py 0
         continue-on-error: true
+      - name: Build the research table
+        run: python scripts/build_scores.py
+        continue-on-error: true
+      - run: python scripts/track_scores.py
+        continue-on-error: true
       - run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git rm -r -q --ignore-unmatch public/details
-          git add public/*.json public/dd.bin public/dq
+          git add -A public
           git diff --cached --quiet && exit 0
           git commit -m "backfill company details"
           for i in 1 2 3; do
-            git pull --rebase -X theirs && git push && exit 0
-            git rebase --abort || true
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
             sleep 15
           done
           exit 1
