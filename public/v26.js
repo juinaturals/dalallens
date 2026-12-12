@@ -14,11 +14,12 @@ window.dlBuild=(T,tax)=>{T=window.dlAdjust?dlAdjust(T):T;const first=Math.min(..
  const old=(tax?.X||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
  for(const s of new Set(T.map(t=>t.s))){const lots=old.filter(x=>canon(x)===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const b=out.booked[s]={intra:0,st:0,lt:0,unknown:0},days={};T.filter(t=>t.s===s).forEach(t=>(days[t.d]||=[]).push({...t}));
-  for(const d of Object.keys(days).map(Number).sort((a,c)=>a-c)){const B=days[d].filter(t=>t.buy),S=days[d].filter(t=>!t.buy);
+  const bon=(window.dlBonus?dlBonus(s):[]).sort((a,c)=>a.d-c.d),pop=d=>{while(bon.length&&bon[0].d<=d){const a=bon.shift(),q=lots.reduce((n,l)=>n+l.q,0);if(q>0)lots.push({q:+(q*(a.r-1)).toFixed(6),p:0,d:a.d})}};
+  for(const d of Object.keys(days).map(Number).sort((a,c)=>a-c)){pop(d);const B=days[d].filter(t=>t.buy),S=days[d].filter(t=>!t.buy);
    for(const x of S)for(const y of B){const n=Math.min(x.q,y.q);if(n>0){b.intra+=n*(x.p-y.p);x.q-=n;y.q-=n}}
    B.forEach(y=>y.q>0&&lots.push({q:y.q,p:y.p,d}));
    for(const x of S){while(x.q>1e-6&&lots.length){const l=lots[0],n=Math.min(x.q,l.q);b[d-l.d>31536e6?"lt":"st"]+=n*(x.p-l.p);l.q-=n;x.q-=n;if(l.q<1e-6)lots.shift()}b.unknown+=Math.max(0,x.q)}}
-  const q=lots.reduce((n,l)=>n+l.q,0);if(q>1e-6)out.hold.push({s,q:+q.toFixed(4),a:+(lots.reduce((n,l)=>n+l.q*l.p,0)/q).toFixed(2),d:new Date(lots[0].d).toISOString().slice(0,10)})}
+  pop(Infinity);const q=lots.reduce((n,l)=>n+l.q,0);if(q>1e-6)out.hold.push({s,q:+q.toFixed(4),a:+(lots.reduce((n,l)=>n+l.q*l.p,0)/q).toFixed(2),d:new Date(lots[0].d).toISOString().slice(0,10)})}
  out.hold.sort((a,b)=>b.q*b.a-a.q*a.a);return out};
 
 const canon=x=>(ls("dl_isin")||{})[x.i]||x.s;
