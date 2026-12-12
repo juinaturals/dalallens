@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { readFileSync } from "node:fs";
+// Reads a page script. The merged public/index.html keeps each one as <script data-file="NAME">; a source tree keeps it as a file.
+const portalScript = (name) => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const m = html.match(new RegExp('<script data-file="' + name.replace(/\./g, "\\.") + '">\n?([\\s\\S]*?)\n?</script>'));
+  return m ? m[1] : readFileSync(new URL("../public/" + name, import.meta.url), "utf8");
+};
 
-const source = await readFile(new URL("../public/v28.js", import.meta.url), "utf8");
+
+const source = portalScript("v28.js");
 const storage = {};
 const context = vm.createContext({
   MAIN: [],
@@ -75,7 +83,7 @@ const tradebookContext = vm.createContext({
   render() {},
 });
 tradebookContext.window = tradebookContext;
-const tradebookSource = await readFile(new URL("../public/v26.js", import.meta.url), "utf8");
+const tradebookSource = portalScript("v26.js");
 vm.runInContext(tradebookSource, tradebookContext);
 const parsed = tradebookContext.window.dlParseTradeSheet(
   "symbol,trade_date,trade_type,quantity,price\nTCS,31-12-2025,BUY,2,100"
