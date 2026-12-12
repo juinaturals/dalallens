@@ -5,6 +5,6 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/test-tax.mjs",
-    "test:details": "python3 test/test_store.py && node test/test_ui.mjs"
+    "test:details": "python3 test/test_store.py && python3 test/test_scores.py && node test/test_ui.mjs"
   }
 }

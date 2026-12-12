@@ -53,6 +53,24 @@ npm run test:details    # needs python3 with pandas and numpy; uses a mock Yahoo
 
 The old `public/details/*.json` files are no longer read; the workflows delete them on the next run.
 
+## Research view for every stock (v48)
+
+`scripts/build_scores.py` reads the saved statements (`public/dq`) and the daily table (`public/dd.bin`) and writes `public/fs.bin`: for every stock a 0 to 100 score, five sub-scores (Quality 25%, Growth 25%, Safety 15%, Value 20%, Momentum 15%), a verdict (Buy candidate, Accumulate, Good business: wait, Hold, Weak, Avoid, Not enough data), short, medium and long-term readings, the numbers behind them, and plain-English strengths and concerns. It needs no network and runs after the daily table in both workflows.
+
+- **Stock page:** a "Research view" card under the Decision heading, for any stock.
+- **Research tab** (More menu): rank and filter all stocks by score, sector, size, liquidity, verdict or style (quality, growth, cheap and sound, low risk, dividend payers, strong trend).
+- **Ideas tab:** the 12 best liquid Buy or Accumulate names from this table are added to the candidates, with their company factors, so Ideas is no longer limited to the 36 scored stocks.
+- Banks and finance companies are not judged on debt to equity or operating margin. Loss-making, negative net worth and thinly traded stocks are capped or reduced. A sub-score needs at least two inputs.
+- These are fixed rules. They are not back-tested and are not investment advice.
+
+```sh
+python3 test/test_scores.py
+```
+
+### Quarterly table
+
+The Quarterly results card is now one table: a row per line item (revenue, YoY, operating profit, margin, net profit, YoY, QoQ, EPS, debt, then every other line Yahoo returned) and a column per quarter, with a last-four-quarters column. When Yahoo omits EPS, it is net profit divided by average shares (marked). Banks and finance companies have no operating profit in Yahoo; the table shows revenue after interest instead. Files saved before this change are refreshed gradually by the nightly run (oldest first), or all at once with **Backfill company details** and "Refetch every stock" set to true.
+
 ## Ideas tab
 
 **Ideas** ranks stocks to buy for three horizons (Swing, Positional, Long term). Each idea shows a 0 to 100 conviction score, a buy zone, a stop, two targets and how many shares to buy.
@@ -102,7 +120,7 @@ Edit `universe.csv` (`symbol,name,sector`, NSE symbols without `.NS`). Anyone ca
 ## Known limits
 
 - Yahoo Finance is free and unofficial: prices are about 15 minutes delayed and can occasionally fail. Failed stocks are listed in `data.json`.
-- The scored list, signals and Ideas still use the 36 stocks in `data.json`. Every other stock gets the full details card (statements, PE, PB, market cap, yield, analyst targets) but no quality score or signal.
+- The older scored list and signals still use the 36 stocks in `data.json`. Every other stock gets the full details card and the new Research view (score, verdict, reasons), but not the older chart signals.
 - Yahoo has no statements for some stocks (new listings, SME, suspended). Those show a plain message and are retried.
 - The browser must support `DecompressionStream` (Chrome and Edge 80+, Safari 16.4+, Firefox 113+).
 - Promoter holding is Yahoo's insider figure; promoter changes are not tracked.
