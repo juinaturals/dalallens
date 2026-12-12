@@ -15,7 +15,7 @@ window.dlMix=(k,v)=>{const m=get_("dl_mix",{});m[k]=+v||0;ls("dl_mix",m);render(
 function xirr(F){let lo=-.95,hi=5;const npv=r=>F.reduce((t,[d,a])=>t+a/(1+r)**((d-F[0][0])/315576e5),0);
  if(npv(lo)*npv(hi)>0)return null;for(let i=0;i<80;i++){const m=(lo+hi)/2;npv(lo)*npv(m)<=0?hi=m:lo=m}return lo*100}
 
-function perf(P){const T=get_("dl_trades",[]),box=x=>`<div class="card"><h3>Your true return</h3>${x}<label class="k">Import tradebook CSV (all years; select several files together)<input type="file" accept=".csv" multiple onchange="dlTrades([...this.files])"></label></div>`;
+function perf(P){const T=dlAdjust(get_("dl_trades",[])),box=x=>`<div class="card"><h3>Your true return</h3>${x}<label class="k">Import tradebook CSV (all years; select several files together)<input type="file" accept=".csv" multiple onchange="dlTrades([...this.files])"></label></div>`;
  if(!T.length)return box("<p>Import your broker’s tradebook to see yearly return against Nifty and how long you have held each stock. It stays in this browser.</p>");
  const lots={},bad=new Set(),net={},price={};P.L.forEach(x=>price[x.h.s]=x.a.price);T.forEach(t=>net[t.s]=(net[t.s]||0)+(t.buy?t.q:-t.q));
  for(const k of new Set([...Object.keys(net),...Object.keys(P.lots)])){const open=(P.lots[k]?.q||0)-(net[k]||0),L=lots[k]=[];

@@ -9,19 +9,12 @@ function parse(text){const R=csvRows(text),norm=x=>x.toLowerCase().replace(/[ .-
   id:c("trade_id")<0?null:[r[c("trade_id")],r[c("order_id")],r[idate],r[is]].join("|")})).filter(t=>t.s&&Number.isFinite(t.d)&&t.q>0&&t.p>0&&/^(b|buy|s|sell)/i.test(t.side))}
 window.dlParseTradeSheet=parse;
 
-// FIFO per stock. Actions are applied on their effective date before that day's trades.
-window.dlBuild=(T,tax,actions=ls("dl_actions")||[])=>{const first=Math.min(...T.map(t=>t.d)),out={hold:[],booked:{},first};
+// FIFO per stock. Same-day buy and sell is intraday. Tax report gives cost of shares bought before the tradebook starts.
+window.dlBuild=(T,tax)=>{T=window.dlAdjust?dlAdjust(T):T;const first=Math.min(...T.map(t=>t.d)),out={hold:[],booked:{},first};
  const old=(tax?.X||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
  for(const s of new Set(T.map(t=>t.s))){const lots=old.filter(x=>x.s===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const b=out.booked[s]={intra:0,st:0,lt:0,unknown:0},days={};T.filter(t=>t.s===s).forEach(t=>(days[t.d]||=[]).push({...t}));
-  const CA=actions.filter(a=>a.s===s&&["split","bonus"].includes(a.type)&&Number.isFinite(a.d)&&a.factor>0);
-  CA.forEach(a=>(days[a.d]||=[]));
-  for(const d of Object.keys(days).map(Number).sort((a,c)=>a-c)){
-   for(const a of CA.filter(x=>x.d===d)){
-    if(a.type==="split")lots.forEach(l=>{l.q*=a.factor;l.p/=a.factor});
-    else lots.push({q:lots.reduce((n,l)=>n+l.q,0)*a.factor,p:0,d});
-   }
-   const B=days[d].filter(t=>t.buy),S=days[d].filter(t=>!t.buy);
+  for(const d of Object.keys(days).map(Number).sort((a,c)=>a-c)){const B=days[d].filter(t=>t.buy),S=days[d].filter(t=>!t.buy);
    for(const x of S)for(const y of B){const n=Math.min(x.q,y.q);if(n>0){b.intra+=n*(x.p-y.p);x.q-=n;y.q-=n}}
    B.forEach(y=>y.q>0&&lots.push({q:y.q,p:y.p,d}));
    for(const x of S){while(x.q>1e-6&&lots.length){const l=lots[0],n=Math.min(x.q,l.q);b[d-l.d>31536e6?"lt":"st"]+=n*(x.p-l.p);l.q-=n;x.q-=n;if(l.q<1e-6)lots.shift()}b.unknown+=Math.max(0,x.q)}}
@@ -56,7 +49,7 @@ const adder=()=>{const T=ls("dl_trades")||[],d=t=>new Date(t).toLocaleDateString
 function card(){const T=ls("dl_trades");if(!T?.length)return"";const B=dlBuild(T,ls("dl_tax")),rows=Object.entries(B.booked).filter(([,b])=>b.intra||b.st||b.lt||b.unknown),sum=k=>rows.reduce((n,[,b])=>n+b[k],0),m=v=>`<span class="${v>=0?"up":"dn"}">${f(v)}</span>`,unk=rows.filter(([,b])=>b.unknown);
  return`<div class="card"><h3>Booked profit from your trades</h3><p>Short term ₹${m(sum("st"))}, long term ₹${m(sum("lt"))}, intraday ₹${m(sum("intra"))}. Before charges.</p>${unk.length?`<p class="wn">Cost unknown for some shares sold (import the Tax P&L in Investor desk, or older tradebooks): ${unk.map(([s,b])=>esc(s)+" "+f(b.unknown)).join(", ")}</p>`:""}
  <details><summary>Stock by stock</summary><div class="tw"><table><tr><th>Stock</th><th>Short</th><th>Long</th><th>Intraday</th></tr>${rows.map(([s,b])=>`<tr><td>${esc(s)}</td><td>${m(b.st)}</td><td>${m(b.lt)}</td><td>${m(b.intra)}</td></tr>`).join("")}</table></div></details>
- <p class="d">FIFO matching adjusts lots for verified stock splits and bonus issues on their effective dates. Unmatched transfers and other corporate actions need manual reconciliation. File your return from your broker’s official tax report.</p><button class="btn" onclick="dlRebuild()">Rebuild holdings from trades</button></div>`}
+ <p class="d">First bought, first sold. Bonus, splits and shares transferred in are not detected. File your return from your broker’s official tax report.</p><button class="btn" onclick="dlRebuild()">Rebuild holdings from trades</button></div>`}
 window.dlRebuild=()=>load(ls("dl_trades"));
 const render0=render;render=function(){render0();if(tab==="Portfolio"){$("pf")?.setAttribute("multiple","");$("pf")?.setAttribute("accept",".csv,.tsv,.txt,.xlsx,image/*");$("app").insertAdjacentHTML("afterbegin",adder());$("app").insertAdjacentHTML("beforeend",card())}};
 })();

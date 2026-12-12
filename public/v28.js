@@ -4,31 +4,25 @@ const currentFY=()=>{const d=new Date(),y=d.getUTCFullYear()-(d.getUTCMonth()<3?
 const fyOf=d=>{const x=new Date(d),y=x.getUTCFullYear()-(x.getUTCMonth()<3?1:0);return`${y}-${y+1}`};
 const fyLabel=k=>`FY ${k.slice(0,4)}–${k.slice(5)}`;
 const settings=()=>({st:20,lt:12.5,exemption:125000,cess:4,...(ls("dl_tax_cfg")||{})});
-const validTrades=T=>(T||[]).filter(t=>t&&t.s&&Number.isFinite(t.d)&&t.d>0&&t.q>0&&t.p>0).slice().sort((a,b)=>a.d-b.d);
+const validTrades=T=>(window.dlAdjust?dlAdjust(T||[]):(T||[])).filter(t=>t&&t.s&&Number.isFinite(t.d)&&t.d>0&&t.q>0&&t.p>0).slice().sort((a,b)=>a.d-b.d);
 const dayKey=d=>new Date(d).toISOString().slice(0,10);
 const heldOverYear=(buy,sell)=>{
  const b=new Date(buy),s=new Date(sell),y=b.getUTCFullYear()+1,m=b.getUTCMonth(),day=b.getUTCDate();
  const last=new Date(Date.UTC(y,m+1,0)).getUTCDate(),cutoff=Date.UTC(y,m,Math.min(day,last));
  return sell>cutoff;
 };
-function ledger(T,actions=ls("dl_actions")||[]){
+function ledger(T){
  const matches=[],openLots={},unknown=[];
  const by={};
  for(const t of validTrades(T)){(by[t.s]||=[]).push({...t})}
- for(const a of actions.filter(a=>["split","bonus"].includes(a.type)&&Number.isFinite(a.d)&&a.factor>0))(by[a.s]||=[]);
+ const first=Math.min(...validTrades(T).map(t=>t.d)),old=((typeof ls==="function"&&ls("dl_tax")?.X)||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
  for(const [s,rows] of Object.entries(by)){
-  const lots=[];
+  // cost of shares bought before the tradebook starts, taken from the Tax P&L
+  const lots=old.filter(x=>x.s===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({s,q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const days={};
   for(const t of rows)(days[dayKey(t.d)]||=[]).push(t);
-  const CA=actions.filter(a=>a.s===s&&["split","bonus"].includes(a.type)&&Number.isFinite(a.d)&&a.factor>0);
-  CA.forEach(a=>(days[dayKey(a.d)]||=[]));
   for(const day of Object.keys(days).sort()){
-   const d=Date.parse(`${day}T00:00:00Z`);
-   for(const a of CA.filter(x=>dayKey(x.d)===day)){
-    if(a.type==="split")lots.forEach(l=>{l.q*=a.factor;l.p/=a.factor});
-    else lots.push({s,q:lots.reduce((n,l)=>n+l.q,0)*a.factor,p:0,d});
-   }
-   const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy);
+   const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy),d=Date.parse(`${day}T00:00:00Z`);
    for(const x of S)for(const y of B){
     const n=Math.min(x.q,y.q);
     if(n>0){matches.push({s,d,q:n,p:x.p,b:y.p,e:d,term:"intraday",gain:n*(x.p-y.p)});x.q-=n;y.q-=n}
@@ -55,8 +49,7 @@ function due(g,stRate,ltRate,exemption,cessRate){
 function selectedMatches(L,fy){return L.matches.filter(x=>fyOf(x.d)===fy&&x.term!=="intraday")}
 function taxEstimate(symbol,qty,price,fy=currentFY()){
  const T=validTrades(ls("dl_trades")),L=ledger(T),held=(H||[]).filter(h=>h.s===symbol).reduce((n,h)=>n+h.q,0),lots=(L.openLots[symbol]||[]).map(x=>({...x})),out=[];
- const lotQty=lots.reduce((n,l)=>n+l.q,0);
- if(!lots.length||held+1e-6<qty||Math.abs(lotQty-held)>1e-4)return{unknown:true};
+ if(!lots.length||held+1e-6<qty||Math.abs(lots.reduce((n,l)=>n+l.q,0)-held)>1e-6)return{unknown:true};
  let left=qty,d=Date.now();
  for(const l of lots){
   if(left<=1e-6)break;
@@ -100,6 +93,6 @@ if(!EXTRA.includes("Tax"))EXTRA.push("Tax");
 if(!TABS.includes("Tax"))TABS.push("Tax");
 if(typeof ICON!=="undefined")ICON.Tax="🧾";
 const render0=render;
-render=function(){if(tab==="Tax"){$("app").innerHTML=taxPage();return}render0()};
+render=function(){if(tab==="Tax"){nav();$("app").innerHTML=taxPage();return}render0()};
 nav();
 })();
