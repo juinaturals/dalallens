@@ -5,6 +5,12 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+// Reads a page script. The merged public/index.html keeps each one as <script data-file="NAME">; a source tree keeps it as a file.
+const portalScript = (name) => {
+  const html = readFileSync(join(here, "../public/index.html"), "utf8");
+  const m = html.match(new RegExp('<script data-file="' + name.replace(/\./g, "\\.") + '">\n?([\\s\\S]*?)\n?</script>'));
+  return m ? m[1] : readFileSync(join(here, "../public", name), "utf8");
+};
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "dl-"));
 execFileSync("python3", [join(here, "make_fixture.py"), dir], { stdio: "pipe" });
@@ -21,9 +27,9 @@ const ctx = {
   setTimeout: () => 0, tab: "Research", render: () => {}, TABV: {}, ICON: {}, EXTRA: ["Alerts"], TABS: [], nav: () => {},
 };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(readFileSync(join(here, "../public/v46.js"), "utf8"), ctx);
+vm.runInContext(portalScript("v46.js"), ctx);
 
-vm.runInContext(readFileSync(join(here, "../public/v48.js"), "utf8"), ctx);
+vm.runInContext(portalScript("v48.js"), ctx);
 const R = ctx.DLResearch;
 const show = async (sym) => { ctx.SP.sym = sym; await ctx.detLoad(sym); return ctx.DLDetails.card(sym); };
 const balanced = (h) => { const o = (h.match(/<(table|div|details|tr)\b/g) || []).length, c = (h.match(/<\/(table|div|details|tr)>/g) || []).length; return o === c; };
