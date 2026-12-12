@@ -84,12 +84,12 @@ def info_block(info):
     return {k: clean(info.get(k)) for k in INFO_FIELDS if info.get(k) is not None}
 
 
-def statement(df, rows, scale_crore=True):
+def statement(df, rows, scale_crore=True, periods=4):
     """Pick the named rows from a yfinance statement (labels as rows, dates as columns)."""
     out = {}
     if df is None or getattr(df, "empty", True):
         return out
-    cols = list(df.columns)[:4]  # up to four fiscal years
+    cols = list(df.columns)[:periods]
     labels = set(map(str, df.index))
     for key, candidates in rows.items():
         label = next((c for c in candidates if c in labels), None)
@@ -160,6 +160,101 @@ def holders(t):
     return out
 
 
+
+QUARTER_ROWS = {
+    "income": {
+        "revenue": ["Total Revenue", "Operating Revenue"],
+        "operatingIncome": ["Operating Income"],
+        "netIncome": ["Net Income", "Net Income Common Stockholders"],
+        "epsDiluted": ["Diluted EPS"],
+        "epsBasic": ["Basic EPS"],
+    },
+    "balance": {
+        "totalDebt": ["Total Debt"],
+        "equity": ["Stockholders Equity", "Common Stock Equity"],
+    },
+    "cashflow": {
+        "operatingCashFlow": ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
+        "freeCashFlow": ["Free Cash Flow"],
+    },
+}
+
+
+def quarterly_block(t):
+    """Up to 12 quarters, newest first. Each row carries its own year-on-year and quarter-on-quarter change where the earlier quarter exists."""
+    parts = {}
+    for stmt, attr in [("income", "quarterly_financials"), ("balance", "quarterly_balance_sheet"), ("cashflow", "quarterly_cashflow")]:
+        parts[stmt] = statement(getattr(t, attr, None), QUARTER_ROWS[stmt], periods=12)
+    dates = sorted({d for stmt in parts.values() for m in stmt.values() for d in m}, reverse=True)[:12]
+    rows = []
+    for d in dates:
+        r = {"quarterEnd": d}
+        for stmt in parts.values():
+            for k, series in stmt.items():
+                if d in series:
+                    r[k] = series[d]
+        rev, op = r.get("revenue"), r.get("operatingIncome")
+        r["opm"] = round(op / rev * 100, 1) if rev and op is not None else None
+        rows.append(r)
+    # growth against the same quarter one year earlier, and against the previous quarter
+    from datetime import date as _d
+    def parse(x):
+        try:
+            return _d.fromisoformat(x)
+        except Exception:
+            return None
+    for r in rows:
+        me = parse(r["quarterEnd"])
+        r["revYoY"] = r["profitYoY"] = None
+        if not me:
+            continue
+        for o in rows:
+            od = parse(o["quarterEnd"])
+            if od and 335 <= (me - od).days <= 395:
+                if r.get("revenue") and o.get("revenue"):
+                    r["revYoY"] = round((r["revenue"] / o["revenue"] - 1) * 100, 1)
+                if r.get("netIncome") is not None and o.get("netIncome"):
+                    r["profitYoY"] = round((r["netIncome"] / o["netIncome"] - 1) * 100, 1)
+    for i, r in enumerate(rows[:-1]):
+        nxt = rows[i + 1]
+        r["profitQoQ"] = round((r["netIncome"] / nxt["netIncome"] - 1) * 100, 1) if r.get("netIncome") is not None and nxt.get("netIncome") else None
+    if rows:
+        rows[-1]["profitQoQ"] = None
+    return rows
+
+
+def corporate_actions(t):
+    """Dividends and splits or bonus issues for the full history, plus the listing date when Yahoo has it."""
+    out = {"dividends": [], "dividendsByYear": {}, "splits": [], "listed": None}
+    try:
+        s = t.dividends
+        if s is not None and len(s):
+            by = {}
+            for d, a in s.items():
+                day = d.strftime("%Y-%m-%d")
+                out["dividends"].append({"date": day, "amount": round(float(a), 2)})
+                by[d.year] = by.get(d.year, 0.0) + float(a)
+            out["dividends"] = out["dividends"][-300:]
+            out["dividendsByYear"] = {str(y): round(v, 2) for y, v in sorted(by.items())}
+    except Exception:
+        pass
+    try:
+        sp = t.splits
+        if sp is not None and len(sp):
+            for d, r in sp.items():
+                ratio = float(r)
+                out["splits"].append({"date": d.strftime("%Y-%m-%d"), "ratio": round(ratio, 4)})
+    except Exception:
+        pass
+    try:
+        h = t.history(period="max", interval="1mo", auto_adjust=False)
+        if h is not None and len(h):
+            out["listed"] = h.index[0].strftime("%Y-%m-%d")
+    except Exception:
+        pass
+    return out
+
+
 def fetch_one(sym):
     t = yf.Ticker(sym + ".NS")
     try:
@@ -177,6 +272,8 @@ def fetch_one(sym):
             "cashflow": statement(getattr(t, "cashflow", None), ANNUAL_ROWS["cashflow"]),
         },
         "dividends": dividends(t),
+        "quarterly": quarterly_block(t),
+        "corporate": corporate_actions(t),
         "holders": holders(t),
         "longBusinessSummary": (info.get("longBusinessSummary") or "")[:600] or None,
     }
@@ -186,7 +283,9 @@ def fetch_one(sym):
     for stmt, rows in rec["annual"].items():
         for k, series in rows.items():
             flat[f"annual.{stmt}.{k}"] = series
-    rec["coverage"] = {"found": len(flat), "of": len(INFO_FIELDS) + sum(len(v) for v in ANNUAL_ROWS.values())}
+    flat["quarterly"] = rec["quarterly"] or None
+    flat["splits"] = rec["corporate"]["splits"] or None
+    rec["coverage"] = {"found": sum(1 for v in flat.values() if v), "of": len(INFO_FIELDS) + sum(len(v) for v in ANNUAL_ROWS.values()) + 2}
     return rec
 
 
