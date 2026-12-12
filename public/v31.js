@@ -43,5 +43,6 @@ function calendar(P){const now=new Date().getMonth(),rows=P.L.map(x=>({x,W:windo
 const tab0=myTab;myTab=function(){const on=MA.v==="season";if(on)MA.v="plan";let h=tab0();if(on)MA.v="season";
  if(!h.startsWith('<div class="row">'))return h;const end=h.indexOf("</div>"),b=`<button class="chip ${on?"on":""}" onclick="MA.v='season';render()">Season calendar</button>`;
  return on?h.slice(0,end).replaceAll("chip on","chip")+b+"</div>"+calendar(ltPlan()):h.slice(0,end)+b+h.slice(end)};
+window.dlSeason={windows,next3,cycle};
 })();
 render();
