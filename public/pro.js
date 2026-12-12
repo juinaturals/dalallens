@@ -51,7 +51,7 @@ for(const k of KEYS)if(x[k]!=null&&!(k=="scores"&&x.partial))s[k]=x[k];s.signals
 if((++n%6==0||!todo.length)&&document.activeElement?.tagName!="INPUT")render()}};await Promise.all([work(),work(),work(),work()])}
 const wait=setInterval(()=>{if(D.stocks.length&&!D.loading){clearInterval(wait);enrich()}},1500);
 const v=(x,u="")=>x==null?"–":f(x,1)+u;
-const facts=s=>`PE ${v(s.pe)} · EPS ${v(s.eps)} · OPM ${v(s.opm,"%")} · ROE ${v(s.roe,"%")} · Sales YoY ${v(s.salesGrowth,"%")} · Profit YoY ${v(s.profitGrowth,"%")}`;
+const facts=s=>`PE ${v(s.pe)} · EPS ${v(s.eps??(s.pe>0?s.price/s.pe:null))} · OPM ${v(s.opm,"%")} · ROE ${v(s.roe,"%")} · Sales YoY ${v(s.salesGrowth,"%")} · Profit YoY ${v(s.profitGrowth,"%")}`;
 sigRow=s=>`<div data-s="${esc(s.symbol)}" onclick="openS(this.dataset.s)" style="padding:7px 0;border-top:1px solid var(--bd);cursor:pointer"><b>${esc(s.symbol)}</b> ₹${f(s.price,1)} ${pc(s.chg1d)}<br><span class="k">${facts(s)} · Score ${s.scores.total}</span><br><b>${call(s)[0]}</b> ${sigTags(s)}</div>`;
 function call(s){if(s.signals.includes("red_flag"))return["🔴 Avoid for now","Results or debt show a warning. Do not add money until a better quarter."];
 if(!s.above200)return["🟡 Wait","The price is in a long-term downtrend. Wait until it climbs back above its 200-day average."];

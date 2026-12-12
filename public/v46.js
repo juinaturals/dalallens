@@ -57,7 +57,9 @@ function ttm(Q){
 }
 function quarters(d){
  if(!Array.isArray(d.quarterly))return`<p class="k">This saved file was made before this section was added. It is rebuilt when the company next reports.</p>`;
- const Q0=d.quarterly;
+ // EPS fallback: net profit (crore) / current shares outstanding, marked as estimate.
+ const sh=d.info&&d.info.sharesOutstanding;
+ const Q0=d.quarterly.map(q=>q.epsDiluted==null&&q.epsBasic==null&&q.netIncome!=null&&sh>0?{...q,epsDiluted:q.netIncome*1e7/sh,epsDerived:true,epsNow:true}:q);
  if(!Q0.length)return`<p class="k">The data source returned no quarterly figures for this stock.</p>`;
  // One table: a row per line item, a column per quarter (newest first). Quarters that carry only balance-sheet items are left out.
  const has=q=>q.revenue!=null||q.netIncome!=null;
@@ -99,7 +101,7 @@ function quarters(d){
  const head=`<tr><th style="${stick}">₹ crore, quarter ending</th>${T?`<th style="text-align:right"><b>Last 4 quarters (sum)</b></th>`:""}${Q.map(q=>`<th style="text-align:right">${esc(q.quarterEnd)}</th>`).join("")}</tr>`;
  const body=shown.map(r=>`<tr><td style="${stick}">${r.core?`<b>${r.label}</b>`:r.label}</td>${T?`<td style="text-align:right">${r.tt==null?NA:r.fm(r.tt)}</td>`:""}${Q.map(q=>{const v=r.get(q);return`<td style="text-align:right">${v==null||!isFinite(v)?NA:r.fm(v)}</td>`}).join("")}</tr>`).join("");
  const notes=[];
- if(derived.has("eps"))notes.push("in some quarters EPS is net profit ÷ average shares, because Yahoo did not report it");
+ if(derived.has("eps"))notes.push("in some quarters EPS is computed from net profit and share count (average, or today's count), because Yahoo did not report it");
  if(derived.has("op"))notes.push("in some quarters operating profit is EBIT, because Yahoo did not report it");
  return`<div class="tw"><table>${head}${body}</table></div>`
   +`<p class="k" style="margin-top:6px">Quarter-end figures from Yahoo, refreshed when the company reports. YoY compares with the same quarter a year earlier and needs that quarter to be saved; QoQ compares with the previous quarter. The first column adds up the latest four consecutive quarters. Yahoo publishes balance-sheet items (debt, equity, cash) only half-yearly for most Indian companies, so those rows show n/a in the other quarters. Rows marked computed are arithmetic on the saved figures${notes.length?"; "+notes.join("; "):""}.</p>`;
