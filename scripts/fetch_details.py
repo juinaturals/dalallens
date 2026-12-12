@@ -47,6 +47,8 @@ INFO_FIELDS = [
     "totalRevenue", "revenueGrowth", "earningsGrowth", "earningsQuarterlyGrowth",
     "heldPercentInsiders", "heldPercentInstitutions",
     "targetMeanPrice", "targetHighPrice", "targetLowPrice", "numberOfAnalystOpinions", "recommendationKey",
+    "trailingPegRatio", "auditRisk", "boardRisk", "compensationRisk", "shareHolderRightsRisk", "overallRisk",
+    "netIncomeToCommon", "ebitda", "grossProfits", "revenuePerShare", "earningsQuarterlyGrowth",
 ]
 
 # Annual rows (label candidates in Yahoo's statements). Money is converted to crore (1 crore = 10 million).
@@ -88,6 +90,11 @@ ANNUAL_ROWS = {
 }
 QUARTER_ROWS = {
     "income": {
+        "ebit": ["EBIT"],
+        "netInterestIncome": ["Net Interest Income"],
+        "operatingExpense": ["Operating Expense", "Total Operating Expenses"],
+        "dilutedShares": ["Diluted Average Shares"],
+        "basicShares": ["Basic Average Shares"],
         "revenue": ["Total Revenue", "Operating Revenue"],
         "grossProfit": ["Gross Profit"],
         "totalExpenses": ["Total Expenses"],
@@ -111,6 +118,7 @@ QUARTER_ROWS = {
     },
 }
 EPS_KEYS = {"epsDiluted", "epsBasic"}
+SHARE_KEYS = {"dilutedShares", "basicShares"}   # stored in crore shares (1 crore = 10 million)
 RATE_RE = re.compile(r"429|too many requests|rate.?limit", re.I)
 
 
@@ -157,14 +165,14 @@ def statement(df, rows, periods=4):
             if v is None:
                 continue
             if isinstance(v, (int, float)) and not isinstance(v, bool):
-                v = round(v, 2) if key in EPS_KEYS else round(v / 1e7, 2)
+                v = round(v, 2) if key in EPS_KEYS else round(v / 1e7, 4 if key in SHARE_KEYS else 2)
             series[str(col)[:10]] = v
         if series:
             out[key] = series
     return out
 
 
-def quarterly_block(t):
+def quarterly_block(t, financial=False):
     """Up to 12 quarters, newest first, with YoY and QoQ where the earlier quarter exists."""
     parts = {}
     for stmt, attr in (("income", "quarterly_financials"), ("balance", "quarterly_balance_sheet"), ("cashflow", "quarterly_cashflow")):
@@ -182,6 +190,16 @@ def quarterly_block(t):
             for k, series in stmt.items():
                 if d in series:
                     r[k] = series[d]
+        # EPS: Yahoo often omits it for Indian companies. Net profit / average shares is the same arithmetic, marked derived.
+        if r.get("epsDiluted") is None and r.get("epsBasic") is None:
+            sh = r.get("dilutedShares") or r.get("basicShares")
+            if sh and r.get("netIncome") is not None:
+                r["epsDiluted"] = round(r["netIncome"] / sh, 2)
+                r["epsDerived"] = True
+        # Operating profit: Yahoo's own line, else EBIT for non-financial companies (banks and NBFCs have no meaningful one).
+        if r.get("operatingIncome") is None and r.get("ebit") is not None and not financial:
+            r["operatingIncome"] = r["ebit"]
+            r["opDerived"] = True
         rev, op = r.get("revenue"), r.get("operatingIncome")
         r["opm"] = round(op / rev * 100, 1) if rev and op is not None else None
         rows.append(r)
@@ -273,7 +291,7 @@ def fetch_one(sym):
             if RATE_RE.search(str(e)):
                 raise RateLimited(str(e))
             annual[stmt] = {}
-    quarterly = quarterly_block(t)
+    quarterly = quarterly_block(t, "financ" in str(info.get("sector", "")).lower())
     corp = actions_block(t)
     hold = holders_block(t)
     rec = {
@@ -320,6 +338,8 @@ def priority(rec, nr, today):
         return 3 if age >= wait else None
     nrd = S.pdate(nr)
     lq = S.pdate(rec.get("latestQ"))
+    if (rec.get("v") or 0) < S.SCHEMA and age >= 1:       # saved before new fields were added: refresh gradually, oldest first
+        return 2
     if nrd and nrd + timedelta(days=1) <= today <= nrd + timedelta(days=12):
         if fetched < nrd + timedelta(days=1):
             return 1

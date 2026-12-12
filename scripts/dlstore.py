@@ -5,6 +5,8 @@ Layout (all under public/):
                   dividends, splits, holders, profile. Fetched once per quarter, when the company reports.
   dd.bin          daily tier. One gzip-compressed JSON table for every stock: price, returns, RSI, volume,
                   PE, PB, market cap, dividend yield, analyst targets, next results date, data status.
+  fs.bin          research table: one gzip JSON table with a 0-100 score, sub-scores, verdict and reasons for every stock
+                  (built by scripts/build_scores.py from dq + dd, no network)
   dm.json         tiny uncompressed manifest (dates and counts) for humans and for monitoring.
 
 The browser decompresses with the built-in DecompressionStream, so no library is needed.
@@ -24,7 +26,7 @@ QDIR = PUB / "dq"
 DAILY = PUB / "dd.bin"
 MANIFEST = PUB / "dm.json"
 
-SCHEMA = 2
+SCHEMA = 3
 
 # Column order of the daily table. The browser reads the names from the file itself, so this can grow.
 DAILY_COLS = [
