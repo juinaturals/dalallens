@@ -7,7 +7,7 @@ NSE stock analysis portal for **dalallens.juinaturals.com**, built the same way 
 ## How it works
 
 - `public/index.html` is the portal (screener, signals, portfolio, sectors, stock detail charts).
-- `public/data.json` holds daily fundamentals, scores and signals. A GitHub Action (`scripts/fetch_data.py`, yfinance) rebuilds it at 17:00 IST on weekdays and commits it; Cloudflare then redeploys automatically.
+- `public/data.json` holds daily fundamentals, scores and signals for the 36-stock scored list. A GitHub Action (`scripts/fetch_data.py`, yfinance) rebuilds it at 17:00 IST on weekdays and commits it; Cloudflare then redeploys automatically.
 - `worker.js` serves the site and a live API: `/api/quotes` (prices about 15 min delayed, plus Nifty, Bank Nifty, Sensex, VIX) and `/api/stock/SYMBOL` (technical analysis of any NSE stock).
 - `npm run build` copies `public/` to `dist/`, like the storefront.
 
@@ -23,6 +23,35 @@ NSE stock analysis portal for **dalallens.juinaturals.com**, built the same way 
 6. Test `https://dalallens.juinaturals.com/` and `/api/health`.
 
 No secrets, KV namespace or `ADMIN_PIN` are needed. This does not touch the juinaturals Worker.
+
+## Company details for every stock (compressed, two tiers)
+
+The **Company details** card on every stock page now has data for all listed stocks (about 2,650), not only the scored list. It is stored compressed and unpacked in the browser (`DecompressionStream`, no library), so the repo and the Cloudflare upload stay small.
+
+| Tier | File | Holds | Refreshed |
+|---|---|---|---|
+| Quarterly | `public/dq/SYMBOL.bin` (one gzip JSON per stock) | up to 12 quarters with YoY and QoQ, 5 years of income statement, balance sheet and cash flow, ratios, every dividend and split, holders, profile | only when the company reports (see below) |
+| Daily | `public/dd.bin` (one gzip table, all stocks) | close, 1-day change, 52-week range, 1m/6m/1y returns, RSI, 50/200-day position, volume, traded value, **PE, PB, market cap, dividend yield**, analyst targets and consensus, beta, results date, data status | every weekday |
+| Manifest | `public/dm.json` | dates and counts (uncompressed, tiny) | every weekday |
+
+PE, PB, market cap and yield are recalculated every day from that day's close and the per-share figures in the quarterly tier (PE = close divided by the last four quarters' EPS). Analyst columns come from Yahoo on a rolling basis inside a 12-minute budget, shortlist first.
+
+**When a stock is refetched in the quarterly tier** (`scripts/fetch_details.py`):
+
+1. Never fetched: first full load. It resumes where it stopped, so it can take more than one run.
+2. Its results date (from `calendar.json`, remembered for 12 days after it passes) has gone by and the file is older than that date. If Yahoo has not published the new quarter yet it is retried daily until it appears or 12 days pass.
+3. Safety nets: the latest quarter held is older than SEBI's deadline allows (checked weekly), no quarters at all (monthly), or the file is over 100 days old.
+4. Yahoo returned nothing last time: retried after 3, then 14, then 30 days. The page says so instead of showing an empty card.
+
+A normal night therefore fetches only the companies that reported. File names replace unsafe characters (`M&M` is `M_26M.bin`); the same rule is in `scripts/dlstore.py` and `public/v46.js`.
+
+**Load every stock in one go:** GitHub > Actions > **Backfill company details** > Run workflow (default 300 minutes, 6 parallel requests). It skips stocks already saved, so run it again if it stops early. If you skip this, the nightly run fills the gaps over a few nights and the card says how far along it is.
+
+```sh
+npm run test:details    # needs python3 with pandas and numpy; uses a mock Yahoo, no network
+```
+
+The old `public/details/*.json` files are no longer read; the workflows delete them on the next run.
 
 ## Ideas tab
 
@@ -73,7 +102,9 @@ Edit `universe.csv` (`symbol,name,sector`, NSE symbols without `.NS`). Anyone ca
 ## Known limits
 
 - Yahoo Finance is free and unofficial: prices are about 15 minutes delayed and can occasionally fail. Failed stocks are listed in `data.json`.
-- Stocks outside the daily list get technicals only (no PE, ROE, growth or quality score).
+- The scored list, signals and Ideas still use the 36 stocks in `data.json`. Every other stock gets the full details card (statements, PE, PB, market cap, yield, analyst targets) but no quality score or signal.
+- Yahoo has no statements for some stocks (new listings, SME, suspended). Those show a plain message and are retried.
+- The browser must support `DecompressionStream` (Chrome and Edge 80+, Safari 16.4+, Firefox 113+).
 - Promoter holding is Yahoo's insider figure; promoter changes are not tracked.
 - Signals are rules that surface candidates for your own research and fail often.
 - For true real-time ticks, use a broker API (Zerodha Kite Connect, Upstox, Angel One).
