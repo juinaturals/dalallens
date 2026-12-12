@@ -6,6 +6,7 @@ const LV={}, ALL={state:null}, N2=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x)
 const pcT=x=>x==null?"–":`<span class="${x>=0?"up":"dn"}">${x>=0?"+":""}${N2(x,2)}%</span>`;
 const istTime=s=>s?String(s).replace("T"," ").slice(0,16)+" (exchange time)":"–";
 
+window.NSELIVE=LV;
 function row(name,nse,stored,note){return`<tr><td style="text-align:left">${name}</td><td>${nse}</td><td>${stored}</td><td style="text-align:left;white-space:normal" class="k">${note}</td></tr>`}
 
 function card(sym){

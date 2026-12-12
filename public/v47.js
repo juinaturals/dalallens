@@ -30,6 +30,17 @@ function dedupe(box){
   const keep=leaves.find(e=>{const c=e.closest(".card");return c&&/^Results history/.test(c.textContent.trim())})||leaves[0];
   leaves.forEach(e=>{if(e!==keep)e.remove()});
  }
+ // Once the company card has quarterly results, retire the older results table. Keep its Screener import button.
+ const full=window.DETAILS&&SP&&DETAILS[SP.sym];
+ if(full&&full.quarterly&&full.quarterly.length){
+  const detcard=box.querySelector("#detcard");
+  [...box.querySelectorAll(".card")].filter(c=>/^Results history and valuation/.test(c.textContent.trim())||(/Results and fundamentals/.test(c.textContent)&&c.querySelector("button")&&!c.querySelector("table"))).forEach(c=>{
+   const lbl=[...c.querySelectorAll("label,button,a")].find(x=>/Import Screener/i.test(x.textContent));
+   if(!lbl&&/Loading results/.test(c.textContent))return;          // still loading: keep it until the import control appears
+   if(lbl&&detcard&&!detcard.querySelector(".imp-screener")){lbl.classList.add("imp-screener");detcard.appendChild(lbl)}
+   c.remove();
+  });
+ }
  // Duplicate season section: cycles already show the same months and counts
  [...box.children].filter(e=>/^Season and results/.test((e.textContent||"").trim())).forEach(e=>e.remove());
 }
@@ -77,11 +88,29 @@ function attach(){
  const box=document.querySelector("#sp .spin")||document.querySelector("#sp");
  if(!box)return;
  if(mo)mo.disconnect();
- const run=()=>{if(busy)return;busy=true;try{mo.disconnect();tidy(box)}finally{mo.observe(box,{childList:true});busy=false}};
+ const run=()=>{if(busy)return;busy=true;try{mo.disconnect();tidy(box)}finally{mo.observe(box,{childList:true,subtree:true});busy=false}};
  mo=new MutationObserver(()=>{clearTimeout(attach.t);attach.t=setTimeout(run,120)});
- mo.observe(box,{childList:true});
+ mo.observe(box,{childList:true,subtree:true});
  setTimeout(run,0);
 }
 const dr=spDraw;
 spDraw=function(){dr();attach()};
+// ---------- Header: NSE live price and clear wording ----------
+const N2=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d});
+function headerFix(){
+ const sp=$("sp"); if(!sp||!SP||!SP.sym)return;
+ const h2=sp.querySelector("h2"); if(!h2)return;
+ const live=window.NSELIVE&&NSELIVE[SP.sym]&&NSELIVE[SP.sym].q; if(!live)return;
+ const sub=h2.nextElementSibling;
+ const cls=live.chp>=0?"up":"dn";
+ const want=`${esc(SP.sym)} ₹${N2(live.p)} <span class="${cls}" style="font-size:.7em">${live.chp>=0?"+":"−"}${N2(Math.abs(live.chp))}%</span>`;
+ if(h2.dataset.nse!==want){h2.dataset.nse=want;h2.innerHTML=want}
+ if(sub&&sub.tagName==="P"&&sub.dataset.nse!=="1"){
+  sub.dataset.nse="1";
+  sub.textContent=`Live price: NSE, last traded ${String(live.at||"").slice(0,16)||"–"}. The buy levels and calls below use the last Yahoo close.`;
+ }
+}
+const baseTidy=tidy;
+tidy=function(box){baseTidy(box);headerFix()};
+window.X=window.X||{};X.refreshStockHeader=headerFix;
 })();
