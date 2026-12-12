@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "bundle": "node scripts/bundle.mjs",
     "test": "node scripts/test-tax.mjs"
   }
 }
