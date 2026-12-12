@@ -186,13 +186,13 @@ let LIVE=false;
 function hdr(){const t=D.loading?D.loading:D.updated?"Fundamentals updated "+new Date(D.updated).toLocaleString("en-IN")+" · Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";$("upd").textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):(D.loading?"":" · Live quotes unavailable, showing the last daily snapshot"))}
 async function poll(){try{const syms=D.stocks.map(s=>s.symbol);const q=await jget("/api/quotes?symbols="+encodeURIComponent(syms.join(",")));LIVE=true;
 $("idx").innerHTML=(q.indices||[]).map(i=>`<span style="white-space:nowrap"><b>${esc(i.name)}</b> ${f(i.price,1)} ${pc(i.chg)}</span>`).join("");
-D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
+D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x&&(x.t?x.t*1000>=Date.parse(D.updated||0):isOpen())){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
 hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e){LIVE=false;hdr()}}
 async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;$("lkm").textContent="Analysing "+s+"… up to 20 seconds";
 try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}render();openS(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
 const SYMRE=/^[A-Z0-9&-]{1,20}(\.BO)?$/;
-const cleanSym=s=>String(s||"").toUpperCase().replace(/^(NSE|BSE):/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM)$/,"").trim();
+const cleanSym=s=>String(s||"").toUpperCase().replace(/^(NSE|BSE):/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM|E)$/,"").trim();
 const nm=v=>{const n=parseFloat(String(v||"").replace(/[₹,\s]/g,""));return isFinite(n)?n:0};
 function pd(v){v=String(v||"").trim();let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];m=v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):""}
 function csvRows(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==","||ch=="\t"||ch==";"){r.push(c);c=""}else if(ch=="\n"||ch=="\r"){if(ch=="\r"&&t[i+1]=="\n")i++;r.push(c);c="";if(r.some(x=>x.trim()))rows.push(r);r=[]}else c+=ch}r.push(c);if(r.some(x=>x.trim()))rows.push(r);return rows}

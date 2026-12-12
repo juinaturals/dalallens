@@ -11,7 +11,7 @@ const price=s=>dlPx(s)||(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0;
 const canon=x=>(ls("dl_isin")||{})[x.i]||x.s;
 window.dlBrokerApply=()=>{if(!BR.rows||!confirm("Replace your units and average cost with the broker's figures? Stocks the broker does not list will be removed."))return;
  const old=new Map(H.map(h=>[h.s,h])),next=BR.rows.map(b=>{const s=canon(b),o=old.get(s)||old.get(b.s);return{s,q:b.q,a:b.a,d:o?.d||""}});H.splice(0,H.length,...next);ls("dl_holds",H);BR.rows=null;render()};
-const card=()=>{const up=`<label class="k">Holdings file from Zerodha (CSV or Excel)<input type="file" accept=".csv,.xlsx,.xls" onchange="dlBroker(this.files[0])"></label>`;
+const card=()=>{const up=`<label class="k">Holdings file from Zerodha (CSV or Excel)<input type="file" accept=".csv,.xlsx,.xls" onchange="dlBroker(this.files[0])"></label><details style="margin-top:8px"><summary class="k">Or paste the Holdings list from Console</summary><textarea id="bp" rows="6" style="width:100%" placeholder="Qty. 30 • Buy avg. 1,014.32 ..."></textarea><button class="btn" onclick="dlBrokerPaste()">Read pasted holdings</button></details>`;
  if(!BR.rows)return`<div class="card"><h3>Check against your broker</h3><p class="d">In Zerodha, open Holdings and download the file. The portal compares units, average cost and value for each stock and shows what is different.</p>${up}</div>`;
  const A=new Map(H.map(h=>[h.s,h])),seen=new Set();let ai=0,bi=0,av=0,bv=0,pd=0;
  const rows=BR.rows.map(b=>{const s=canon(b),m=A.get(s)||A.get(b.s);seen.add(m?.s);const p=price(m?.s||s),q=m?.q||0,a=m?.a||0;ai+=q*a;bi+=b.q*b.a;av+=q*p;bv+=b.q*(b.l||p);pd+=q*(p-(b.l||p));return{s,q,a,b,p,dq:q-b.q,da:a-b.a}});

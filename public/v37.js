@@ -1,16 +1,19 @@
-// v37: one price for every screen. Live quote for every holding (ETFs and stocks outside the screener too), optional broker LTP, never a silent cost fallback.
+// v37: one price for every screen. Live quote for every holding, broker LTP (file or pasted Console list), never a silent cost fallback.
 (()=>{
-const HQ={},AL={SBINIFTY50:["SETFNIF50"],SETFNIF50:["SBINIFTY50"]};let busy=0,tried=0;
-const mode=()=>ls("dl_pxsrc")||"live",bl=s=>(ls("dl_ltp")||{})[s]?.p,uni=s=>get(s)?.price;
-window.dlPx=s=>{const b=bl(s),q=HQ[s]?.p,u=uni(s);return(mode()==="broker"?b||q||u:q||u||b)||0};
+const HQ={},AL={SBINIFTY50:["SETFNIF50"],SETFNIF50:["SBINIFTY50"]},N=v=>+String(v).replace(/,/g,"");let busy=0,tried=0;
+const mode=()=>ls("dl_pxsrc")||"live",bl=s=>(ls("dl_ltp")||{})[s],uni=s=>get(s)?.price;
+window.dlPx=s=>{const b=bl(s),q=HQ[s],u=uni(s);if(mode()==="broker"&&b&&b.d>=(q?.t||0))return b.p;return q?.p||u||b?.p||0};
+window.dlParseConsole=t=>String(t).split(/(?=Qty\.\s*[\d,]+\s*•)/).map(b=>{const m=b.match(/Qty\.\s*([\d,.]+)\s*•\s*Buy avg\.\s*([\d,.]+)/),s=b.split(/\r?\n/).map(x=>x.trim()).find(x=>/^[A-Z][A-Z0-9&-]{1,19}$/.test(x)),i=b.match(/Invested\s*([\d,.]+)/),l=b.match(/LTP\s*([\d,.]+)/);if(!m||!s||!i)return null;const q=N(m[1]);return{s:s.replace(/-(EQ|BE|BL|SM|E)$/,""),i:"",q,a:N(i[1])/q,l:l?N(l[1]):0}}).filter(Boolean);
+window.dlBrokerPaste=()=>{const R=dlParseConsole($("bp").value);if(!R.length)return alert("No holdings found. Paste the Holdings list from Console, starting at the first 'Qty.' line.");const m={};R.forEach(x=>x.l>0&&(m[x.s]={p:x.l,d:Date.now()}));ls("dl_ltp",m);ls("dl_pxsrc","broker");BR.rows=R;BR.name="pasted Console holdings";render()};
 async function hq(){if(busy||Date.now()-tried<45e3||!H.length)return;busy=1;tried=Date.now();
- try{const S=[...new Set(H.flatMap(h=>[h.s,...(AL[h.s]||[])]))],r=await fetch("/api/quotes?symbols="+encodeURIComponent(S.join(",")));if(!r.ok)throw 0;const j=await r.json();
-  for(const h of H)for(const k of[h.s,...(AL[h.s]||[])]){const x=j.quotes?.[k];if(x?.price>0){HQ[h.s]={p:x.price,t:Date.now()};break}}
+ try{const S=[...new Set(H.flatMap(h=>[h.s,...(AL[h.s]||[])]))],r=await fetch("/api/ltp?symbols="+encodeURIComponent(S.join(",")));if(!r.ok)throw 0;const j=await r.json();
+  for(const h of H)for(const k of[h.s,...(AL[h.s]||[])]){const x=j.quotes?.[k];if(x?.price>0){HQ[h.s]={p:x.price,t:(x.t||0)*1000};break}}
   const a=document.activeElement;busy=0;if(tab==="Portfolio"&&(!a||a.tagName!=="INPUT"))render()}catch(e){busy=0}}
 window.dlPxMode=m=>{ls("dl_pxsrc",m);render()};
-const card=()=>{if(!H.length)return"";hq();const k=H.map(h=>({s:h.s,l:HQ[h.s]?1:0,b:bl(h.s)?1:0,u:uni(h.s)?1:0,p:dlPx(h.s)})),nl=k.filter(x=>x.l).length,none=k.filter(x=>!x.p).map(x=>x.s),hasB=k.some(x=>x.b),m=mode();
- return`<div class="card"><h3>Price source</h3><p class="d">${nl}/${k.length} holdings have a live quote${nl<k.length?`; others use the daily snapshot${D.updated?" of "+new Date(D.updated).toLocaleString("en-IN"):""}`:""}. Using: <b>${m==="broker"&&hasB?"your broker's LTP file":"live quotes"}</b>.${none.length?` <span class="wn">No price for ${none.map(esc).join(", ")}; they are counted at cost.</span>`:""}</p>
- ${hasB?`<button class="chip" onclick="dlPxMode('${m==="broker"?"live":"broker"}')">Switch to ${m==="broker"?"live quotes":"broker LTP file"}</button>`:'<p class="d">To match Console to the rupee, load its Holdings file under "Check against your broker"; its prices become available here.</p>'}</div>`};
+const ist=t=>new Date(t+19800000),lastDay=()=>{let t=Date.now()+19800000;const d=new Date(t);if(d.getUTCHours()*60+d.getUTCMinutes()<555)t-=864e5;while([0,6].includes(new Date(t).getUTCDay()))t-=864e5;return new Date(t).toISOString().slice(0,10)};
+const card=()=>{if(!H.length)return"";hq();const k=H.map(h=>({s:h.s,l:HQ[h.s]?1:0,u:uni(h.s)?1:0,p:dlPx(h.s)})),nl=k.filter(x=>x.l).length,none=k.filter(x=>!x.p).map(x=>x.s),B=ls("dl_ltp")||{},hasB=Object.keys(B).length,m=mode(),ts=H.map(h=>HQ[h.s]?.t).filter(Boolean),old=ts.length&&Math.min(...ts),od=old&&ist(old).toISOString().slice(0,10),stale=old&&od<lastDay(),bd=hasB&&new Date(Math.max(...Object.values(B).map(x=>x.d))).toLocaleString("en-IN");
+ return`<div class="card"><h3>Price source</h3><p class="d">${nl}/${k.length} holdings have a live quote${ts.length?` (oldest quote ${od})`:""}. Using: <b>${m==="broker"&&hasB?"Console LTP saved "+bd:"live quotes"}</b>.${stale?` <span class="wn">Quotes are older than the last trading day (${lastDay()}). The price feed is lagging, so use the Console LTP below for exact figures.</span>`:""}${none.length?` <span class="wn">No price for ${none.map(esc).join(", ")}; counted at cost.</span>`:""}</p>
+ ${hasB?`<button class="chip" onclick="dlPxMode('${m==="broker"?"live":"broker"}')">Switch to ${m==="broker"?"live quotes":"Console LTP"}</button>`:'<p class="d">To match Console to the rupee, paste its Holdings list or load its Holdings file under "Check against your broker".</p>'}</div>`};
 const r0=render;render=function(){r0();if(tab==="Portfolio")$("app")?.insertAdjacentHTML("afterbegin",card())};
 })();
 render();
