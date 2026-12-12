@@ -6,13 +6,13 @@ function parse(text){const R=csvRows(text),norm=x=>x.toLowerCase().replace(/[ .-
  const day=v=>{const x=String(v||"").trim().slice(0,10),ymd=x.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/),dmy=x.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);if(ymd)return Date.UTC(+ymd[1],+ymd[2]-1,+ymd[3]);if(dmy)return Date.UTC(+dmy[3],+dmy[2]-1,+dmy[1]);return NaN};
  if([is,idate,itype,iq,ip].includes(-1))return null;
  return R.slice(hi+1).map(r=>({s:(r[is]||"").toUpperCase().replace(/-(EQ|BE|BL|SM|E)$/,""),d:day(r[idate]),side:r[itype]||"",buy:/^(b|buy)/i.test(r[itype]||""),q:num(r[iq]),p:num(r[ip]),
-  id:c("trade_id")<0?null:[r[c("trade_id")],r[c("order_id")],r[idate],r[is]].join("|")})).filter(t=>t.s&&Number.isFinite(t.d)&&t.q>0&&t.p>0&&/^(b|buy|s|sell)/i.test(t.side))}
+  i:c("isin")<0?"":(r[c("isin")]||"").trim(),id:c("trade_id")<0?null:[r[c("trade_id")],r[c("order_id")],r[idate],r[is]].join("|")})).filter(t=>t.s&&Number.isFinite(t.d)&&t.q>0&&t.p>0&&/^(b|buy|s|sell)/i.test(t.side))}
 window.dlParseTradeSheet=parse;
 
 // FIFO per stock. Same-day buy and sell is intraday. Tax report gives cost of shares bought before the tradebook starts.
 window.dlBuild=(T,tax)=>{T=window.dlAdjust?dlAdjust(T):T;const first=Math.min(...T.map(t=>t.d)),out={hold:[],booked:{},first};
  const old=(tax?.X||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
- for(const s of new Set(T.map(t=>t.s))){const lots=old.filter(x=>x.s===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
+ for(const s of new Set(T.map(t=>t.s))){const lots=old.filter(x=>canon(x)===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const b=out.booked[s]={intra:0,st:0,lt:0,unknown:0},days={};T.filter(t=>t.s===s).forEach(t=>(days[t.d]||=[]).push({...t}));
   for(const d of Object.keys(days).map(Number).sort((a,c)=>a-c)){const B=days[d].filter(t=>t.buy),S=days[d].filter(t=>!t.buy);
    for(const x of S)for(const y of B){const n=Math.min(x.q,y.q);if(n>0){b.intra+=n*(x.p-y.p);x.q-=n;y.q-=n}}
@@ -21,7 +21,9 @@ window.dlBuild=(T,tax)=>{T=window.dlAdjust?dlAdjust(T):T;const first=Math.min(..
   const q=lots.reduce((n,l)=>n+l.q,0);if(q>1e-6)out.hold.push({s,q:+q.toFixed(4),a:+(lots.reduce((n,l)=>n+l.q*l.p,0)/q).toFixed(2),d:new Date(lots[0].d).toISOString().slice(0,10)})}
  out.hold.sort((a,b)=>b.q*b.a-a.q*a.a);return out};
 
-function save(list){const seen=new Set(),T=[...(ls("dl_trades")||[]).filter(t=>t.id),...list].filter(t=>!t.id||(!seen.has(t.id)&&seen.add(t.id))).sort((a,b)=>a.d-b.d);ls("dl_trades",T);return T}
+const canon=x=>(ls("dl_isin")||{})[x.i]||x.s;
+function unify(T){const last={},map={...(ls("dl_isin")||{})};T.forEach(t=>{if(t.i&&(!last[t.i]||t.d>=last[t.i].d))last[t.i]=t});Object.entries(last).forEach(([i,t])=>map[i]=t.s);ls("dl_isin",map);return T.map(t=>t.i&&map[t.i]&&map[t.i]!==t.s?{...t,s:map[t.i]}:t)}
+function save(list){const seen=new Set(),T=[...list,...(ls("dl_trades")||[]).filter(t=>t.id)].filter(t=>!t.id||(!seen.has(t.id)&&seen.add(t.id))).sort((a,b)=>a.d-b.d);const U=unify(T);ls("dl_trades",U);return U}
 async function read(file){if(!/\.xlsx?$/i.test(file.name))return file.text();await xl();const w=XLSX.read(await file.arrayBuffer(),{cellDates:true});return w.SheetNames.map(n=>XLSX.utils.sheet_to_csv(w.Sheets[n],{dateNF:"yyyy-mm-dd",rawNumbers:true})).join("\n")}
 function load(T){const B=dlBuild(T,ls("dl_tax"));PV=B.hold.map(x=>({...x,raw:""}));go("Portfolio");const c=$("pvrep");if(c)c.checked=true;toast(`${T.length} trades combined into ${PV.length} holdings. Check them, then add with Replace ticked.`)}
 

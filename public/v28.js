@@ -18,7 +18,7 @@ function ledger(T){
  const first=Math.min(...validTrades(T).map(t=>t.d)),old=((typeof ls==="function"&&ls("dl_tax")?.X)||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
  for(const [s,rows] of Object.entries(by)){
   // cost of shares bought before the tradebook starts, taken from the Tax P&L
-  const lots=old.filter(x=>x.s===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({s,q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
+  const lots=old.filter(x=>((typeof ls==="function"&&ls("dl_isin")||{})[x.i]||x.s)===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({s,q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const days={};
   for(const t of rows)(days[dayKey(t.d)]||=[]).push(t);
   for(const day of Object.keys(days).sort()){
