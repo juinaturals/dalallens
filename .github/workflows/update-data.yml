@@ -29,6 +29,12 @@ jobs:
       - run: python scripts/fetch_daily.py 12 --workers 4
         continue-on-error: true
         timeout-minutes: 30
+      # Research table: score, verdict and reasons for every stock, built from the saved statements and the daily table (no network).
+      - run: python scripts/build_scores.py
+        continue-on-error: true
+        timeout-minutes: 10
+      - run: python scripts/track_scores.py
+        continue-on-error: true
       - run: node scripts/scan.mjs
         continue-on-error: true
         timeout-minutes: 20
@@ -38,12 +44,12 @@ jobs:
       - run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git rm -r -q --ignore-unmatch public/details        # old raw per-stock JSON, replaced by public/dq/*.bin
-          git add public/*.json public/dd.bin public/dq
+          git add -A public
           git diff --cached --quiet && exit 0
           git commit -m "data update"
           for i in 1 2 3; do
-            git pull --rebase -X theirs && git push && exit 0
-            git rebase --abort || true
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
             sleep 15
           done
           exit 1
