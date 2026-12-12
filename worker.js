@@ -358,7 +358,8 @@ export default {
             try {
               const h = await chart(tk(s), "5d"), m = h.meta || {}, last = h.c.at(-1), price = typeof m.regularMarketPrice === "number" ? m.regularMarketPrice : last;
               const prev = Math.abs(last - price) < 0.01 ? h.c.at(-2) : last;
-              out[s] = { price: num(price), chg: prev ? num((price / prev - 1) * 100) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
+              const dchg = typeof m.regularMarketChangePercent === "number" ? num(m.regularMarketChangePercent) : (prev ? num((price / prev - 1) * 100) : null);
+              out[s] = { price: num(price), chg: dchg, prev: prev ? num(prev) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
             } catch (e) {}
           }));
           return out;
