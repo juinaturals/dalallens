@@ -1,158 +1,25 @@
-// v29: verified split/bonus adjustments and a scroll-safe all-tools menu.
+// v29: your own portfolio rules, monthly money allocator, and tax on suggested sales.
 (()=>{
-const actionList=()=>ls("dl_actions")||[];
-const symbols=()=>[...new Set([...(ls("dl_trades")||[]).map(t=>t.s),...(H||[]).map(h=>h.s)])].filter(Boolean).sort();
-const splitFactor=value=>{
- if(value&&typeof value==="object"){
-  const n=Number(value.numerator),d=Number(value.denominator);
-  return n>0&&d>0?n/d:NaN;
- }
- const text=String(value??"").trim(),ratio=text.match(/^([\d.]+)\s*[:/]\s*([\d.]+)$/);
- if(ratio)return Number(ratio[1])/Number(ratio[2]);
- const n=Number(text);return Number.isFinite(n)&&n>0?n:NaN;
-};
-window.dlSplitFactor=splitFactor;
-const setActions=actions=>ls("dl_actions",actions.sort((a,b)=>a.d-b.d||a.s.localeCompare(b.s)));
-const actionKey=a=>`${a.s}|${new Date(a.d).toISOString().slice(0,10)}`;
-const adjustHoldings=(holdings,a)=>{
- const multiplier=a.type==="split"?a.factor:a.type==="bonus"?1+a.factor:NaN,key=actionKey(a),date=new Date(a.d).toISOString().slice(0,10);
- if(!Number.isFinite(multiplier)||multiplier<=0)return{holdings,changed:0,missing:0,already:0,later:0,unitsAdded:0};
- let changed=0,missing=0,already=0,later=0,unitsAdded=0;
- const next=holdings.map(h=>{
-  if(h.s!==a.s)return h;
-  const buyDate=String(h.d||"").slice(0,10);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(buyDate)){missing++;return h}
-  if(buyDate>date){later++;return h}
-  const history=h.caApplied||{},prior=history[key];
-  if(prior&&prior.multiplier===multiplier){already++;return h}
-  const baseQ=prior?.baseQ??h.q,baseA=prior?.baseA??h.a;
-  if(!(baseQ>0)||!(baseA>=0)){missing++;return h}
-  const q=baseQ*multiplier;
-  unitsAdded+=q-(prior?baseQ*prior.multiplier:baseQ);
-  changed++;
-  return{...h,q,a:baseA/multiplier,caApplied:{...history,[key]:{baseQ,baseA,multiplier}}};
- });
- return{holdings:next,changed,missing,already,later,unitsAdded};
-};
-const mergeActions=(old,found,succeeded)=>{
- const stale=old.filter(a=>a.source==="Yahoo Finance"&&!succeeded.has(a.s)),unique=new Map();
- [...stale,...found,...old.filter(a=>a.source==="Manual")].forEach(a=>{
-  const key=actionKey(a),prior=unique.get(key);
-  if(!prior||a.source==="Manual")unique.set(key,a);
- });
- return[...unique.values()].sort((a,b)=>a.d-b.d||a.s.localeCompare(b.s));
-};
-let actionStatus="";
-window.dlMergeCorporateActions=mergeActions;
-window.dlAdjustHoldingsForAction=adjustHoldings;
+const card0=actCard;actCard=x=>{const h=card0(x);return/TRIM|EXIT/.test(x.act)&&x.q?h.replace(/<\/div>$/,`<p class="wn">${dlSellTaxPreview(x.h.s,x.q,x.at||x.a.price)}</p></div>`):h};
+const cfg=()=>({amount:10000,stock:10,sector:30,count:20,target:{},...(ls("dl_rules")||{})});
+window.dlRule=(k,v,s)=>{const c=cfg();if(s){v===""?delete c.target[s]:c.target[s]=Math.max(0,+v||0)}else c[k]=Math.max(0,+v||0);ls("dl_rules",c);render()};
 
-window.dlDetectCorporateActions=async()=>{
- const names=symbols();if(!names.length){actionStatus="Import trade sheets or holdings first.";render();return}
- actionStatus=`Checking split and bonus records for ${names.length} symbols…`;render();
- const old=actionList(),found=[],failed=[],succeeded=new Set();let i=0;
- const worker=async()=>{while(i<names.length){
-  const s=names[i++];
-  try{
-   const r=await fetch("/api/history/"+encodeURIComponent(s));
-   if(!r.ok)throw new Error(`history request returned ${r.status}`);
-   const h=await r.json();
-   succeeded.add(s);
-   for(const [date,raw] of h.splits||[]){
-    const factor=splitFactor(raw);if(!Number.isFinite(factor)||factor<=0)continue;
-    const a={s,d:Date.parse(`${date}T00:00:00Z`),factor,rawRatio:String(raw),type:"review",source:"Yahoo Finance"};
-    const prior=old.find(x=>actionKey(x)===actionKey(a)&&x.source==="Yahoo Finance");
-    found.push(prior?{...a,type:prior.type,factor:prior.factor,rawRatio:String(raw)}:a);
-   }
-  }catch(e){failed.push(`${s}: ${e.message}`)}
- }};
- await Promise.all([worker(),worker(),worker()]);
- setActions(mergeActions(old,found,succeeded));
- actionStatus=`Found ${found.length} provider events. ${failed.length?`${failed.length} symbol history request(s) failed; retry if needed.`:"All requested symbol histories loaded."} New events require classification before they affect calculations.`;
- if(failed.length)console.warn("Could not load corporate actions:",failed.join("; "));
- render();
-};
+function build(P){const c=cfg(),L=P.L,total=P.total+c.amount,sec={};L.forEach(x=>{if(!isFund(x.h.s))sec[x.s.sector]=(sec[x.s.sector]||0)+x.val});
+ const set=L.filter(x=>c.target[x.h.s]!=null),used=set.reduce((n,x)=>n+c.target[x.h.s],0),auto=Math.min(c.stock,Math.max(0,100-used)/Math.max(1,L.length-set.length));
+ const R=L.map(x=>{const t=c.target[x.h.s]??auto,fund=isFund(x.h.s),why=fund?"":x.s.signals?.includes("red_flag")?"results warning":x.a.ctx.dirs.M<0?"monthly chart is weak":"";return{x,t,fund,why,gap:t/100*total-x.val}}).sort((a,b)=>b.gap-a.gap);
+ let left=c.amount;const buys=[];
+ for(const r of R){if(r.gap<=0||r.why)continue;const p=r.x.a.price;let room=Math.min(r.gap,left);
+  if(!r.fund){room=Math.min(room,c.stock/100*total-r.x.val,c.sector/100*total-(sec[r.x.s.sector]||0))}
+  const q=Math.floor(room/p);if(q<1)continue;left-=q*p;if(!r.fund)sec[r.x.s.sector]+=q*p;buys.push({...r,q,cost:q*p})}
+ const inp=(k,t)=>`<label class="k">${t}<input type="number" min="0" value="${c[k]}" onchange="dlRule('${k}',this.value)" style="width:110px"></label>`;
+ const over=L.filter(x=>!isFund(x.h.s)&&x.w>c.stock).map(x=>`${esc(x.h.s)} ${f(x.w,1)}%`),osec=Object.entries(P.sec).filter(([n,w])=>n!=="Other"&&w>c.sector).map(([n,w])=>`${esc(n)} ${f(w)}%`);
+ return`<div class="card"><h3>My rules</h3><div class="row">${inp("amount","Money to invest now ₹")}${inp("stock","Most in one stock %")}${inp("sector","Most in one sector %")}${inp("count","Most holdings")}</div>
+ <p>${L.length} holdings of ${c.count} allowed.${L.length>=c.count?" Add to what you own before buying a new name.":""}</p>${over.length?`<p class="wn">Over your stock limit: ${over.join(", ")}</p>`:""}${osec.length?`<p class="wn">Over your sector limit: ${osec.join(", ")}</p>`:""}${used>100?`<p class="wn">Your targets add to ${f(used)}%. Keep them within 100%.</p>`:""}</div>
+ <div class="card"><h3>Where to put ₹${f(c.amount)}</h3>${buys.map(b=>`<div><b>Buy ${b.q} ${esc(b.x.h.s)}</b> at about ${rs(b.x.a.price)} = ₹${f(b.cost)} (${f(b.x.w,1)}% → ${f((b.x.val+b.cost)/total*100,1)}%)</div>`).join("")||"<p>Nothing fits your rules now. Keep the cash.</p>"}<p>Left as cash: <b>₹${f(left)}</b></p><p class="d">Fills the biggest gaps to target first. Weak or warned stocks are skipped.</p></div>
+ <div class="card"><h3>My target for each holding</h3><p class="d">Leave blank for an automatic equal share (${f(auto,1)}%).</p><div class="tw"><table><tr><th>Holding</th><th>Units</th><th>Now</th><th>Target %</th></tr>${[...L].map(x=>{const r=R.find(r=>r.x===x);return`<tr><td>${esc(x.h.s)}${r.why?`<br><span class="k">${r.why}</span>`:""}</td><td>${f(x.h.q)}</td><td>${f(x.w,1)}%</td><td><input type="number" min="0" data-s="${esc(x.h.s)}" value="${c.target[x.h.s]??""}" onchange="dlRule('',this.value,this.dataset.s)" style="width:70px"></td></tr>`}).join("")}</table></div></div>`}
 
-window.dlAddCorporateAction=()=>{
- const s=cleanSym($("caSymbol").value),date=$("caDate").value,type=$("caType").value,input=Number($("caFactor").value);
- const factor=type==="bonus"?input:input;
- if(!SYMRE.test(s)||!date||!Number.isFinite(factor)||factor<=0||type==="review"||type==="ignore"){
-  toast("Enter a valid symbol, effective date, and split/bonus factor.","bad");return;
- }
- const a={s,d:Date.parse(`${date}T00:00:00Z`),factor,type,source:"Manual"};
- const actions=actionList().filter(x=>!(actionKey(x)===actionKey(a)&&x.source==="Manual"));
- actions.push(a);setActions(actions);render();
-};
-window.dlSetCorporateAction=(i,type,factor)=>{
- const actions=actionList(),a=actions[i],n=Number(factor);
- if(!a||!["review","split","bonus","ignore"].includes(type)||(type!=="review"&&type!=="ignore"&&(!Number.isFinite(n)||n<=0))){
-  toast("Choose a valid event type and positive share factor.","bad");return;
- }
- a.type=type;if(type!=="review"&&type!=="ignore")a.factor=n;
- setActions(actions);render();
-};
-window.dlApplyActionToHoldings=i=>{
- const a=actionList()[i];
- if(!a||!["split","bonus"].includes(a.type)){toast("Classify and verify this event before adjusting holdings.","warn");return}
- const result=adjustHoldings(H,a);
- if(!result.changed){
-  toast(result.missing?"No dated saved holdings can be adjusted; verify and add the pre-action purchase dates first.":"No eligible unadjusted holdings were found.",result.missing?"warn":"");
-  return;
- }
- const ask=`Apply verified ${a.type} to ${result.changed} saved ${a.s} holding row(s)?\n\nEstimated added shares: ${f(result.unitsAdded,4)}\nAverage cost per share will be recalculated.\n\nOnly continue if these saved quantities are from before the action. If they already include the bonus/split, cancel to avoid doubling shares.`;
- if(!confirm(ask))return;
- H.splice(0,H.length,...result.holdings);ls("dl_holds",H);render();
- toast(`Adjusted ${result.changed} ${a.s} holding row(s); saved quantity and average cost updated.`);
-};
-window.dlDeleteCorporateAction=i=>{const actions=actionList();actions.splice(i,1);setActions(actions);render()};
-window.dlRebuildAdjusted=()=>{
- const T=ls("dl_trades")||[];
- if(!T.length){toast("Import the complete dated tradebook before rebuilding adjusted holdings.","warn");return}
- const B=dlBuild(T,ls("dl_tax"),actionList());
- PV=B.hold.map(x=>({...x,raw:""}));go("Portfolio");const c=$("pvrep");if(c)c.checked=true;
- toast(`Rebuilt ${PV.length} holdings using verified corporate actions. Review them before replacing holdings.`);
-};
-
-function corporateActionsCard(){
- const actions=actionList(),names=symbols();
- const eventRows=actions.map((a,i)=>{
-  const date=new Date(a.d).toISOString().slice(0,10),bonus=a.source==="Yahoo Finance"&&a.type==="review"?Math.max(0,a.factor-1):a.factor;
-  const factor=a.type==="bonus"?bonus:a.factor;
-  const details=a.source==="Yahoo Finance"&&a.type==="review"?"Unclassified provider split ratio; review company notices before applying.":a.type==="split"?`${f(a.factor,4)} new shares per old share; cost per share is divided by this factor.`:a.type==="bonus"?`${f(a.factor,4)} additional free shares per existing share; bonus lot uses zero cost and this date.`:a.type==="ignore"?"Ignored; not applied to holdings or tax lots.":"Needs review; not applied.";
-   const eligible=(H||[]).filter(h=>{
-    const prior=h.caApplied?.[actionKey(a)];
-    return h.s===a.s&&String(h.d||"").slice(0,10)<=date&&(!prior||prior.multiplier!==(a.type==="split"?a.factor:a.type==="bonus"?1+a.factor:NaN));
-   });
-   const apply=a.type==="review"||a.type==="ignore"?"":eligible.length?`<button class="chip" onclick="dlApplyActionToHoldings(${i})">Apply to ${eligible.length} saved holding row(s)</button>`:`<span class="k">${(H||[]).some(h=>h.s===a.s)?"No dated, eligible saved rows":"No saved holding"}</span>`;
-   return`<tr><td>${esc(a.s)}</td><td>${date}</td><td>${esc(a.rawRatio||"Manual")}</td><td><select aria-label="Corporate action type for ${esc(a.s)} ${date}" onchange="dlSetCorporateAction(${i},this.value,this.parentElement.parentElement.querySelector('[data-factor]').value)"><option value="review" ${a.type==="review"?"selected":""}>Review</option><option value="split" ${a.type==="split"?"selected":""}>Stock split</option><option value="bonus" ${a.type==="bonus"?"selected":""}>Bonus issue</option><option value="ignore" ${a.type==="ignore"?"selected":""}>Ignore</option></select></td><td><input data-factor type="number" step="0.01" min="0.01" value="${factor}" aria-label="Share factor for ${esc(a.s)} ${date}" style="width:95px" onchange="dlSetCorporateAction(${i},this.parentElement.parentElement.querySelector('select').value,this.value)"></td><td>${details}</td><td>${apply}</td><td><button class="btn g" onclick="dlDeleteCorporateAction(${i})" aria-label="Remove ${esc(a.s)} corporate action">Remove</button></td></tr>`;
- }).join("");
-  return`<div class="card"><h3>Corporate actions: bonus issues and stock splits</h3><p class="d">Provider history can detect a ratio but cannot reliably distinguish a stock split from a bonus issue. New events are therefore marked “Review” and are excluded until you classify them. Verify the effective/allotment date and ratio against the company notice or broker statement. A split divides per-share cost; a bonus creates zero-cost shares dated on the allotment date.</p><div class="row"><button class="btn" onclick="dlDetectCorporateActions()">Check held and traded stocks for events</button><button class="chip" onclick="dlRebuildAdjusted()">Rebuild holdings from dated trades</button></div><p class="k" role="status">${esc(actionStatus)}</p><details><summary>Add a corporate action manually</summary><div class="row" style="margin-top:8px"><label>Symbol<input id="caSymbol" list="caSymbols" placeholder="TCS"></label><datalist id="caSymbols">${names.map(s=>`<option value="${esc(s)}">`).join("")}</datalist><label>Effective/allotment date<input id="caDate" type="date"></label><label>Action<select id="caType" onchange="$('caFactorLabel').textContent=this.value==='bonus'?'Additional bonus shares per existing share':'New shares per old share'"><option value="split">Stock split</option><option value="bonus">Bonus issue</option></select></label><label><span id="caFactorLabel">New shares per old share</span><input id="caFactor" type="number" min="0.01" step="0.01" value="2"></label><button class="btn" onclick="dlAddCorporateAction()">Add</button></div><p class="d">For a 2-for-1 split enter 2. For a 1:1 bonus, enter 1 additional share per old share. Rebuilding updates complete dated tradebooks. To adjust saved dated holdings directly, first verify the event, then use its Apply button. Quantities are not silently changed.</p></details>${actions.length?`<div class="tw"><table><tr><th>Symbol</th><th>Date</th><th>Detected ratio</th><th>Classify</th><th>Factor</th><th>Effect / review</th><th>Apply to saved holdings</th><th></th></tr>${eventRows}</table></div>`:'<p class="d">No corporate actions are saved yet.</p>'}</div>`;
-}
-
-const render0=render;
-render=function(){
- render0();
- if(tab==="Tax"||tab==="Portfolio")$("app").insertAdjacentHTML("afterbegin",corporateActionsCard());
-};
-
-function filteredTools(){return[...new Set(TABS)].sort((a,b)=>a.localeCompare(b))}
-window.openMore=function(){
- const list=filteredTools();
- ov2(`<div class="more-sheet"><div class="more-head"><h3>All portal options</h3><button class="btn g" onclick="closeOv()">Close</button></div><label class="more-search">Find a page<input id="moreSearch" type="search" placeholder="Search pages" oninput="filterMoreTools(this.value)"></label><div class="tiles" id="moreTiles">${list.map(t=>`<button class="tile ${t===tab?"on":""}" data-tool="${esc(t)}" onclick="closeOv();go('${esc(t)}')"><i>${typeof ICON!=="undefined"?(ICON[t]||"•"):"•"}</i>${esc(t)}</button>`).join("")}</div></div>`);
-};
-window.filterMoreTools=q=>{
- const term=String(q||"").toLowerCase();
- document.querySelectorAll("#moreTiles .tile").forEach(b=>{b.hidden=!b.dataset.tool.toLowerCase().includes(term)});
-};
-document.head.insertAdjacentHTML("beforeend",`<style>
-#ov2{align-items:stretch;overflow:hidden}
-#ov2>.sheet{width:100%;max-width:none;height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom))}
-.more-sheet{max-width:900px;margin:0 auto}
-.more-head{position:sticky;top:calc(-12px - env(safe-area-inset-top));z-index:2;display:flex;justify-content:space-between;align-items:center;padding:12px 0;background:var(--bg);border-bottom:1px solid var(--bd)}
-.more-search{position:sticky;top:48px;z-index:1;display:flex;flex-direction:column;gap:4px;padding:10px 0;background:var(--bg);font-size:12px;color:var(--mu)}
-.more-search input{width:100%}
-#moreTiles{padding-bottom:10px;grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
-#moreTiles .tile[hidden]{display:none}
-#app details>summary{cursor:pointer;font-weight:600}
-@media(max-width:520px){#moreTiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>`);
+const tab0=myTab;myTab=function(){const on=MA.v==="build";if(on)MA.v="plan";let h=tab0();if(on)MA.v="build";
+ if(!h.startsWith('<div class="row">'))return h;const end=h.indexOf("</div>"),b=`<button class="chip ${on?"on":""}" onclick="MA.v='build';render()">My rules and monthly buy</button>`;
+ return on?h.slice(0,end).replaceAll("chip on","chip")+b+"</div>"+build(ltPlan()):h.slice(0,end)+b+h.slice(end)};
 })();
+render();

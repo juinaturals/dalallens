@@ -26,7 +26,7 @@ function ltPlan(){const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0
  return{L:L.sort((a,b)=>b.w-a.w),total,sec,lots,miss:all.filter(x=>!L.includes(x)).map(x=>x.h.s)}}
 
 let stockBtn=k=>`<button class="chip" data-s="${esc(k)}" onclick="openStock(this.dataset.s)">Chart and analysis</button>`;
-const actCard=x=>`<div class="card"><b>${esc(x.h.s)}</b> <span class="tag ${/EXIT|TRIM/.test(x.act)?"b":"s"}">${x.act}${x.q?" "+x.q:""}</span> ${rs(x.a.price)}<p>${esc(x.why.join(" "))}</p><p><b>${x.how}</b></p>${stockBtn(x.h.s)}</div>`;
+let actCard=x=>`<div class="card"><b>${esc(x.h.s)}</b> <span class="tag ${/EXIT|TRIM/.test(x.act)?"b":"s"}">${x.act}${x.q?" "+x.q:""}</span> ${rs(x.a.price)}<p>${esc(x.why.join(" "))}</p><p><b>${x.how}</b></p>${stockBtn(x.h.s)}</div>`;
 
 function planView(P){const{L,total,sec,lots}=P,sum=k=>L.filter(x=>k.test(x.act)).reduce((t,x)=>t+x.q*x.a.price,0);
  const ideas=D.stocks.filter(s=>!lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&(sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3);

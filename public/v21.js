@@ -9,7 +9,7 @@ function todayCard(){if(!H.length)return'<div class="card"><h3>Today</h3><p>Impo
   if(Math.abs(r)>=4)items.push([1,k,`Moved ${f(r,1)}% in the last session. Check the news.`]);
   if(days>=0&&days<=7)items.push([1,k,`Results in ${days} day${days===1?"":"s"}. Avoid new orders before them.`])}
  items.sort((a,b)=>a[0]-b[0]);
- return`<div class="card"><h3>Today</h3><p>Holdings ₹${f(P.total)}, <b class="${day>=0?"up":"dn"}">${day>=0?"+":"−"}₹${f(Math.abs(day))}</b> in the last session.</p>${items.slice(0,8).map(([n,k,t])=>`<div class="td" data-s="${esc(k)}" onclick="openStock(this.dataset.s)"><b class="${n===0?"dn":""}">${esc(k)}</b> ${t}</div>`).join("")||"<p>Nothing needs action. Holding is fine.</p>"}${items.length>8?`<p class="d">${items.length-8} more in My Analysis.</p>`:""}<button class="chip" onclick="MA.v='day';go('My Analysis')">Open next-day plan</button></div>`}
+ return`<div class="card"><h3>Today</h3><p>Holdings ₹${f(P.total)}, <b class="${day>=0?"up":"dn"}">${day>=0?"+":"−"}₹${f(Math.abs(day))}</b> in the last session.</p>${items.map(([n,k,t])=>`<div class="td" data-s="${esc(k)}" onclick="openStock(this.dataset.s)"><b class="${n===0?"dn":""}">${esc(k)}</b> ${t}</div>`).join("")||"<p>Nothing needs action. Holding is fine.</p>"}<button class="chip" onclick="MA.v='day';go('My Analysis')">Open next-day plan</button></div>`}
 const pulse1=pulse;pulse=()=>todayCard()+pulse1();
 document.head.insertAdjacentHTML("beforeend","<style>.td{padding:7px 0;border-top:1px solid var(--bd,#8884);cursor:pointer}</style>");
 render();
