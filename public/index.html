@@ -62,7 +62,8 @@ const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k))
 const ALIAS={"HDFC BANK":"HDFCBANK","HDFC":"HDFCBANK","ICICI BANK":"ICICIBANK","ICICI":"ICICIBANK","KOTAK BANK":"KOTAKBANK","KOTAK MAHINDRA BANK":"KOTAKBANK","DR READY":"DRREDDY","DR REDDY":"DRREDDY","DR REDDYS":"DRREDDY","DRREDDYS":"DRREDDY","DR REDDYS LABORATORIES":"DRREDDY","DR REDDYS LAB":"DRREDDY","BHARTI AIRTEL":"BHARTIARTL","AIRTEL":"BHARTIARTL","L&T":"LT","LARSEN":"LT","LARSEN & TOUBRO":"LT","LARSEN AND TOUBRO":"LT","MAHINDRA":"M&M","MAHINDRA & MAHINDRA":"M&M","MAHINDRA AND MAHINDRA":"M&M","EMMVEE PHOTOVOLTAIC":"EMMVEE","VARUN BEVERAGES":"VBL","VARUN":"VBL"};
 function normSym(s){let t=String(s||"").toUpperCase().replace(/\s+/g," ").replace(/^(NSE|BSE)\s*:\s*/,"").replace(/\.(NS|BO)$/,"").replace(/-(EQ|BE|BL|SM|E)$/,"").trim();t=t.replace(/\s+(LTD|LIMITED)\.?$/,"").trim();if(ALIAS[t])return ALIAS[t];const d=t.replace(/\./g,"");if(ALIAS[d])return ALIAS[d];const k=t.replace(/[.']/g,"");if(D.stocks.length){const hit=D.stocks.find(x=>x.name&&x.name.toUpperCase().replace(/\s+(LTD|LIMITED)\.?$/,"").replace(/[.']/g,"")===k);if(hit)return hit.symbol}return t.replace(/\s+/g,"")}
 function migH(a){const m={};(a||[]).forEach(h=>{const s=normSym(h.s);if(!s||!(+h.q>0))return;if(m[s]){const o=m[s],q=o.q+ +h.q;o.a=q?(o.q*o.a+ +h.q*+h.a)/q:o.a;o.q=q;o.d=o.d||h.d||""}else m[s]={s,q:+h.q,a:+h.a,d:h.d||""}});const r=Object.values(m);if(JSON.stringify(r)!==JSON.stringify(a))ls("dl_holds",r);return r}
-let WL=ls("dl_watch")||[],H=migH(ls("dl_holds")||[]);
+const dlList=v=>Array.isArray(v)?v:[];   // a corrupt saved value must not stop the whole portal from starting
+let WL=dlList(ls("dl_watch")).filter(x=>typeof x==="string"),H=migH(dlList(ls("dl_holds")));
 const $=i=>document.getElementById(i);
 const g=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 const f=(n,d=0)=>n==null?"–":Number(n).toLocaleString("en-IN",{maximumFractionDigits:d});
@@ -132,7 +133,7 @@ return `${pv}<div class="card grid"><div><div class="k">Invested</div><div class
 <div class="card tw"><table><tr><th></th><th>Stock</th><th>Qty</th><th>Avg</th><th>LTP</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th>Day P&amp;L</th><th>Score</th><th></th></tr>${rows}</table></div>
 ${up}<div class="card"><h3>Sector allocation</h3>${bars||"<p class='d'>No holdings yet.</p>"}</div>
 <div class="card"><h3>Risk check</h3>${flags.length?flags.map(r=>`<p class="d">⚠ ${esc(r)}</p>`).join(""):"<p class='d'>No major flags.</p>"}</div>`}
-function ah(){const s=normSym($("hs").value),q=+$("hq").value,a=+$("ha").value;if(!SYMRE.test(s)||q<=0||a<=0){alert("Enter a valid NSE symbol, quantity and average price.");return}H.push({s,q,a,d:$("hd").value});H=migH(H);render()}
+async function ah(){const s=normSym($("hs").value),q=+$("hq").value,a=+$("ha").value;if(!SYMRE.test(s)||!(q>0)||!(a>0)){alert("Enter a valid NSE symbol, quantity and average price.");return}if(!get(s)){try{const r=await fetch("/api/stock/"+encodeURIComponent(s));if(!r.ok){alert(s+" is not a listed NSE stock. Check the symbol.");return}const x=await r.json();if(x&&x.symbol&&!get(x.symbol))D.stocks.push(x)}catch(e){alert("Could not check "+s+" right now. Try again in a moment.");return}}H.push({s,q,a,d:$("hd").value});H=migH(H);ls("dl_holds",H);render()}
 function dh(i){H.splice(i,1);ls("dl_holds",H);render()}
 
 function pSec(){const m={};D.stocks.forEach(s=>(m[s.sector]=m[s.sector]||[]).push(s));
@@ -235,7 +236,7 @@ PV=j.holdings.map(x=>({s:normSym(x.symbol),raw:"",q:x.qty,a:x.avg,d:""}));if(!PV
 async function pvGo(){const items=PV.filter(x=>SYMRE.test(x.s)&&x.q>0);if(!items.length){alert("Fix the symbols first.");return}
 const need=[...new Set(items.map(x=>x.s).filter(s=>!get(s)))];$("pvmsg").textContent=need.length?"Fetching prices for "+need.length+" stocks…":"";
 await Promise.all(need.map(s=>jget("/api/stock/"+encodeURIComponent(s)).then(x=>{if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}}).catch(()=>{})));
-if($("pvrep")&&$("pvrep").checked)H=[];items.forEach(x=>H.push({s:x.s,q:x.q,a:x.a,d:x.d||""}));H=migH(H);PV=[];render()}
+if($("pvrep")&&$("pvrep").checked)H=[];items.forEach(x=>H.push({s:x.s,q:x.q,a:x.a,d:x.d||""}));H=migH(H);ls("dl_holds",H);PV=[];render()}
 const softRender=()=>{const a=document.activeElement;if(!a||a.tagName!="INPUT")render()};
 async function liveLoad(){let U=[];try{U=await jget("universe.json")}catch(e){}let done=0,i=0;D.loading="Building live analysis… 0/"+U.length;hdr();
 const w=async()=>{while(i<U.length){const u=U[i++];try{const x=await jget("/api/stock/"+encodeURIComponent(u.symbol));x.name=u.name;x.sector=u.sector;D.stocks.push(x)}catch(e){}done++;D.loading=done<U.length?"Building live analysis… "+done+"/"+U.length:"";hdr();if(done%6==0||done==U.length)softRender()}};
