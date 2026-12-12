@@ -28,10 +28,6 @@ function card(sym){
   ${row("Price ₹",N2(q.p,2),N2(st.price,2),stale?`<span class="dn">Stored figure is ${N2(gap,1)}% away. Stored prices can be older; trust the live figure.</span>`:"Stored price is close to the live price.")}
   ${row("PE",N2(peLive,1),N2(st.pe,1),st.pe?"Stored PE is trailing (Yahoo EPS). The live column re-prices it at today's price, so the two match when the price has not moved.":"Not stored for this stock. NSE does not supply PE.")}
   ${row("EPS ₹",`–`,N2(eps,2),"NSE does not supply EPS. Stored figure is implied from stored price and PE.")}
-  ${row("Market cap",`–`,st.mcap?"₹"+N2(st.mcap/1e7,0)+" cr":`<span class="wn">not stored</span>`,"NSE does not supply market cap. Only the stored value is shown; blank means no data yet.")}
-  ${row("Sector",`–`,esc(st.sector||"–"),"From the portal's stored classification.")}
-  ${row("52-week high / low",`₹${N2(q.hi52,2)} / ${N2(q.lo52,2)}`,"–","NSE, end of day.")}
-  ${row("Quarterly results",`–`,"see Stock page","NSE does not carry results. They come from the stored Yahoo figures below.")}
   </table></div>
   <p class="k" style="margin-top:8px">Live figures are NSE's last trade and can be a day old when the market is closed. Stored figures come from the nightly update.</p>
  </div>`;
