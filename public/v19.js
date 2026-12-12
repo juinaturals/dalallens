@@ -1,6 +1,6 @@
 // v19: pre-trade checklist, portfolio risk check, and a track record of the app's own calls.
 let CALD=null;
-fetch("calendar.json").then(r=>r.json()).then(x=>{CALD=new Map(x.map(e=>[e.s,e.d]))}).catch(()=>{});
+setTimeout(()=>fetch("calendar.json").then(r=>r.json()).then(x=>{CALD=new Map(x.map(e=>[e.s,e.d]))}).catch(()=>{}),2500);
 
 function checklist(k){const a=DP[k];if(!a||a.err)return"";const s=get(k),t=a.plan.bull,d=a.ctx.dirs,rd=CALD?.get(k),days=rd?Math.ceil((new Date(rd)-Date.now())/864e5):null;
  const own=H.filter(h=>h.s===k).reduce((n,h)=>n+h.q,0)*a.price,total=H.reduce((n,h)=>n+h.q*(DP[h.s]?.price||get(h.s)?.price||h.a),0);
