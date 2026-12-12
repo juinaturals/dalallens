@@ -48,7 +48,7 @@ window.cmpAdd=()=>{const v=normSym($("cin").value),L=cp();if(!get(v)){alert("Onl
 window.cmpDel=s=>save(cp().filter(x=>x!==s));
 window.cmpClear=()=>save([]);
 
-TABS.length<5&&TABS.push("Compare");nav();
+if(!TABS.includes("Compare"))TABS.push("Compare");nav();
 const r0=render;
 render=function(){if(tab==="Compare"){$("app").innerHTML=cmpView();return}r0()};
 })();
