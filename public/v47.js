@@ -2,11 +2,12 @@
 // (1) puts them in a fixed order under five headings, (2) removes repeated lines and the duplicate
 // "Season and results" section, and (3) warns when the buy plan and the analysis disagree on size or stop.
 (()=>{
-const GROUPS=[[3,"1 · Decision"],[5,"2 · Price and levels"],[8,"3 · Company"],[9,"4 · Results and cycles"],[11,"5 · Analysis"]];
+const GROUPS=[[3.5,"1 · Decision"],[5,"2 · Price and levels"],[8,"3 · Company"],[9,"4 · Results and cycles"],[11,"5 · Analysis"]];
 function rankOf(el){
  if(el.tagName==="BUTTON")return 0;
  if(el.tagName==="H2")return 1;
  if(el.classList.contains("spcalls"))return 3;
+ if(el.id==="fscard")return 3.5;
  if(el.id==="nsecard")return 5;
  if(el.id==="spc")return 6;
  if(el.id==="detcard")return 8;

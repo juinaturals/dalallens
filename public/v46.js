@@ -57,17 +57,52 @@ function ttm(Q){
 }
 function quarters(d){
  if(!Array.isArray(d.quarterly))return`<p class="k">This saved file was made before this section was added. It is rebuilt when the company next reports.</p>`;
- const Q=d.quarterly;
- if(!Q.length)return`<p class="k">The data source returned no quarterly figures for this stock.</p>`;
- const rows=Q.slice(0,12).map(q=>[q.quarterEnd,N3(q.revenue,0)??NA,growth(q.revYoY),sgnNum(q.operatingIncome,0),q.opm==null?NA:N3(q.opm,1)+"%",sgnNum(q.netIncome,0),growth(q.profitYoY),growth(q.profitQoQ),rupee(q.epsDiluted),cr(q.totalDebt)]);
- const T=ttm(Q);
- if(T)rows.unshift([`<b>Last 4 quarters (sum)</b>`,N3(T.revenue,0)??NA,NA,sgnNum(T.operatingIncome,0),T.revenue&&T.operatingIncome!=null?N3(T.operatingIncome/T.revenue*100,1)+"%":NA,sgnNum(T.netIncome,0),NA,NA,rupee(T.epsDiluted),NA]);
- const n0=v=>sgnNum(v,0);
- const more=[["Gross profit","grossProfit",n0],["Total expenses","totalExpenses",n0],["EBITDA","ebitda",n0],["Interest expense","interestExpense",n0],["Profit before tax","pretaxIncome",n0],["Tax","taxProvision",n0],["Equity","equity",n0],["Cash","cash",n0],["Operating cash flow","operatingCashFlow",n0],["Free cash flow","freeCashFlow",n0],["EPS (basic) ₹","epsBasic",rupee]].filter(([,k])=>Q.some(q=>q[k]!=null));
- const qs=Q.slice(0,8);
- return tbl(["Quarter end","Revenue ₹cr","Revenue YoY","Operating profit ₹cr","Op. margin","Net profit ₹cr","Profit YoY","Profit QoQ","EPS ₹","Debt ₹cr"],rows)
- +(more.length?`<details style="margin-top:6px"><summary>All quarterly line items</summary>${tbl(["₹ crore",...qs.map(q=>q.quarterEnd)],more.map(([n,k,fm])=>[n,...qs.map(q=>q[k]==null?NA:fm(q[k]))]))}</details>`:"")
- +`<p class="k" style="margin-top:6px">Quarter-end figures from Yahoo, refreshed when the company reports. YoY compares with the same quarter a year earlier, QoQ with the previous quarter. The first row adds up the latest four quarters.</p>`;
+ const Q0=d.quarterly;
+ if(!Q0.length)return`<p class="k">The data source returned no quarterly figures for this stock.</p>`;
+ // One table: a row per line item, a column per quarter (newest first). Quarters that carry only balance-sheet items are left out.
+ const has=q=>q.revenue!=null||q.netIncome!=null;
+ const Q=(Q0.some(has)?Q0.filter(has):Q0).slice(0,12);
+ const fin=/financ/i.test((d.info&&d.info.sector)||"");
+ const T=ttm(Q0);
+ const n0=v=>sgnNum(v,0), pc=v=>v==null?NA:N3(v,1)+"%";
+ const div=(a,b)=>a!=null&&b?a/b*100:null;
+ const derived=new Set();
+ const R=[];                                    // [label, getter(q)->value, formatter, ttm value, core?]
+ const add=(label,get,fm,tt,core)=>R.push({label,get,fm,tt,core:!!core});
+ add("Revenue ₹cr",q=>q.revenue,v=>N3(v,0)??NA,T&&T.revenue,1);
+ add("Revenue YoY",q=>q.revYoY,growth,null,1);
+ add(fin?"Operating profit ₹cr (not reported for banks and finance companies)":"Operating profit ₹cr",q=>{if(q.opDerived)derived.add("op");return q.operatingIncome},n0,T&&T.operatingIncome,1);
+ add("Operating margin",q=>q.opm,pc,T&&T.revenue&&T.operatingIncome!=null?T.operatingIncome/T.revenue*100:null,1);
+ add("Net profit ₹cr",q=>q.netIncome,n0,T&&T.netIncome,1);
+ add("Net margin (computed)",q=>div(q.netIncome,q.revenue),pc,T&&T.revenue&&T.netIncome!=null?T.netIncome/T.revenue*100:null,1);
+ add("Profit YoY",q=>q.profitYoY,growth,null,1);
+ add("Profit QoQ",q=>q.profitQoQ,growth,null,1);
+ add("EPS ₹",q=>{if(q.epsDerived)derived.add("eps");return q.epsDiluted!=null?q.epsDiluted:q.epsBasic},rupee,T&&T.epsDiluted,1);
+ add("Debt ₹cr",q=>q.totalDebt,n0,null,1);
+ add("Gross profit ₹cr",q=>q.grossProfit,n0);
+ add("Total expenses ₹cr",q=>q.totalExpenses,n0);
+ add("EBITDA ₹cr",q=>q.ebitda,n0);
+ add("Interest expense ₹cr",q=>q.interestExpense,n0);
+ add(fin?"Revenue after interest ₹cr (computed)":"Net interest income ₹cr",q=>q.netInterestIncome!=null?q.netInterestIncome:(fin&&q.revenue!=null&&q.interestExpense!=null?q.revenue-q.interestExpense:null),n0);
+ add("Profit before tax ₹cr",q=>q.pretaxIncome,n0);
+ add("Pre-tax margin (computed)",q=>div(q.pretaxIncome,q.revenue),pc);
+ add("Tax ₹cr",q=>q.taxProvision,n0);
+ add("Tax rate (computed)",q=>div(q.taxProvision,q.pretaxIncome),pc);
+ add("Equity ₹cr",q=>q.equity,n0);
+ add("Cash ₹cr",q=>q.cash,n0);
+ add("Operating cash flow ₹cr",q=>q.operatingCashFlow,n0);
+ add("Free cash flow ₹cr",q=>q.freeCashFlow,n0);
+ add("EPS basic ₹",q=>q.epsBasic,rupee);
+ add("Average shares (crore)",q=>q.dilutedShares!=null?q.dilutedShares:q.basicShares,v=>N3(v,2)??NA);
+ const shown=R.filter(r=>r.core||Q.some(q=>{const v=r.get(q);return v!=null&&isFinite(v)}));
+ const stick="position:sticky;left:0;background:var(--card);text-align:left;white-space:nowrap";
+ const head=`<tr><th style="${stick}">₹ crore, quarter ending</th>${T?`<th style="text-align:right"><b>Last 4 quarters (sum)</b></th>`:""}${Q.map(q=>`<th style="text-align:right">${esc(q.quarterEnd)}</th>`).join("")}</tr>`;
+ const body=shown.map(r=>`<tr><td style="${stick}">${r.core?`<b>${r.label}</b>`:r.label}</td>${T?`<td style="text-align:right">${r.tt==null?NA:r.fm(r.tt)}</td>`:""}${Q.map(q=>{const v=r.get(q);return`<td style="text-align:right">${v==null||!isFinite(v)?NA:r.fm(v)}</td>`}).join("")}</tr>`).join("");
+ const notes=[];
+ if(derived.has("eps"))notes.push("in some quarters EPS is net profit ÷ average shares, because Yahoo did not report it");
+ if(derived.has("op"))notes.push("in some quarters operating profit is EBIT, because Yahoo did not report it");
+ return`<div class="tw"><table>${head}${body}</table></div>`
+  +`<p class="k" style="margin-top:6px">Quarter-end figures from Yahoo, refreshed when the company reports. YoY compares with the same quarter a year earlier and needs that quarter to be saved; QoQ compares with the previous quarter. The first column adds up the latest four consecutive quarters. Yahoo publishes balance-sheet items (debt, equity, cash) only half-yearly for most Indian companies, so those rows show n/a in the other quarters. Rows marked computed are arithmetic on the saved figures${notes.length?"; "+notes.join("; "):""}.</p>`;
 }
 const YG=(m,y)=>{const all=Object.keys(m||{}).sort().reverse(),k=all.indexOf(y);const a=m?.[y],b=k>=0?m[all[k+1]]:null;return a!=null&&b?(a-b)/Math.abs(b)*100:null};
 function stmtTable(d,title,spec,Y){

@@ -35,6 +35,8 @@ function candidates() {
   const have = new Set(out.map((x) => x.s));
   (ID.rows || []).filter((r) => r.side === "bull" && (r.g === "A" || r.g === "B") && (r.to || 0) >= 10 && !have.has(r.s))
     .sort((a, b) => b.sc - a.sc).slice(0, 16).forEach((r) => out.push({ s: r.s, name: r.n, sector: "", f: null, row: r }));
+  // best all-stock research picks (company statements scored in v48), so more than the 36 scored names get company factors
+  if (window.dlFSTop) { const seen = new Set(out.map((x) => x.s)); dlFSTop(12, seen).forEach((x) => out.push({ s: x.sym, name: x.nm || x.sym, sector: x.secName === "Unknown" ? "" : x.secName, f: null, fs: x })); }
   return out;
 }
 function regime() {
@@ -71,7 +73,13 @@ function levels(a, h, pull) {
 function score(c, h, rg) {
   const a = deep(c.s);
   if (!a || a.err) return { c, wait: !a };
-  const s = c.f, tech = !s || s.partial, d = a.ctx.dirs, why = [], warn = [], T = [];
+  let s = c.f;
+  const fx = window.dlFS && dlFS(c.s);                 // research row from v48 (company scores for every stock)
+  if ((!s || s.partial) && fx && fx.cov >= 3 && fx.sc != null) {
+    if (fx.ver === "AVOID" || fx.ver === "WEAK") return { c, a, out: "Company figures are weak (research verdict: " + fx.ver.toLowerCase() + ")." };
+    s = { scores: { quality: fx.q, growth: fx.g, value: fx.v }, profitGrowth: fx.pg, pe: fx.pe, signals: [], fromFS: true };
+  }
+  const tech = !s || s.partial, d = a.ctx.dirs, why = [], warn = [], T = [];
   const ex = (t) => ({ c, a, out: t });
   if (s && s.signals && s.signals.includes("red_flag")) return ex("Results or debt show a warning.");
   if (a.turnover < 5) return ex("Too thinly traded (under ₹5 crore a day).");
@@ -92,6 +100,7 @@ function score(c, h, rg) {
   for (const k in w) if (F[k] != null) { num += w[k] * F[k]; den += w[k]; }
   let conv = num / den;
   if (tech) { conv = Math.min(conv, 64); warn.push("No company results data here. Check the business yourself before buying."); }
+  if (s && s.fromFS) warn.push("Company scores come from the all-stock research table, not the 36-stock scored list.");
   if (rg.weak) { conv -= h === "long" ? 3 : 8; warn.push("Market trend is weak."); }
   const dr = daysToResult(c.s);
   if (dr >= 0 && dr <= 7) { conv -= 10; warn.push(`Results in ${dr} day${dr === 1 ? "" : "s"}. Wait for them.`); }
