@@ -6,8 +6,8 @@ function read(rows){const hi=rows.findIndex(r=>r.some(c=>/^(instrument|symbol|tr
  const h=rows[hi].map(c=>c.toLowerCase().replace(/[ .]/g,"_")),c=(...n)=>h.findIndex(x=>n.some(y=>x.startsWith(y))),is=c("instrument","symbol","tradingsymbol"),iq=c("qty","quantity_available","quantity"),ia=c("avg_cost","average_price","avg"),il=c("ltp","previous_closing","prev"),ii=c("isin");
  return rows.slice(hi+1).map(r=>({s:String(r[is]||"").toUpperCase().replace(/-E$/,"").trim(),i:ii>=0?r[ii]:"",q:num(r[iq])+(h.includes("quantity_long_term")?num(r[h.indexOf("quantity_long_term")]):0),a:num(r[ia]),l:il>=0?num(r[il]):0})).filter(x=>x.s&&x.q>0&&x.a>0)}
 window.dlBroker=async file=>{try{let rows;if(/\.xlsx?$/i.test(file.name)){await xl();const w=XLSX.read(await file.arrayBuffer());rows=w.SheetNames.flatMap(n=>XLSX.utils.sheet_to_json(w.Sheets[n],{header:1,defval:""}).map(r=>r.map(String)))}else rows=(await file.text()).split(/\r?\n/).map(split);
- const R=read(rows);if(!R?.length)throw 0;BR.rows=R;BR.name=file.name;render()}catch(e){alert("Could not read this file. Use the Holdings download from Zerodha Console or Kite (CSV or Excel).")}};
-const price=s=>(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0;
+ const R=read(rows);if(!R?.length)throw 0;BR.rows=R;BR.name=file.name;{const m={};R.forEach(x=>x.l>0&&(m[canon(x)]={p:x.l,d:Date.now()}));ls("dl_ltp",m)}render()}catch(e){alert("Could not read this file. Use the Holdings download from Zerodha Console or Kite (CSV or Excel).")}};
+const price=s=>dlPx(s)||(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0;
 const canon=x=>(ls("dl_isin")||{})[x.i]||x.s;
 window.dlBrokerApply=()=>{if(!BR.rows||!confirm("Replace your units and average cost with the broker's figures? Stocks the broker does not list will be removed."))return;
  const old=new Map(H.map(h=>[h.s,h])),next=BR.rows.map(b=>{const s=canon(b),o=old.get(s)||old.get(b.s);return{s,q:b.q,a:b.a,d:o?.d||""}});H.splice(0,H.length,...next);ls("dl_holds",H);BR.rows=null;render()};

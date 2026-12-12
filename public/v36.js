@@ -1,6 +1,6 @@
 // v36: trade-based analytics. Real XIRR from every cash flow, booked vs open profit, concentration, holdings export.
 (()=>{
-const px=s=>(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0,DAY=864e5,cash=v=>(v<0?"−":"")+"₹"+f(Math.abs(v),0),pc=v=>v==null?"–":f(v*100,1)+"%";
+const px=s=>dlPx(s)||(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0,DAY=864e5,cash=v=>(v<0?"−":"")+"₹"+f(Math.abs(v),0),pc=v=>v==null?"–":f(v*100,1)+"%";
 const xirr=F=>{F=F.filter(x=>x.a);if(F.length<2||!F.some(x=>x.a<0)||!F.some(x=>x.a>0))return null;const t0=Math.min(...F.map(x=>x.t));if((Math.max(...F.map(x=>x.t))-t0)/DAY<30)return null;
  const n=r=>F.reduce((s,x)=>s+x.a/Math.pow(1+r,(x.t-t0)/DAY/365),0);let lo=-.95,hi=20;if(n(lo)*n(hi)>0)return null;for(let i=0;i<100;i++){const m=(lo+hi)/2;n(lo)*n(m)<=0?hi=m:lo=m}return(lo+hi)/2};
 window.dlExportHold=()=>{const T=ls("dl_trades")||[],B=dlBuild(T,ls("dl_tax")),c="Symbol,Qty,Avg price,Buy date\n"+B.hold.map(h=>[h.s,h.q,h.a,h.d].join(",")).join("\n"),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([c],{type:"text/csv"}));a.download="holdings.csv";a.click()};

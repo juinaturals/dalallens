@@ -99,10 +99,10 @@ function pSig(){const hasF=D.stocks.some(s=>!s.partial);return Object.keys(SIG).
 function xirr(cf){const t0=cf[0].d,fl=cf.map(c=>({t:(c.d-t0)/864e5,a:c.a}));const n=r=>fl.reduce((s,c)=>s+c.a/Math.pow(1+r,c.t/365),0);
 let lo=-.99,hi=20;if(n(lo)*n(hi)>0)return null;for(let i=0;i<120;i++){const m=(lo+hi)/2;if(n(lo)*n(m)<=0)hi=m;else lo=m}return(lo+hi)/2*100}
 function pPort(){let inv=0,cur=0,sec={},cf=[],rows="",sc=0,flags=[];
-H.forEach((h,i)=>{const s=get(h.s);if(!s){inv+=h.q*h.a;cur+=h.q*h.a;rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td><td colspan="4" class="k">No price data</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,c=h.q*s.price;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
+H.forEach((h,i)=>{const s=get(h.s),xp=dlPx(h.s);if(!s){const a0=h.q*h.a,c0=xp?h.q*xp:a0;inv+=a0;cur+=c0;sec["ETF / other"]=(sec["ETF / other"]||0)+c0;if(!xp)flags.push(`${h.s} has no price, so it is counted at cost.`);rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td>${xp?`<td>${f(xp,2)}</td><td>${f(c0)}</td><td>${pc((c0/a0-1)*100)}</td><td></td>`:`<td colspan="4" class="k">No price, counted at cost</td>`}<td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,pp=dlPx(h.s)||s.price,c=h.q*pp;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
 if(h.d)cf.push({d:new Date(h.d),a:-a});
-rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td><td>${f(s.price,1)}</td><td>${f(c)}</td><td>${pc((c/a-1)*100)}</td><td>${s.scores.total}</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`});
-H.forEach(h=>{const s=get(h.s);if(!s)return;const w=h.q*s.price/cur*100;if(w>25)flags.push(`${h.s} is ${f(w)}% of the portfolio.`);if(s.signals.includes("red_flag"))flags.push(`${h.s} has a red flag (profit ${f(s.profitGrowth,0)}% YoY).`);if(s.scores.total<40)flags.push(`${h.s} scores low (${s.scores.total}).`)});
+rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${f(h.a,4)}</td><td>${f(pp,1)}</td><td>${f(c)}</td><td>${pc((c/a-1)*100)}</td><td>${s.scores.total}</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`});
+H.forEach(h=>{const s=get(h.s);if(!s)return;const w=h.q*(dlPx(h.s)||s.price)/cur*100;if(w>25)flags.push(`${h.s} is ${f(w)}% of the portfolio.`);if(s.signals.includes("red_flag"))flags.push(`${h.s} has a red flag (profit ${f(s.profitGrowth,0)}% YoY).`);if(s.scores.total<40)flags.push(`${h.s} scores low (${s.scores.total}).`)});
 Object.keys(sec).forEach(k=>{if(sec[k]/cur>.4)flags.push(`${k} sector is ${f(sec[k]/cur*100)}% of the portfolio.`)});
 let x=null;if(cf.length==H.length&&cf.length&&Date.now()-Math.min(...cf.map(c=>c.d))>30*864e5){x=xirr(cf.sort((a,b)=>a.d-b.d).concat([{d:new Date(),a:cur}]))}
 const bars=Object.keys(sec).sort((a,b)=>sec[b]-sec[a]).map(k=>{const p=sec[k]/cur*100;return `<div class="k">${esc(k)} ${f(p,1)}%</div><div class="bar" style="width:${p}%"></div>`}).join("");
@@ -183,11 +183,11 @@ const jget=async u=>{if(!u.startsWith("/api/stock/")){const r=await fetch(u);if(
 const k="dl_s:"+u.slice(11),old=ls(k);if(old&&Date.now()-old.at<18e6)return old.x;while(busy>=3)await sleep(200);busy++;
 try{for(let n=0;n<3;n++){try{const r=await fetch(u);if(r.ok){const x=await r.json();if(!x.partial)ls(k,{at:Date.now(),x});return x}if(r.status==404)break}catch(e){}await sleep(2000*(n+1))}if(old)return old.x;throw 0}finally{busy--}};
 let LIVE=false;
-function hdr(){const t=D.loading?D.loading:D.updated?"Fundamentals updated "+new Date(D.updated).toLocaleString("en-IN")+" · Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";$("upd").textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):"")}
+function hdr(){const t=D.loading?D.loading:D.updated?"Fundamentals updated "+new Date(D.updated).toLocaleString("en-IN")+" · Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";$("upd").textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):(D.loading?"":" · Live quotes unavailable, showing the last daily snapshot"))}
 async function poll(){try{const syms=D.stocks.map(s=>s.symbol);const q=await jget("/api/quotes?symbols="+encodeURIComponent(syms.join(",")));LIVE=true;
 $("idx").innerHTML=(q.indices||[]).map(i=>`<span style="white-space:nowrap"><b>${esc(i.name)}</b> ${f(i.price,1)} ${pc(i.chg)}</span>`).join("");
 D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
-hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e){}}
+hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e){LIVE=false;hdr()}}
 async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;$("lkm").textContent="Analysing "+s+"… up to 20 seconds";
 try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}render();openS(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
@@ -255,5 +255,6 @@ document.addEventListener("DOMContentLoaded",()=>boot());
 <script src="v33.js"></script>
 <script src="v35.js"></script>
 <script src="v36.js"></script>
+<script src="v37.js"></script>
 </body>
 </html>
