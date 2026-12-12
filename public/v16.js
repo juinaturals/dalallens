@@ -56,6 +56,7 @@ function spDraw(){const el=$("sp");if(!el)return;const k=SP.sym,a=deep(k),top=`<
  <div class="spcalls">${calls(a,own).map(([n,w,[c,why]])=>`<div class="card"><span class="k">${n}, ${w}</span><h3 class="${tone(c)}">${c}</h3><p>${why}</p></div>`).join("")}</div>
  <div class="card" id="spc"></div>
  ${s?`<div class="card"><span class="k">${facts(s)}</span><br><button class="chip" onclick="openS0('${esc(k)}')">Results and fundamentals</button></div>`:""}
+ ${s&&window.deepAnalysis?deepAnalysis(s):""}
  <details class="card"><summary>Full written analysis</summary>${report(k)}</details>
  <p class="d">These calls are fixed rules applied to price and volume. They are not predictions or investment advice, and many setups fail.</p></div>`;
  spChart()}

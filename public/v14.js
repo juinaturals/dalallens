@@ -4,6 +4,8 @@
 // ---------- 1. Smooth, error-proof rendering ----------
 const UI = { t: 0, last: 0, tm: 0, dirty: false, top: false };
 ["click", "change", "input", "keydown", "touchstart"].forEach((e) => document.addEventListener(e, () => { UI.t = Date.now(); }, true));
+// Tabs drawn by later files register their view here (null until that file has loaded).
+const TABV = { Ideas: null };
 const render0 = render;
 render = function () {
   const bg = Date.now() - UI.t > 150; // true when a timer or a data load asked for the redraw, not the person
@@ -16,7 +18,9 @@ render = function () {
   UI.last = Date.now();
   const y = window.scrollY;
   try {
-    if (tab === "Pulse") { $("app").innerHTML = pulse(); pulseLoad(); } else render0();
+    if (tab === "Pulse") { $("app").innerHTML = pulse(); pulseLoad(); }
+    else if (tab in TABV) $("app").innerHTML = TABV[tab] ? TABV[tab]() : '<div class="card"><p class="d">Loading…</p></div>';
+    else render0();
   } catch (e) {
     console.error(e);
     $("app").innerHTML = '<div class="card"><h3>This page hit a problem</h3><p class="d">' + esc(e && e.message || e) + '</p><button class="btn" onclick="location.reload()">Reload</button></div>';
@@ -49,10 +53,10 @@ function applyTheme() {
 function cycleTheme() { TH = { auto: "light", light: "dark", dark: "auto" }[TH]; ls("dl_theme", TH); applyTheme(); toast("Theme: " + TH, "ok"); }
 
 // ---------- 4. Navigation: 4 main tabs + More ----------
-const ICON = { Pulse: "📊", Portfolio: "💼", "My Analysis": "🧠", Stocks: "📈", Reversals: "🔄", News: "📰", Alerts: "🔔", Builder: "🏗️", "All NSE": "🗂️", Company: "🏢", Upcoming: "📅", Charts: "🕯️", Screener: "🔎", Signals: "⚡", Sectors: "🧩" };
-const PRI = ["Pulse", "Portfolio", "My Analysis", "Stocks", "Reversals", "News"], PM = ["Pulse", "Portfolio", "Stocks", "Reversals"];
+const ICON = { Pulse: "📊", Portfolio: "💼", "My Analysis": "🧠", Stocks: "📈", Reversals: "🔄", News: "📰", Alerts: "🔔", Builder: "🏗️", "All NSE": "🗂️", Company: "🏢", Upcoming: "📅", Charts: "🕯️", Screener: "🔎", Signals: "⚡", Sectors: "🧩", Ideas: "🎯", Compare: "⚖️", Tax: "🧾" };
+const PRI = ["Pulse", "Portfolio", "Ideas", "My Analysis", "Stocks", "Reversals", "News"], PM = ["Pulse", "Portfolio", "Ideas", "Stocks"];
 MAIN.splice(0, MAIN.length, ...PRI);
-EXTRA.splice(0, EXTRA.length, "Alerts", "Builder", "All NSE", "Company", "Upcoming", "Charts", "Screener", "Signals", "Sectors");
+EXTRA.splice(0, EXTRA.length, "Alerts", "Builder", "All NSE", "Company", "Upcoming", "Charts", "Screener", "Signals", "Sectors", "Compare");
 TABS.splice(0, TABS.length, ...MAIN, ...EXTRA);
 const small = () => matchMedia("(max-width:720px)").matches;
 nav = function () {
@@ -69,15 +73,17 @@ matchMedia("(max-width:720px)").addEventListener("change", () => nav());
 window.addEventListener("hashchange", () => { const h = decodeURIComponent((location.hash || "").replace(/^#\/?/, "")); if (h && h !== tab && TABS.includes(h)) go(h); });
 
 // generic bottom sheet / overlay
-function ov2(html) {
+function ov2(html, cls) {
   closeOv();
   const d = document.createElement("div"); d.id = "ov2"; d.className = "ov"; d.onclick = (e) => { if (e.target === d) closeOv(); };
-  d.innerHTML = '<div class="sheet" style="max-width:560px">' + html + "</div>"; document.body.appendChild(d);
+  d.innerHTML = '<div class="sheet ' + (cls || "") + '" role="dialog" aria-modal="true" style="max-width:560px">' + html + "</div>"; document.body.appendChild(d);
 }
 function closeOv() { const d = $("ov2"); if (d) d.remove(); }
 function openMore() {
+  // Phones show 4 tabs in the bar, so everything else lives here. Desktop shows every primary tab in the bar.
   const list = small() ? PRI.filter((t) => !PM.includes(t)).concat(EXTRA) : EXTRA;
-  ov2('<h3>All tools</h3><div class="tiles">' + list.map((t) => '<button class="tile' + (t == tab ? " on" : "") + '" onclick="closeOv();go(\'' + t + '\')"><i>' + ICON[t] + "</i>" + t + "</button>").join("") + "</div>");
+  const tile = (t) => '<button class="tile' + (t == tab ? " on" : "") + '" onclick="closeOv();go(\'' + t + '\')"><i>' + (ICON[t] || "📄") + "</i>" + t + "</button>";
+  ov2('<div class="sh"><h3 aria-label="All tools">All tools</h3><button class="shx" aria-label="Close" onclick="closeOv()">✕</button></div><div class="sb"><div class="tiles">' + list.map(tile).join("") + "</div></div>", "more");
 }
 
 // ---------- 5. Command palette (Ctrl/Cmd+K or "/") ----------
@@ -218,6 +224,10 @@ document.head.insertAdjacentHTML("beforeend", "<style>" + [
   "button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}",
   "tr.r:hover,.mv:hover,.pi:hover{background:var(--bg)}",
   ".ov{animation:fade .15s}.sheet{animation:up .22s cubic-bezier(.2,.8,.2,1)}@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px);opacity:.4}}",
+  // Overlays must sit above the bottom bar (30) and the full-page stock view (40), or the last rows are hidden under them.
+  ".ov{z-index:55}.sheet{max-height:92vh;max-height:calc(100dvh - 12px);overscroll-behavior:contain;padding-bottom:calc(16px + env(safe-area-inset-bottom))}",
+  ".sheet.more{display:flex;flex-direction:column;padding:0;overflow:hidden}.sheet.more .sh{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px;flex:none}.sheet.more .sh h3{margin:0;font-size:18px}.sheet.more .shx{width:36px;height:36px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:15px;cursor:pointer}",
+  ".sheet.more .sb{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px calc(20px + env(safe-area-inset-bottom));overscroll-behavior:contain}.sheet.more .tiles{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}.sheet.more .tile{padding:12px 6px;font-size:13px;text-align:center}",
   ".sk{border-radius:12px;background:linear-gradient(90deg,var(--bd),transparent,var(--bd));background-size:200% 100%;animation:sh 1.2s infinite}@keyframes sh{to{background-position:-200% 0}}",
   ".idxg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}.idxc{margin:0}.idxc .v{font-size:20px}.spk{width:100%;height:34px;margin:4px 0}",
   ".hero{background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 12%,var(--card)),var(--card))}.meter{height:8px;border-radius:5px;background:linear-gradient(90deg,var(--dn),var(--wn),var(--up));position:relative;margin:4px 0}.meter i{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--tx);transform:translateX(-2px)}",
