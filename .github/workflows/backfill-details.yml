@@ -1,0 +1,52 @@
+name: Backfill company details (all stocks, one go)
+# Run this once by hand (Actions > Backfill company details > Run workflow) to load details for every listed stock.
+# It is resumable: stocks already saved are skipped, so you can run it again if it stops early.
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Time budget in minutes (GitHub allows up to about 340)"
+        default: "300"
+      workers:
+        description: "Parallel requests (4 to 8; lower if Yahoo rate-limits)"
+        default: "6"
+      everything:
+        description: "Refetch every stock even if already saved (true or false)"
+        default: "false"
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Fetch company details
+        env:
+          MINUTES: ${{ inputs.minutes }}
+          WORKERS: ${{ inputs.workers }}
+          EVERYTHING: ${{ inputs.everything }}
+        run: |
+          EXTRA=""
+          if [ "$EVERYTHING" = "true" ]; then EXTRA="--all"; fi
+          python scripts/fetch_details.py "$MINUTES" --workers "$WORKERS" $EXTRA
+        continue-on-error: true
+      - name: Build the daily table
+        run: python scripts/fetch_daily.py 0
+        continue-on-error: true
+      - run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git rm -r -q --ignore-unmatch public/details
+          git add public/*.json public/dd.bin public/dq
+          git diff --cached --quiet && exit 0
+          git commit -m "backfill company details"
+          for i in 1 2 3; do
+            git pull --rebase -X theirs && git push && exit 0
+            git rebase --abort || true
+            sleep 15
+          done
+          exit 1
