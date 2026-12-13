@@ -213,6 +213,10 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 
 NSE's bulk equity list returns about 500 rows, so some holdings (for example TCS, RELIANCE, HDFCBANK and ICICIBANK) were missing from it. `/api/nse/ltp` now fills those gaps one symbol at a time, using the same lookup as `/api/nse/equity/`. It fills up to 25 gaps per request and reports `filled` (gaps closed) and `missing` (still unpriced). If a holding is still missing, check `missing` in the response.
 
+## Browser test: test portfolio
+
+The browser test loads a three-stock test portfolio (TCS, INFY, GOLDIETF) into its own browser profile, because My Analysis only draws its cards when holdings exist. Your real holdings are not touched.
+
 ## Change log
 
 - **v83:** base for the My Analysis work.
@@ -225,6 +229,7 @@ NSE's bulk equity list returns about 500 rows, so some holdings (for example TCS
 - **v93:** date badges on the cards; live data check; extended browser test.
 - **v94:** date badges on the headline, holdings and planner.
 - **v95:** one-command test run and Batch A guide.
+- **v101:** browser test seeds a test portfolio into its own profile so the My Analysis cards can be checked.
 - **v100:** NSE price endpoint fills symbols missing from the 500-row bulk list, one at a time (up to 25 per request).
 - **v99:** the NSE price endpoint reports which requested symbols it could not price, and how many rows NSE returned.
 - **v98:** the live check prints the raw NSE response when it fails; clearer browser-install message.
