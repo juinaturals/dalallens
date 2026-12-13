@@ -7,12 +7,14 @@ concurrency: {group: market-data, cancel-in-progress: false}
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
         with: {fetch-depth: 0}
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
       - run: pip install -r requirements.txt && python scripts/fetch_data.py
       - run: python scripts/fetch_all.py
         continue-on-error: true
@@ -21,15 +23,14 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
       # Quarterly tier: only stocks that are due (never fetched, results announced, or past their safety-net date).
-      # The first full load is also spread over these nightly runs if the Backfill workflow has not been run.
       - run: python scripts/fetch_details.py 38 --workers 4
         continue-on-error: true
         timeout-minutes: 45
-      # Daily tier: one compressed table for every stock (prices, returns, PE, PB, market cap, yield, analyst targets).
+      # Daily tier: one compressed table for every stock.
       - run: python scripts/fetch_daily.py 12 --workers 4
         continue-on-error: true
         timeout-minutes: 30
-      # Research table: score, verdict and reasons for every stock, built from the saved statements and the daily table (no network).
+      # Research table: score, verdict and reasons for every stock (no network).
       - run: python scripts/build_scores.py
         continue-on-error: true
         timeout-minutes: 10
@@ -41,7 +42,12 @@ jobs:
       - run: node scripts/backtest.mjs
         continue-on-error: true
         timeout-minutes: 15
-      - run: |
+      # Batch B: how the Buy, Hold and Exit rules would have behaved over history (writes public/portfolio-backtest.json).
+      - run: node scripts/portfolio-backtest.mjs
+        continue-on-error: true
+        timeout-minutes: 25
+      - name: Commit and push the data
+        run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git rm -r -q --ignore-unmatch public/details        # old raw per-stock JSON, replaced by public/dq/*.bin
           git add -A public
