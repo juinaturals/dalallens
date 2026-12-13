@@ -228,6 +228,15 @@ async function browserChecks(url) {
   for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
     console.log("== " + name + " ==");
     const page = await browser.newPage({ viewport });
+    // A fresh browser has no holdings, and My Analysis only draws its cards when there are some.
+    // Seed a small test portfolio into this browser profile only (your real holdings are never touched).
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("dl_holds")) localStorage.setItem("dl_holds", JSON.stringify([
+        { s: "TCS", q: 10, a: 2600, d: "2025-01-15" },
+        { s: "INFY", q: 10, a: 1400, d: "2025-01-15" },
+        { s: "GOLDIETF", q: 50, a: 100, d: "2025-01-15" },
+      ]));
+    });
     page.on("console", (m) => { if (m.type() === "error") errs.push(name + ": " + m.text()); });
     page.on("pageerror", (e) => errs.push(name + ": " + e.message));
     await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
