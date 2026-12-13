@@ -3123,5 +3123,211 @@ function record(){
 const R0=TABV.Research;if(R0)TABV.Research=()=>record()+R0();
 })();
 </script>
+<script data-file="analysis-test.js">
+// v71: Test your portfolio. Build and test a portfolio before committing money.
+// Uses your real holdings plus any test positions you add (test positions are stored separately and never change your holdings).
+// Shows stock-wise and sector-wise shares as donut charts, concentration and risk, the same buy/hold/trim advice as My Analysis,
+// buy zones from price history, and what the stock did after similar dips in the last year.
+// Rule-based and built from saved prices. Not a forecast, not investment advice.
+(()=>{
+const KEY="dl_after test", KEYUSE="dl_after test_real";
+const PAL=["#0b9c82","#4a90e2","#e0a847","#c0392b","#8e6bbf","#2f9e44","#e67e22","#16a5c9","#d6336c","#5c7cfa","#94d82d","#868e96"];
+let DS=Array.isArray(ls(KEY))?ls(KEY):[];
+const dsList=v=>Array.isArray(v)?v:[];
+const useReal=()=>ls(KEYUSE)!==false;
+const num=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d===0?0:Math.min(d,2)});
+const inr=x=>x==null||!isFinite(x)?"–":"₹"+Number(x).toLocaleString("en-IN",{maximumFractionDigits:0});
+const cap=()=>+ls("dl_cap")||9;
+const secOf=s=>{const r=get(s);return (r&&r.sector)||"Other"};
+const priceOf=(s,fb)=>{const r=get(s);return r&&r.price!=null?r.price:fb};
+const sdv=a=>{const n=a.length;if(n<2)return NaN;const m=a.reduce((x,y)=>x+y,0)/n;return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(n-1))};
+
+function positions(useR){
+ const out=[];
+ if(useR)H.forEach(h=>out.push({s:h.s,q:+h.q,a:+h.a,src:"now"}));
+ DS.forEach((x,i)=>out.push({s:x.s,q:+x.q,a:+x.a,src:"test",i}));
+ return out;
+}
+// Combine lines for the same stock (weighted average cost), so weights are per stock
+function combine(pos){
+ const m=new Map();
+ pos.forEach(p=>{const o=m.get(p.s)||{s:p.s,q:0,cost:0,src:p.src,hasNow:false,hasTest:false};o.q+=p.q;o.cost+=p.q*p.a;o.hasNow=o.hasNow||p.src==="now";o.hasTest=o.hasTest||p.src==="test";m.set(p.s,o)});
+ return [...m.values()].filter(o=>o.q>0).map(o=>({s:o.s,q:o.q,a:o.cost/o.q,price:priceOf(o.s,o.cost/o.q),hasNow:o.hasNow,hasTest:o.hasTest}));
+}
+function donut(items,centre){
+ items=items.filter(x=>x.v>0);
+ if(!items.length)return'<p class="d">Nothing to show yet.</p>';
+ items.sort((a,b)=>b.v-a.v);
+ if(items.length>11){const top=items.slice(0,10),rest=items.slice(10);items=[...top,{n:"Others ("+rest.length+")",v:rest.reduce((a,x)=>a+x.v,0)}]}
+ const tot=items.reduce((a,x)=>a+x.v,0),R=56,C=2*Math.PI*R;let off=0;
+ const arcs=items.map((x,i)=>{const len=x.v/tot*C,s=`<circle r="${R}" cx="80" cy="80" fill="none" stroke="${PAL[i%PAL.length]}" stroke-width="26" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 80 80)"/>`;off+=len;return s}).join("");
+ const leg=items.map((x,i)=>`<div style="display:flex;gap:6px;align-items:center;font-size:12px;margin:3px 0"><span style="width:10px;height:10px;border-radius:3px;background:${PAL[i%PAL.length]};flex:none"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.n)}</span><b>${num(x.v/tot*100,1)}%</b></div>`).join("");
+ return`<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 160 160" style="width:140px;height:140px;flex:none">${arcs}<text x="80" y="77" text-anchor="middle" font-size="10" fill="var(--mu)">${esc(centre||"")}</text><text x="80" y="93" text-anchor="middle" font-size="13" font-weight="700" fill="var(--tx)">${items.length}</text></svg><div style="flex:1;min-width:140px">${leg}</div></div>`;
+}
+function riskOf(rows,total){
+ if(!rows.length||total<=0)return null;
+ const w=rows.map(r=>r.val/total);
+ const sorted=[...w].sort((a,b)=>b-a),hhi=w.reduce((a,x)=>a+x*x,0);
+ const sec={};rows.forEach(r=>sec[r.sec]=(sec[r.sec]||0)+r.val/total);
+ const secTop=Math.max(...Object.values(sec));
+ // Portfolio value over the last 250 common trading days (uses each stock's saved closes)
+ const hs=rows.map(r=>{const c=get(r.s)&&get(r.s).hist&&get(r.s).hist.c;return c&&c.length>=60?{q:r.q,c}:null}).filter(Boolean);
+ let vol=null,dd=null;
+ if(hs.length){const n=Math.min(250,...hs.map(h=>h.c.length));const v=[];for(let i=0;i<n;i++){let t=0;hs.forEach(h=>t+=h.q*h.c[h.c.length-n+i]);v.push(t)}
+  const lr=[];for(let i=1;i<v.length;i++)lr.push(Math.log(v[i]/v[i-1]));
+  if(lr.length>20)vol=sdv(lr)*Math.sqrt(250)*100;
+  let pk=-Infinity,m=0;v.forEach(x=>{pk=Math.max(pk,x);m=Math.min(m,x/pk-1)});dd=m*100;}
+ return{top1:sorted[0]*100,top5:sorted.slice(0,5).reduce((a,x)=>a+x,0)*100,effN:1/hhi,secTop,secName:Object.keys(sec).find(k=>sec[k]===secTop),vol,dd,covered:hs.length,n:rows.length};
+}
+function zones(s){
+ const r=get(s),h=r&&r.hist;if(!h||!h.c||h.c.length<60)return null;
+ const c=h.c,p=c.at(-1),d50=h.d50&&h.d50.at(-1),d200=h.d200&&h.d200.at(-1),last=c.slice(-250),lo=Math.min(...last),hi=Math.max(...last);
+ // Historical check: days in the last year when price was within 3% of its 50-day average, and the 20-day return after
+ const outs=[];if(h.d50&&h.d50.length===c.length)for(let i=0;i+20<c.length;i++){const m=h.d50[i];if(m&&Math.abs(c[i]/m-1)<0.03)outs.push(c[i+20]/c[i]-1)}
+ const hit=outs.length?outs.filter(x=>x>0).length/outs.length*100:null, avg=outs.length?outs.reduce((a,x)=>a+x,0)/outs.length*100:null;
+ return{p,d50,d200,lo,hi,hit,avg,n:outs.length};
+}
+function label(a){if(!a)return"n/a";return a.act==="BUY"?"Buy":a.act==="ACC"||a.act==="ACCUMULATE"?"Accumulate":a.act==="HOLD"?"Hold":a.act==="SELL"?"Sell":a.act==="REDUCE"?"Reduce":a.act||"Hold"}
+
+function view(){
+ const real=useReal(), comb=combine(positions(real));
+ const nowMap=new Map();H.forEach(h=>nowMap.set(h.s,(nowMap.get(h.s)||0)+h.q*priceOf(h.s,h.a)));
+ const rows=comb.map(c=>({...c,val:c.q*c.price,sec:secOf(c.s),nowVal:nowMap.get(c.s)||0}));
+ const total=rows.reduce((a,r)=>a+r.val,0), nowTotal=[...nowMap.values()].reduce((a,x)=>a+x,0);
+ rows.forEach(r=>{r.w=total?r.val/total*100:0;r.nowW=nowTotal?r.nowVal/nowTotal*100:0});
+ // Model weights: research score, capped per stock, spread across stocks (a starting point, not a recommendation)
+ const sc=rows.map(r=>({r,k:Math.max(8,((get(r.s)&&get(r.s).scores&&get(r.s).scores.total)||50)-40)}));   // minimum share for every stock, so a held stock never shows as 0
+ const ks=sc.reduce((a,x)=>a+x.k,0)||1;
+ sc.forEach(x=>{x.r.tgt=Math.min(cap(),x.k/ks*(100-7))});
+ return{rows,total,nowTotal,real,risk:riskOf(rows,total),riskNow:riskOf(rows.filter(r=>r.nowVal>0).map(r=>({...r,val:r.nowVal,q:H.filter(h=>h.s===r.s).reduce((a,h)=>a+h.q,0)})),nowTotal)};
+}
+
+const ACT=(r)=>{try{return advise({s:r.s,q:r.q,a:r.a},get(r.s),Math.max(1,(total0||1)))}catch(e){return null}};
+let total0=0;
+
+function page(){
+ const V=view();total0=V.total;
+ const rows=[...V.rows].sort((a,b)=>b.val-a.val);
+ const holdAll=rows.length?"":'<div class="card"><p class="d">No holdings yet. Import your trades in Portfolio, or add a test stock below to see how it would change the portfolio.</p></div>';
+ const secNow={},secDes={};rows.forEach(r=>{secDes[r.sec]=(secDes[r.sec]||0)+r.val;secNow[r.sec]=(secNow[r.sec]||0)+r.nowVal});
+ const secs=[...new Set([...Object.keys(secNow),...Object.keys(secDes)])].sort((a,b)=>(secDes[b]||0)-(secDes[a]||0));
+ const R1=V.risk||{},R0=V.riskNow||{};
+ const ri=(a,b,fmt,warn)=>`<tr><td style="text-align:left">${a}</td><td>${b==null?"–":fmt(b)}</td></tr>`;
+ const cmp=(lbl,nowV,desV,fmt,good)=>`<tr><td style="text-align:left">${lbl}</td><td>${nowV==null?"–":fmt(nowV)}</td><td><b>${desV==null?"–":fmt(desV)}</b></td></tr>`;
+ const pct1=x=>num(x,1)+"%";
+ const riskTbl=`<div class="tw"><table><tr><th style="text-align:left">Measure</th><th>Now</th><th> After test </th></tr>${[
+  cmp("Largest position",R0.top1,R1.top1,pct1),
+  cmp("Top 5 positions",R0.top5,R1.top5,pct1),
+  cmp("Effective number of stocks",R0.effN,R1.effN,x=>num(x,1)),
+  cmp("Largest sector",R0.secTop!=null?R0.secTop*100:null,R1.secTop!=null?R1.secTop*100:null,pct1),
+  cmp("Annual volatility",R0.vol,R1.vol,pct1),
+  cmp("Worst fall from a peak (last year)",R0.dd,R1.dd,pct1)].join("")}</table></div>`;
+ const posRows=rows.map(r=>{
+  const a=ACT(r),z=zones(r.s),gain=r.a?(r.price/r.a-1)*100:null,tgt=r.tgt!=null?r.tgt:null;
+  const tag=r.hasTest&&r.hasNow?'<span class="tag">now + test</span>':r.hasTest?'<span class="tag w">test only</span>':'<span class="tag s">held</span>';
+  const act=a?`<b>${esc(label(a))}</b>${a.q?` <span class="k">(${num(a.q,0)} sh)</span>`:""}<div class="k" style="white-space:normal;max-width:280px">${esc(a.why||"")}</div>`:'<span class="k">analysis not ready</span>';
+  const zn=z?`<div class="k">Near 50-day average ${inr(z.d50)} · 200-day ${inr(z.d200)} · 52-week low ${inr(z.lo)}</div>`:'<span class="k">no price history saved</span>';
+  const hist=z&&z.n?`<div class="k">Last year, after dipping near the 50-day average (${z.n} days): rose over the next 20 trading days ${num(z.hit,0)}% of the time, average ${num(z.avg,1)}%. Small sample; past patterns often fail.</div>`:"";
+  return`<tr><td style="text-align:left"><b>${esc(r.s)}</b> ${tag}<div class="k">${esc(r.sec)}</div></td><td>${num(r.q,r.q%1?2:0)}</td><td>${inr(r.price)}</td><td>${inr(r.val)}</td><td>${pct1(r.nowW)}</td><td><b>${pct1(r.w)}</b></td><td>${tgt==null?"–":pct1(tgt)}</td><td>${gain==null?"–":pc(gain)}</td><td style="text-align:left;white-space:normal;min-width:260px">${act}${zn}${hist}</td><td>${r.hasTest?`<button class="chip" onclick="dsDel(${(DS.findIndex(x=>x.s===r.s))})">Remove test</button>`:""}</td></tr>`}).join("");
+ const secTbl=`<div class="tw"><table><tr><th style="text-align:left">Sector</th><th>Now</th><th> After test </th><th>Change</th></tr>${secs.map(k=>{const n=(secNow[k]||0)/(V.nowTotal||1)*100,d=(secDes[k]||0)/(V.total||1)*100;return`<tr><td style="text-align:left">${esc(k)}</td><td>${pct1(n)}</td><td><b>${pct1(d)}</b></td><td>${pc(d-n)}</td></tr>`}).join("")}</table></div>`;
+ const stockNow=rows.filter(r=>r.nowVal>0).map(r=>({n:r.s,v:r.nowVal})),stockDes=rows.map(r=>({n:r.s,v:r.val})),secNowD=secs.map(k=>({n:k,v:secNow[k]||0})),secDesD=secs.map(k=>({n:k,v:secDes[k]||0}));
+ const testList=DS.length?`<div class="tw"><table><tr><th style="text-align:left">Test stock</th><th>Qty</th><th>Price</th><th></th></tr>${DS.map((x,i)=>`<tr><td style="text-align:left"><b>${esc(x.s)}</b></td><td>${num(x.q,0)}</td><td>${inr(x.a)}</td><td><button class="chip" onclick="dsDel(${i})">Remove</button></td></tr>`).join("")}</table></div>`:'<p class="d">No test stocks yet.</p>';
+ const kpi=(k,v,s)=>`<div><div class="k">${k}</div><div class="v">${v}</div>${s?`<div class="k">${s}</div>`:""}</div>`;
+ return`${holdAll}
+ <div class="card"><h3>Test your portfolio</h3><p class="d">Build a portfolio on paper first. Your real holdings are the starting point. Add stocks you are considering as test positions, and see how shares, risk and actions change. Nothing here changes your real portfolio.</p>
+  <div class="row" style="margin-top:8px"><label class="k">Stock (NSE symbol)<input id="ds_s" placeholder="e.g. TCS" style="width:120px" oninput="this.value=this.value.toUpperCase()"></label><label class="k">Quantity<input id="ds_q" type="number" min="1" step="1" style="width:90px"></label><label class="k">Price ₹ (blank = latest)<input id="ds_p" type="number" step="0.05" style="width:120px"></label><button class="btn" onclick="dsAdd()">Add test stock</button></div>
+  <div class="row" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" ${V.real?"checked":""} style="width:auto" onchange="dsReal(this.checked)"> Include my real holdings</label><button class="chip" onclick="dsReset()">Clear test stocks</button></div>
+  ${testList}
+  <p class="k" id="ds_msg"></p>
+ </div>
+ <div class="card"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">${kpi("Now value",inr(V.nowTotal))}${kpi("After-test value",inr(V.total),V.total!==V.nowTotal?`${V.total>V.nowTotal?"+":"−"}${inr(Math.abs(V.total-V.nowTotal))} vs now`:"")}${kpi("Stocks",rows.length)}${kpi("Sectors",secs.length)}</div></div>
+ <div class="two"><div class="card"><h3>Stock-wise share: after test</h3>${donut(stockDes,"after test")}</div><div class="card"><h3>Sector-wise share: after test</h3>${donut(secDesD,"after test")}</div></div>
+  <div class="card"><h3>Sectors</h3>${secTbl}</div>
+ <div class="card"><h3>Risk and concentration</h3><p class="d">Limits: largest stock ${cap()}% (your setting), largest sector 30%. Volatility and worst fall use the last year of saved prices.</p>${riskTbl}</div>
+ <div class="card"><h3>Positions and actions</h3><p class="d">Actions come from the same rules as My Analysis: trend, business score, reversal signals and your limits. Buy zones are price levels from history, not targets.</p><div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Qty</th><th>Price</th><th>Value</th><th>Now</th><th> After test </th><th>Model</th><th>Gain</th><th style="text-align:left">Action, buy zones and history</th><th></th></tr>${posRows||'<tr><td colspan="10">No positions.</td></tr>'}</table></div></div>
+ <div class="card"><h3>How to read this</h3><p class="d">"Model" is a starting point: stocks with higher research scores get more, capped at ${cap()}% each. It is not a recommendation to buy. Historical checks use only the last year of prices, so they show a few cases, not a pattern. The rules are fixed and tested on past prices, but they can fail. Check results dates and news before acting. Not investment advice.</p></div>`;
+}
+window.dsAdd=async()=>{
+ const s=(document.getElementById("ds_s").value||"").trim().toUpperCase(),q=+document.getElementById("ds_q").value,pIn=+document.getElementById("ds_p").value;
+ const msg=document.getElementById("ds_msg");
+ if(!SYMRE.test(s)||!(q>0)){msg.textContent="Enter a valid NSE symbol and a quantity above zero.";return}
+ if(!get(s)){msg.textContent="Checking "+s+"…";try{const r=await fetch("/api/stock/"+encodeURIComponent(s));if(!r.ok){msg.textContent=s+" is not a listed NSE stock.";return}const x=await r.json();if(x&&x.symbol&&!get(x.symbol))D.stocks.push(x)}catch(e){msg.textContent="Could not check "+s+" right now.";return}}
+ const price=pIn>0?pIn:priceOf(s,0);
+ if(!(price>0)){msg.textContent="No price available for "+s+". Enter one.";return}
+ DS.push({s,q,a:price});ls(KEY,DS);render();
+};
+window.dsDel=i=>{if(i<0||!DS[i])return;DS.splice(i,1);ls(KEY,DS);render()};
+window.dsReset=()=>{if(!confirm("Remove all test stocks? Your real holdings are not changed."))return;DS=[];ls(KEY,DS);render()};
+window.dsReal=v=>{ls(KEYUSE,!!v);render()};
+
+// Shown inside My Analysis (no separate tab): added after everything else My Analysis draws.
+const r0=render;
+render=function(){
+ r0();
+ if(tab==="My Analysis"&&$("app")&&!$("testsec")){$("app").insertAdjacentHTML("beforeend",'<div id="testsec">'+page()+'</div>')}
+};
+})();
+render();
+</script>
+<script data-file="contrast.js">
+// Readability fix across the portal. Text that does not reach a 4.5:1 contrast with its real background is adjusted
+// (darkened on light backgrounds, lightened on dark ones) so it can be read. Links and buttons get theme colours too.
+// Runs after every change to the page and after a theme change. Does not change layout, data or features.
+(()=>{
+ const st=document.createElement("style");
+ st.textContent=[
+  ":root{--btn:#0b6b5c}",
+  ":root[data-theme=dark]{--btn:#137a68}",
+  "@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--btn:#137a68}}",
+  "a{color:var(--ac)}",
+  "a:visited{color:var(--ac)}",
+  ".btn{background:var(--btn)}",
+  ".btn:hover{filter:brightness(1.08)}",
+ ].join("\n");
+ document.head.appendChild(st);
+ const parse=c=>{const m=c&&c.match(/rgba?\(([^)]+)\)/);if(!m)return null;const p=m[1].split(",").map(x=>parseFloat(x));return{r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1}};
+ const lum=c=>{const f=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b)};
+ const ratio=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
+ const bgOf=el=>{let e=el;while(e&&e.nodeType===1){const c=parse(getComputedStyle(e).backgroundColor);if(c&&c.a>0.5)return c;e=e.parentElement}return parse(getComputedStyle(document.body).backgroundColor)||{r:255,g:255,b:255,a:1}};
+ const clamp=v=>Math.max(0,Math.min(255,Math.round(v)));
+ const SEL="#app,#sp,#modal,#pal,header,#nav,#bnav,#toast";
+ function fix(el){
+  const cs=getComputedStyle(el),fg=parse(cs.color);
+  if(!fg||fg.a<0.5)return;                       // transparent text (gradient titles) is left alone
+  const bg=bgOf(el);
+  if(ratio(fg,bg)>=4.5)return;
+  // Try moving the text towards black and towards white; keep whichever reaches 4.5:1 with the least change
+  let best=null;
+  for(const dir of[-1,1]){
+   let c={...fg};
+   for(let k=0;k<60&&ratio(c,bg)<4.5;k++){c={r:clamp(c.r+dir*6),g:clamp(c.g+dir*6),b:clamp(c.b+dir*6),a:1}}
+   const r=ratio(c,bg);if(!best||r>best.r)best={c,r};
+  }
+  el.dataset.ccFix="1";
+  el.style.color=`rgb(${best.c.r},${best.c.g},${best.c.b})`;
+ }
+ let busy=false;
+ function pass(){
+  if(busy)return;busy=true;
+  try{
+   document.querySelectorAll("[data-cc-fix]").forEach(el=>{el.style.color="";delete el.dataset.ccFix});
+   document.querySelectorAll(SEL).forEach(root=>{
+    const els=[root,...root.querySelectorAll("*")];
+    for(const el of els){
+     if(![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;
+     fix(el);
+    }
+   });
+  }finally{busy=false}
+ }
+ let t=null;const later=()=>{clearTimeout(t);t=setTimeout(pass,150)};
+ new MutationObserver(later).observe(document.body,{childList:true,subtree:true,characterData:true});
+ new MutationObserver(later).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","class","style"]});
+ const mq=matchMedia("(prefers-color-scheme: dark)");
+ if(mq.addEventListener)mq.addEventListener("change",later);
+ window.addEventListener("load",later);
+ later();
+})();
+</script>
 </body>
 </html>
