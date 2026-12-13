@@ -3202,7 +3202,7 @@ function view(){
  return{rows,total,nowTotal,real,risk:riskOf(rows,total),riskNow:riskOf(rows.filter(r=>r.nowVal>0).map(r=>({...r,val:r.nowVal,q:H.filter(h=>h.s===r.s).reduce((a,h)=>a+h.q,0)})),nowTotal)};
 }
 
-const ACT=(r)=>{try{return advise({s:r.s,q:r.q,a:r.a},get(r.s),Math.max(1,(total0||1)))}catch(e){return null}};
+const ACT=(r)=>{const m=window.dlMxAction&&dlMxAction(r.s);if(m)return{act:m.act,q:m.q,why:m.why};try{return advise({s:r.s,q:r.q,a:r.a},get(r.s),Math.max(1,(total0||1)))}catch(e){return null}};
 let total0=0;
 
 function page(){
@@ -3418,11 +3418,14 @@ render();
 
  function recs(A){
   const out=[];
+  const MXMAP={"TOP UP":"Add",REDUCE:"Trim",EXIT:"Exit or reduce",REVIEW:"Review",HOLD:"Hold"};
   A.rows.forEach(r=>{
    const dsc=sc(r.s), red=flagged(r.s), up=above200(r.s);
    let act="Hold",prio="Low",delta=0,why=[];
    const tgt=r.tgt??0, gapPct=tgt-r.w, gapVal=gapPct/100*A.total, qty=r.price>0?Math.round(Math.abs(gapVal)/r.price):0;
-   if(red){act="Exit or reduce";prio="High";why.push("Recent results or debt show a warning sign.");delta=-r.q;}
+   const mx=window.dlMxAction&&dlMxAction(r.s);
+   if(mx){act=MXMAP[mx.act]||mx.act;prio=(mx.act==="EXIT"||mx.act==="REDUCE")?"High":mx.act==="TOP UP"?"Medium":"Low";delta=mx.q;why.push(mx.why);}
+   else if(red){act="Exit or reduce";prio="High";why.push("Recent results or debt show a warning sign.");delta=-r.q;}
    else if(r.w>CAPV()){act="Trim";prio="High";delta=-Math.ceil((r.w-CAPV())/100*A.total/r.price);why.push(`Above your ${CAPV()}% limit. Trimming reduces the risk of one stock hurting the whole portfolio.`);}
    else if(gapPct>1&&dsc!=null&&dsc>=55&&up){act="Add";prio=gapPct>4?"Medium":"Low";delta=qty;why.push(`Below its model share (${f1(r.w)}% vs ${f1(tgt)}%). Research score ${dsc}/100 and above its 200-day average.`);}
    else if(gapPct<-3&&dsc!=null&&dsc<50){act="Trim";prio="Medium";delta=-qty;why.push(`Above its model share with a weak research score (${dsc}/100).`);}
@@ -3611,5 +3614,10 @@ render();
 </script>
 <script src="myx.js"></script>
 <script src="bt.js"></script>
+<script data-file="one-source.js">
+// One source for actions. Every card that shows Buy, Hold, Trim or Exit for a holding reads it from here,
+// so the Today card, Positions table and Research recommendations can no longer disagree.
+window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInternals.build();const m=M&&M.L&&M.L.find(x=>x.h.s===s);return m?{act:m.act,q:m.q,why:m.why,max:m.max,tier:m.tier}:null}catch(e){return null}};
+</script>
 </body>
 </html>
