@@ -118,7 +118,7 @@ function pSig(){const hasF=D.stocks.some(s=>!s.partial);return Object.keys(SIG).
 function xirr(cf){const t0=cf[0].d,fl=cf.map(c=>({t:(c.d-t0)/864e5,a:c.a}));const n=r=>fl.reduce((s,c)=>s+c.a/Math.pow(1+r,c.t/365),0);
 let lo=-.99,hi=20;if(n(lo)*n(hi)>0)return null;for(let i=0;i<120;i++){const m=(lo+hi)/2;if(n(lo)*n(m)<=0)hi=m;else lo=m}return(lo+hi)/2*100}
 function pPort(){let inv=0,cur=0,sec={},cf=[],rows="",sc=0,flags=[],WV=[];
-H.forEach((h,i)=>{const s=get(h.s),xp=dlPx(h.s);if(!s){const a0=h.q*h.a,c0=xp?h.q*xp:a0;WV[i]=c0;inv+=a0;cur+=c0;sec["Other (unscored)"]=(sec["Other (unscored)"]||0)+c0;if(!xp)flags.push(`${h.s} has no price, so it is counted at cost.`);rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${fx(h.a)}</td>${xp?`<td>${fx(xp)}</td><td>${fx(c0)}</td><td>${pc2((c0/a0-1)*100)}</td><td>__W${i}__</td><td>${dpl(h.q,xp,chgOf(h.s))}</td><td></td>`:`<td colspan="6" class="k">No price, counted at cost</td>`}<td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,pp=dlPx(h.s)||s.price,c=h.q*pp;WV[i]=c;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
+H.forEach((h,i)=>{const s=get(h.s),xp=dlPx(h.s);if(!s){const a0=h.q*h.a,c0=xp?h.q*xp:a0;WV[i]=c0;inv+=a0;cur+=c0;sec[(window.dlSecOf?dlSecOf(h.s):"Unclassified")]=(sec[(window.dlSecOf?dlSecOf(h.s):"Unclassified")]||0)+c0;if(!xp)flags.push(`${h.s} has no price, so it is counted at cost.`);rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${fx(h.a)}</td>${xp?`<td>${fx(xp)}</td><td>${fx(c0)}</td><td>${pc2((c0/a0-1)*100)}</td><td>__W${i}__</td><td>${dpl(h.q,xp,chgOf(h.s))}</td><td></td>`:`<td colspan="6" class="k">No price, counted at cost</td>`}<td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`;return}const a=h.q*h.a,pp=dlPx(h.s)||s.price,c=h.q*pp;WV[i]=c;inv+=a;cur+=c;sec[s.sector]=(sec[s.sector]||0)+c;sc+=c*s.scores.total;
 if(h.d)cf.push({d:new Date(h.d),a:-a});
 rows+=`<tr><td></td><td><b>${esc(h.s)}</b></td><td>${h.q}</td><td>${fx(h.a)}</td><td>${fx(pp)}</td><td>${fx(c)}</td><td>${pc2((c/a-1)*100)}</td><td>__W${i}__</td><td>${dpl(h.q,pp,chgOf(h.s))}</td><td>${s.scores.total}</td><td><button class="btn g" onclick="dh(${i})">x</button></td></tr>`});
 H.forEach(h=>{const s=get(h.s);if(!s)return;const w=h.q*(dlPx(h.s)||s.price)/cur*100;if(w>25)flags.push(`${h.s} is ${f(w)}% of the portfolio.`);if(s.signals.includes("red_flag"))flags.push(`${h.s} has a red flag (profit ${f(s.profitGrowth,0)}% YoY).`);if(s.scores.total<40)flags.push(`${h.s} scores low (${s.scores.total}).`)});
@@ -3138,7 +3138,7 @@ const useReal=()=>ls(KEYUSE)!==false;
 const num=(x,d=2)=>x==null||!isFinite(x)?"–":Number(x).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d===0?0:Math.min(d,2)});
 const inr=x=>x==null||!isFinite(x)?"–":"₹"+Number(x).toLocaleString("en-IN",{maximumFractionDigits:0});
 const cap=()=>+ls("dl_cap")||9;
-const secOf=s=>{const r=get(s);return (r&&r.sector)||"Other"};
+const secOf=s=>(window.dlSecOf?dlSecOf(s):"Unclassified");
 const priceOf=(s,fb)=>{const r=get(s);return r&&r.price!=null?r.price:fb};
 const sdv=a=>{const n=a.length;if(n<2)return NaN;const m=a.reduce((x,y)=>x+y,0)/n;return Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/(n-1))};
 
@@ -3261,6 +3261,8 @@ window.dsReset=()=>{if(!confirm("Remove all test stocks? Your real holdings are 
 window.dsReal=v=>{ls(KEYUSE,!!v);render()};
 
 // Shown inside My Analysis (no separate tab): added after everything else My Analysis draws.
+window.dsView=view;   // lets the research card read the same portfolio numbers
+window.dsAddRaw=(s,q,a)=>{DS.push({s,q,a});ls(KEY,DS);render()};
 const r0=render;
 render=function(){
  r0();
@@ -3328,6 +3330,284 @@ render();
  window.addEventListener("load",later);
  later();
 })();
+</script>
+<script data-file="sectors.js">
+// v74: exact sector for every holding. Order: your own choice, then the scored list (NSE sector), then ETF/fund,
+// then Yahoo's industry from the saved company file, then "Unclassified" (shown openly, never a generic "Other").
+// Sector check card in My Analysis lets you set or change any holding's sector.
+(()=>{
+ const KEY="dl_sector_fix";
+ const SECTORS=["Banks","NBFC","Insurance","IT","Pharma","Healthcare","Auto","Metals","Energy","Power","FMCG","Consumer","Retail","Infra","Cement","Realty","Defence","Telecom","Services","Chemicals"];
+ const RULES=[[/bank/i,"Banks"],[/insurance/i,"Insurance"],[/software|it services|information technology|internet|computer/i,"IT"],[/drug|pharma|biotech/i,"Pharma"],[/medical|hospital|diagnostic|healthcare/i,"Healthcare"],[/auto|vehicle|tyre|tire/i,"Auto"],[/steel|metal|mining|aluminium|copper|zinc|iron/i,"Metals"],[/oil|gas|refin|coal|petroleum|fuel|energy/i,"Energy"],[/power|utilit|renewable|solar/i,"Power"],[/cement/i,"Cement"],[/real estate|realty|housing/i,"Realty"],[/aerospace|defen[cs]e|shipbuild/i,"Defence"],[/telecom|communication/i,"Telecom"],[/credit|financ|capital market|asset management|lending|broker|exchange/i,"NBFC"],[/beverage|food|packaged|tobacco|household|personal|consumer defensive|grocer|dairy|agricultur/i,"FMCG"],[/retail|department store|e-?commerce/i,"Retail"],[/apparel|footwear|jewel|luxury|leisure|restaurant|hotel|textile|furnish|paint|appliance|durable|consumer cyclical|travel|entertainment/i,"Consumer"],[/engineering|construction|infra|building|industrial|capital goods|machinery|electrical equip|contract/i,"Infra"],[/chemical|fertili|agro/i,"Chemicals"],[/media|advertis|logistic|transport|airline|staffing|consult|service/i,"Services"]];
+ const cache={},loading={};
+ const fixes=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}};
+ const fromYahoo=info=>{const txt=(info.industry||"")+" | "+(info.sector||"");for(const[re,name]of RULES)if(re.test(txt))return name;return null};
+ const isEtf=(sym,info)=>(info&&/ETF|MUTUALFUND/i.test(info.quoteType||""))||(typeof isFund==="function"&&isFund(sym));
+ function resolve(sym){
+  const fx=fixes();
+  if(fx[sym])return{s:fx[sym],src:"set by you"};
+  const r=get(sym);
+  if(r&&r.sector&&r.sector!=="Other")return{s:r.sector,src:"scored list"};
+  if(typeof isFund==="function"&&isFund(sym))return{s:"ETF / Fund",src:"name"};
+  if(cache[sym])return cache[sym];
+  if(!loading[sym]){loading[sym]=1;loadSaved(sym)}
+  return{s:"Unclassified",src:"checking"};
+ }
+ async function loadSaved(sym){
+  try{
+   const rec=window.DLDetails?await DLDetails.unpack("/dq/"+encodeURIComponent(sym)+".bin"):null;
+   const info=(rec&&(rec.info||rec))||null;
+   let out={s:"Unclassified",src:"not found"};
+   if(info){
+    if(isEtf(sym,info))out={s:"ETF / Fund",src:"Yahoo type"};
+    else{const y=fromYahoo(info);if(y)out={s:y,src:"Yahoo industry"}}
+   }
+   cache[sym]=out;
+  }catch(e){cache[sym]={s:"Unclassified",src:"not found"}}
+  if(typeof render==="function"&&tab==="My Analysis")render();
+ }
+ window.dlSecOf=sym=>resolve(sym).s;
+ window.dlSecSrc=sym=>resolve(sym).src;
+ window.dlSecSet=(sym,v)=>{const fx=fixes();if(v)fx[sym]=v;else delete fx[sym];localStorage.setItem(KEY,JSON.stringify(fx));render()};
+ window.dlSectorCard=()=>{
+  const hs=[...new Map(H.map(h=>[h.s,h])).values()];
+  if(!hs.length)return"";
+  const rows=hs.map(h=>{const sec=dlSecOf(h.s),src=dlSecSrc(h.s);return`<tr><td style="text-align:left"><b>${esc(h.s)}</b></td><td style="text-align:left">${esc(sec)}</td><td style="text-align:left" class="k">${esc(src)}</td><td><select onchange="dlSecSet('${esc(h.s)}',this.value)" style="max-width:160px"><option value="">Automatic</option>${[...SECTORS,"ETF / Fund"].map(x=>`<option ${fixes()[h.s]===x?"selected":""}>${esc(x)}</option>`).join("")}</select></td></tr>`}).join("");
+  const unk=hs.filter(h=>dlSecOf(h.s)==="Unclassified").length;
+  return`<div class="card"><h3>Sector check</h3><p class="d">Each holding's sector and where it came from. Set a sector yourself if it is wrong or unclear. ${unk?`${unk} holding(s) still unclassified: set them below.`:"Every holding has a sector."}</p><div class="tw"><table><tr><th style="text-align:left">Stock</th><th style="text-align:left">Sector</th><th style="text-align:left">Source</th><th>Change</th></tr>${rows}</table></div></div>`;
+ };
+ const r0=render;
+ render=function(){r0();if(tab==="My Analysis"&&$("app")&&!$("sectorcard")){const h=dlSectorCard();if(h)$("app").insertAdjacentHTML("beforeend",'<div id="sectorcard">'+h+'</div>')}};
+})();
+render();
+</script>
+<script data-file="research.js">
+// v75: Portfolio research inside My Analysis. Grade, recommendations per holding, redesign ideas you can test,
+// a research conclusion, and a statistical range from last year's prices. Rule-based, not a forecast, not investment advice.
+(()=>{
+ const CAPV=()=>+ls("dl_cap")||9, SECCAP=30, NMIN=15;
+ const f1=x=>x==null||!isFinite(x)?"–":Number(x).toFixed(1);
+ const inr=x=>"₹"+Math.round(x||0).toLocaleString("en-IN");
+ const sc=s=>{const r=get(s);return r&&r.scores&&r.scores.total!=null?r.scores.total:null};
+ const flagged=s=>{const r=get(s);return !!(r&&r.signals&&r.signals.includes("red_flag"))};
+ const above200=s=>{const r=get(s);return !!(r&&r.above200)};
+ const closes=s=>{const r=get(s);return r&&r.hist&&r.hist.c?r.hist.c:null};
+ const ret1y=s=>{const c=closes(s);return c&&c.length>20?(c.at(-1)/c[Math.max(0,c.length-251)]-1)*100:null};
+ const vol=s=>{const c=closes(s);if(!c||c.length<40)return null;const r=[];for(let i=1;i<c.length;i++)r.push(Math.log(c[i]/c[i-1]));const m=r.reduce((a,b)=>a+b,0)/r.length;return Math.sqrt(r.reduce((a,b)=>a+(b-m)*(b-m),0)/(r.length-1))*Math.sqrt(250)*100};
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+ function analyse(){
+  const V=dsView(); const rows=V.rows, total=V.total, R=V.risk||{};
+  const held=new Set(rows.map(r=>r.s));
+  const avgScore=rows.length?rows.reduce((a,r)=>a+(sc(r.s)??50)*r.w,0)/100:null;
+  const trendShare=rows.reduce((a,r)=>a+(above200(r.s)?r.w:0),0);
+  const sectors={};rows.forEach(r=>sectors[r.sec]=(sectors[r.sec]||0)+r.w);
+  const maxSec=Math.max(0,...Object.values(sectors));
+  const top1=R.top1??0, effN=R.effN??rows.length, vol_=R.vol;
+  const parts=[
+   ["Diversification",25,clamp(effN/Math.max(NMIN,10)*100,0,100),`effective ${f1(effN)} stocks (target ${NMIN}+)`],
+   ["Position size",20,clamp(100-Math.max(0,top1-CAPV())*5,0,100),`largest ${f1(top1)}% (limit ${CAPV()}%)`],
+   ["Sector balance",15,clamp(100-Math.max(0,maxSec-SECCAP)*4,0,100),`largest sector ${f1(maxSec)}% (limit ${SECCAP}%)`],
+   ["Stock quality",20,clamp(avgScore??50,0,100),`weighted research score ${f1(avgScore)}/100`],
+   ["Trend",10,clamp(trendShare,0,100),`${f1(trendShare)}% of value above its 200-day average`],
+   ["Volatility",10,vol_==null?50:clamp(100-Math.max(0,vol_-25)*3,0,100),vol_==null?"not enough price history":`annual ${f1(vol_)}% (about 25% is moderate)`]];
+  const score=Math.round(parts.reduce((a,p)=>a+p[1]*p[2]/100,0));
+  const grade=score>=75?"A":score>=60?"B":score>=45?"C":"D";
+  return{V,rows,total,R,held,sectors,maxSec,top1,effN,score,grade,parts,avgScore,trendShare};
+ }
+
+ function recs(A){
+  const out=[];
+  A.rows.forEach(r=>{
+   const dsc=sc(r.s), red=flagged(r.s), up=above200(r.s);
+   let act="Hold",prio="Low",delta=0,why=[];
+   const tgt=r.tgt??0, gapPct=tgt-r.w, gapVal=gapPct/100*A.total, qty=r.price>0?Math.round(Math.abs(gapVal)/r.price):0;
+   if(red){act="Exit or reduce";prio="High";why.push("Recent results or debt show a warning sign.");delta=-r.q;}
+   else if(r.w>CAPV()){act="Trim";prio="High";delta=-Math.ceil((r.w-CAPV())/100*A.total/r.price);why.push(`Above your ${CAPV()}% limit. Trimming reduces the risk of one stock hurting the whole portfolio.`);}
+   else if(gapPct>1&&dsc!=null&&dsc>=55&&up){act="Add";prio=gapPct>4?"Medium":"Low";delta=qty;why.push(`Below its model share (${f1(r.w)}% vs ${f1(tgt)}%). Research score ${dsc}/100 and above its 200-day average.`);}
+   else if(gapPct<-3&&dsc!=null&&dsc<50){act="Trim";prio="Medium";delta=-qty;why.push(`Above its model share with a weak research score (${dsc}/100).`);}
+   else if(!up){why.push("Below its 200-day average: wait for trend recovery before adding.");}
+   else why.push("Weight and quality are in line. No change needed now.");
+   if(A.sectors[r.sec]>SECCAP&&r.sec!=="ETF / Fund")why.push(`Its sector (${r.sec}) is above the ${SECCAP}% limit.`);
+   out.push({s:r.s,sec:r.sec,act,prio,delta,qty,why,dsc,w:r.w,tgt,hasTest:r.hasTest,price:r.price,q:r.q});
+  });
+  const ord={High:0,Medium:1,Low:2};
+  return out.sort((a,b)=>ord[a.prio]-ord[b.prio]);
+ }
+
+ function ideas(A){
+  const out=[];
+  // 1. Sectors over the limit: reduce the largest holding in that sector
+  Object.entries(A.sectors).filter(([k,w])=>w>SECCAP&&k!=="ETF / Fund").forEach(([k,w])=>{
+   const top=A.rows.filter(r=>r.sec===k).sort((a,b)=>b.w-a.w)[0];
+   if(top)out.push({kind:"Reduce sector",text:`${k} is ${f1(w)}% of the portfolio. Trim ${top.s} (now ${f1(top.w)}%) to bring the sector under ${SECCAP}%.`,test:null});
+  });
+  // 2. Missing or light sectors: add the best-scored stock that passes the trend and risk checks
+  const KEY=["Banks","IT","FMCG","Pharma","Energy","Auto","Infra","Consumer","Metals","Power"];
+  const gaps=KEY.filter(k=>(A.sectors[k]||0)<8);
+  const cand=D.stocks.filter(s=>!A.held.has(s.symbol)&&sc(s.symbol)!=null&&sc(s.symbol)>=60&&above200(s.symbol)&&!flagged(s.symbol)&&closes(s.symbol)&&(dlSecOf(s.symbol)||"")!=="");
+  const used=new Set();
+  gaps.forEach(k=>{
+   const best=cand.filter(s=>dlSecOf(s.symbol)===k&&!used.has(k)).sort((a,b)=>sc(b.symbol)-sc(a.symbol))[0];
+   if(best&&out.length<7){const px=best.price,q=Math.max(1,Math.floor(A.total*0.05/px));used.add(k);
+    out.push({kind:"Add for diversification",text:`${k} is ${f1(A.sectors[k]||0)}% of the portfolio. ${best.symbol} (${best.name||""}) scores ${sc(best.symbol)}/100 and is above its 200-day average.`,test:{s:best.symbol,q,p:px}});}
+  });
+  // 3. Too few stocks
+  if(A.rows.length<NMIN&&out.length<8)out.push({kind:"More stocks",text:`You hold ${A.rows.length} stocks. A spread of ${NMIN} or more reduces single-stock risk. Add a stock from a sector you are not yet in.`,test:null});
+  if(!out.length)out.push({kind:"No change",text:"No structural change is needed by these rules. Keep watching the trend and results dates.",test:null});
+  return out;
+ }
+
+ function range(A){
+  const v=A.R.vol, r1=A.rows.reduce((a,r)=>a+(ret1y(r.s)??0)*r.w,0)/100;
+  if(v==null)return null;
+  return{m1:v/Math.sqrt(12),m3:v/2,ret:r1};
+ }
+
+ function card(){
+  const A=analyse(); if(!A.rows.length)return"";
+  const rec=recs(A), idl=ideas(A), rg=range(A), g=A.grade;
+  const gc=g==="A"?"up":g==="B"?"":g==="C"?"wn":"dn";
+  const strengths=A.parts.filter(p=>p[2]>=70).map(p=>p[0]);
+  const risks=A.parts.filter(p=>p[2]<50).map(p=>p[0]);
+  const top=rec.filter(x=>x.prio==="High")[0]||rec[0];
+  const conclusion=`Portfolio grade ${g} (${A.score}/100). ${strengths.length?"Strong on "+strengths.join(", ").toLowerCase()+". ":""}${risks.length?"Weakest on "+risks.join(", ").toLowerCase()+". ":""}${top?`Most important action: ${top.act.toLowerCase()} ${top.s}.`:""}`;
+  const pill=(t,c)=>`<span class="tag ${c||""}">${t}</span>`;
+  const bar=(p)=>`<div style="display:flex;gap:8px;align-items:center;font-size:13px;margin:5px 0"><span style="width:124px">${p[0]} <span class="k">(${p[1]}%)</span></span><span style="flex:1;height:10px;background:var(--bd);border-radius:5px;overflow:hidden"><span style="display:block;height:100%;width:${p[2].toFixed(0)}%;background:var(${p[2]>=70?"--up":p[2]>=50?"--wn":"--dn"})"></span></span><span style="width:52px;text-align:right">${p[2].toFixed(0)}</span></div><div class="k" style="margin:0 0 6px 132px">${p[3]}</div>`;
+  const recRows=rec.map(x=>`<tr><td style="text-align:left"><b>${esc(x.s)}</b>${x.hasTest?' <span class="tag w">test</span>':""}<div class="k">${esc(x.sec)}</div></td><td>${pill(x.act,x.act==="Add"?"s":(x.act==="Hold"?"":"b"))}</td><td>${x.prio}</td><td>${f1(x.w)}% → ${f1(x.tgt)}%</td><td>${x.dsc==null?"–":x.dsc}</td><td style="text-align:left;white-space:normal;min-width:240px">${x.why.map(esc).join(" ")}</td></tr>`).join("");
+  const ideaRows=idl.map((x,i)=>`<div class="card flat" style="margin:8px 0;padding:10px 12px"><div><b>${esc(x.kind)}</b></div><p class="d" style="margin:4px 0">${esc(x.text)}</p>${x.test?`<button class="chip" onclick="rsTest('${esc(x.test.s)}',${x.test.q},${x.test.p})">Test ${esc(x.test.s)} (${x.test.q} shares at ₹${Math.round(x.test.p)})</button>`:""}</div>`).join("");
+  const rangeTxt=rg?`<table><tr><th style="text-align:left">Horizon</th><th>Typical move (1 standard deviation)</th></tr><tr><td style="text-align:left">1 month</td><td>±${f1(rg.m1)}%</td></tr><tr><td style="text-align:left">3 months</td><td>±${f1(rg.m3)}%</td></tr></table><p class="d" style="margin-top:6px">Last year, the portfolio as it stands would have returned about ${rg.ret>=0?"+":""}${f1(rg.ret)}% (weighted by today's shares). This range shows how much it has moved, not where it will go.</p>`:`<p class="d">Not enough price history to calculate a range.</p>`;
+  return`<div class="card" id="researchcard">
+   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Portfolio research</h3><span class="v ${gc}" style="font-size:26px">Grade ${g}</span></div>
+   <p class="d" style="margin:6px 0 10px">${esc(conclusion)}</p>
+   <div class="two"><div class="card flat"><h4 style="margin-top:0">Health breakdown</h4>${A.parts.map(bar).join("")}</div>
+   <div class="card flat"><h4 style="margin-top:0">What would change this view</h4><ul class="d" style="padding-left:18px;margin:0">
+    <li>A holding closes below its 200-day average: the trend has weakened.</li>
+    <li>A stock gets a red flag in its results or debt: the recommendation becomes exit or reduce.</li>
+    <li>Any sector passes ${SECCAP}% or any stock passes ${CAPV()}%: a size trim is needed.</li>
+    <li>Results season: re-check each holding after its results date.</li></ul></div></div>
+   <h4>Recommendations for each holding</h4><div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Action</th><th>Priority</th><th>Share now → model</th><th>Score</th><th style="text-align:left">Why</th></tr>${recRows}</table></div>
+   <h4>Ideas to redesign the portfolio</h4><p class="d">Each idea is a rule, not a guarantee. Test it first: the stock is added as a test position, so your holdings and the risk table show the effect before you decide.</p>${ideaRows}
+   <h4>Range from last year's prices</h4>${rangeTxt}
+   <div class="callout warn" style="margin-top:10px"><b>No prediction.</b> These are rules and history. No method reliably predicts prices or the next move. Research scores, trends and risk ranges can be wrong. Check results dates, news and your own goals, and speak to a SEBI-registered adviser before acting. Not investment advice.</div>
+  </div>`;
+ }
+ window.rsTest=(s,q,p)=>dsAddRaw(s,q,p);
+ const r0=render;
+ render=function(){r0();if(tab==="My Analysis"&&$("app")&&!$("researchcard")&&window.dsView){const h=card();if(h)$("app").insertAdjacentHTML("beforeend",h)}};
+})();
+render();
+</script>
+<script data-file="ai-selection.js">
+// v76: stock selection from history, current data and chart reading, plus an AI research card.
+// Selection weights are fixed rules chosen by the author. They are NOT yet tested by a backtest on past years.
+// The AI card sends a summary only after you tick the consent box, through the portal's own Worker, which holds the key.
+(()=>{
+ const f1=x=>x==null||!isFinite(x)?"–":Number(x).toFixed(1);
+ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+ const RS={rev:null,season:{},chart:{},result:null,at:null};
+ const sc=s=>{const r=get(s);return r&&r.scores&&r.scores.total!=null?r.scores.total:null};
+ const closes=s=>{const r=get(s);return r&&r.hist&&r.hist.c?r.hist.c:null};
+ const vol=s=>{const c=closes(s);if(!c||c.length<40)return null;const x=[];for(let i=1;i<c.length;i++)x.push(Math.log(c[i]/c[i-1]));const m=x.reduce((a,b)=>a+b,0)/x.length;return Math.sqrt(x.reduce((a,b)=>a+(b-m)*(b-m),0)/(x.length-1))*Math.sqrt(250)*100};
+ async function reversals(){if(RS.rev)return RS.rev;RS.rev={};try{const j=await(await fetch("/reversals.json")).json();(j.rows||[]).forEach(r=>{RS.rev[r.s]=RS.rev[r.s]||{};RS.rev[r.s][r.side]={g:r.g,sc:r.sc}})}catch(e){}return RS.rev}
+ // Seasonality: for the next three calendar months, what happened in each past year (full monthly history)
+ function seasonStats(h){
+  const p=h&&h.monthly;if(!p||p.length<36)return null;
+  const m=new Map();p.forEach(([t,c])=>{if(c>0){const d=new Date(t*1000);m.set(d.getUTCFullYear()*12+d.getUTCMonth(),c)}});
+  const now=new Date(),y0=now.getFullYear(),m0=now.getMonth(),rs=[];
+  for(let y=2000;y<y0;y++){const a=m.get(y*12+m0-1),b=m.get(y*12+m0+2);if(a&&b)rs.push((b/a-1)*100)}
+  if(rs.length<5)return{n:rs.length,up:null,med:null};
+  const up=rs.filter(x=>x>0).length/rs.length*100,med=rs.slice().sort((a,b)=>a-b)[Math.floor(rs.length/2)];
+  return{n:rs.length,up,med};
+ }
+ async function seasonal(s){if(s in RS.season)return RS.season[s];RS.season[s]=null;try{const h=await(await fetch("/api/history/"+encodeURIComponent(s))).json();RS.season[s]=seasonStats(h)}catch(e){RS.season[s]={err:1}}return RS.season[s]}
+ const monthName=new Date().toLocaleString("en-US",{month:"long"});
+ // Scores 0-100 for each factor. Weights add to 100.
+ const W={research:20,trend:15,chart:15,momentum:5,strength:5,risk:10,quality:10,season:20};
+ const NAMES={research:"research score",trend:"trend",chart:"chart reading",momentum:"momentum",strength:"strength vs market",risk:"risk level",quality:"business quality",season:"seasonal history"};
+ function factors(s,rev,seas){
+  const r=get(s),out={};
+  const scv=sc(s);out.research=scv==null?50:clamp(scv,0,100);
+  out.trend=clamp((r&&r.above200?55:20)+clamp(r&&r.ret6m!=null?r.ret6m:0,-10,20)*1.2,0,100);
+  const cg=rev&&rev.bull?rev.bull.g:"",cb=rev&&rev.bear?rev.bear.g:"";
+  let chart=cg==="A"?100:cg==="B"?75:cg==="C"?55:45;if(cb==="A")chart-=35;else if(cb==="B")chart-=15;out.chart=clamp(chart,0,100);
+  const rsi=r&&r.rsi;out.momentum=rsi==null?50:rsi>=50&&rsi<=65?100:rsi>=45&&rsi<=75?70:30;
+  out.strength=clamp(50+((r&&r.relStrength)||0)*5,0,100);
+  const v=vol(s);out.risk=v==null?50:clamp(100-Math.max(0,v-25)*(100/35),0,100);
+  let q=0;if(r&&r.roe!=null&&r.roe>=15)q+=40;else if(r&&r.roe!=null&&r.roe>=10)q+=20;if(r&&r.de!=null&&r.de<=1)q+=30;else if(r&&r.de!=null&&r.de<=2)q+=10;if(r&&r.pe>0&&r.pe<=35)q+=30;else if(r&&r.pe>0&&r.pe<=50)q+=10;out.quality=q;
+  out.season=seas&&seas.up!=null?clamp(0.6*seas.up+0.4*clamp(50+seas.med*5,0,100),0,100):50;
+  return out;
+ }
+ const total=f=>Object.keys(W).reduce((a,k)=>a+W[k]*f[k]/100,0);
+ const why=f=>{const k=Object.keys(W).map(x=>[x,f[x]]).sort((a,b)=>b[1]-a[1]);return"Strongest: "+NAMES[k[0][0]]+" and "+NAMES[k[1][0]]+". Weakest: "+NAMES[k[k.length-1][0]]+"."};
+ async function select(){
+  await reversals();
+  const held=new Set(H.map(h=>h.s));
+  const pool=D.stocks.filter(s=>s.scores&&!s.partial&&!(s.signals||[]).includes("red_flag")&&closes(s.symbol)&&(sc(s.symbol)??0)>=50);
+  // Stage 1: rank without seasonality, to choose which stocks need seasonal history
+  const pre=pool.map(s=>{const f=factors(s.symbol,RS.rev[s.symbol],null);return{s,t:total(f)-W.season*0.5}}).sort((a,b)=>b.t-a.t);
+  const top=pre.slice(0,40);
+  await Promise.all(top.map(x=>seasonal(x.s.symbol)));
+  return top.map(x=>{const seas=RS.season[x.s.symbol];const f=factors(x.s.symbol,RS.rev[x.s.symbol],seas);return{s:x.s.symbol,name:x.s.name||"",sector:dlSecOf(x.s.symbol),total:total(f),f,seas,held:held.has(x.s.symbol),why:why(f)}}).sort((a,b)=>b.total-a.total);
+ }
+ window.selRun=async()=>{RS.busy=1;render();try{RS.result=await select();RS.at=new Date()}catch(e){RS.result=[]}RS.busy=0;render()};
+ // Chart reading for a stock (uses the portal's own chart analysis)
+ window.chartRead=async s=>{RS.chart[s]={loading:1};render();try{const j=await(await fetch("/api/deep/"+encodeURIComponent(s))).json();RS.chart[s]=j&&!j.error?j:{err:1}}catch(e){RS.chart[s]={err:1}}render()};
+ window.chartReadTop=async()=>{const top=(RS.result||[]).slice(0,5);await Promise.all(top.map(x=>chartRead(x.s)))};
+ const tfTxt=x=>x?(x.trend&&x.trend.label)||x.stateLabel||x.state||"–":"–";
+ function chartBox(s){const c=RS.chart[s];if(!c)return"";if(c.loading)return'<p class="k">Reading chart…</p>';if(c.err)return'<p class="k">Chart not available right now.</p>';
+  const bu=c.rev&&c.rev.bull,be=c.rev&&c.rev.bear,pl=c.plan&&c.plan.bull;
+  return`<div class="k" style="white-space:normal">Monthly: ${esc(tfTxt(c.tf&&c.tf.M))} · Weekly: ${esc(tfTxt(c.tf&&c.tf.W))} · Daily: ${esc(tfTxt(c.tf&&c.tf.D))}. Bottom setup: ${bu?esc(bu.grade||"none")+" ("+f1(bu.score)+")":"none"}. Top warning: ${be?esc(be.grade||"none")+" ("+f1(be.score)+")":"none"}.${pl&&pl.trigger?` Trigger ₹${f1(pl.trigger)}, stop ₹${f1(pl.stop)}.`:""}</div>`}
+ const seasonTxt=e=>!e?'<span class="k">loading</span>':e.err||e.up==null?'<span class="k">not enough history</span>':`${f1(e.up)}% of ${e.n} yrs up, median ${e.med>=0?"+":""}${f1(e.med)}%`;
+ function selCard(){
+  const rows=RS.result;
+  const head=`<div class="card" id="selcard"><h3>Stock selection</h3><p class="d">Ranks the scored stocks by research score, trend, chart reading (bottom and top setups), momentum, strength against the market, risk, business quality, and each stock's seasonal history over every year it has. Fixed weights chosen by the author. Not yet tested on past years. Not a prediction.</p><div class="row"><button class="btn" onclick="selRun()" ${RS.busy?"disabled":""}>${RS.busy?"Ranking…":rows?"Re-rank now":"Rank stocks"}</button>${rows&&rows.length?`<button class="chip" onclick="chartReadTop()">Read charts for top 5</button>`:""}</div><p class="k">Seasonal window: the next three months, from ${esc(monthName)}. Weights: research ${W.research}, seasonal ${W.season}, trend ${W.trend}, chart ${W.chart}, risk ${W.risk}, quality ${W.quality}, momentum ${W.momentum}, strength ${W.strength}.</p>`;
+  if(!rows)return head+"</div>";
+  const tbl=rows.slice(0,15).map((x,i)=>`<tr><td style="text-align:left"><b>${i+1}. ${esc(x.s)}</b>${x.held?' <span class="tag s">held</span>':""}<div class="k">${esc(x.sector||"")}</div></td><td><b>${f1(x.total)}</b></td><td>${f1(x.f.research)}</td><td>${f1(x.f.trend)}</td><td>${f1(x.f.chart)}</td><td>${f1(x.f.risk)}</td><td>${f1(x.f.quality)}</td><td style="text-align:left;white-space:normal">${seasonTxt(x.seas)}</td></tr>${i<5?`<tr><td colspan="8" style="text-align:left;white-space:normal">${chartBox(x.s)}<div class="k">${esc(x.why)}</div></td></tr>`:""}`).join("");
+  return head+`<div class="tw" style="margin-top:8px"><table><tr><th style="text-align:left">Stock</th><th>Score</th><th>Research</th><th>Trend</th><th>Chart</th><th>Risk</th><th>Quality</th><th style="text-align:left">Seasonal (next 3 months)</th></tr>${tbl}</table></div><p class="k">Ranked ${new Date(RS.at||Date.now()).toLocaleTimeString()}. The top five show their chart reading after "Read charts for top 5".</p></div>`;
+ }
+ // ---------- AI research card ----------
+ const AIR={ok:false,text:null,busy:false,err:null};
+ window.aiToggle=v=>{AIR.ok=!!v;const b=$("aibtn");if(b)b.disabled=!AIR.ok||AIR.busy};
+ function summaryForAI(){
+  const V=dsView(),rows=V.rows,total=V.total;
+  const holdings=rows.map(r=>{const g=get(r.s)||{},vv=vol(r.s),se=RS.season[r.s];return{symbol:r.s,sector:r.sec,quantity:r.q,price:r.price,value:Math.round(r.val),shareNowPct:+(r.w||0).toFixed(1),modelSharePct:+(r.tgt||0).toFixed(1),researchScore:sc(r.s),above200DayAverage:!!g.above200,return6mPct:g.ret6m==null?null:+g.ret6m,volatilityPct:vv==null?null:+vv.toFixed(1),testPosition:!!r.hasTest,seasonalNext3Months:se&&se.up!=null?{yearsUpPct:+se.up.toFixed(0),yearsCounted:se.n,medianPct:+se.med.toFixed(1)}:null}});
+  const sel=(RS.result||[]).slice(0,10).map((x,i)=>({rank:i+1,symbol:x.s,sector:x.sector,score:+x.total.toFixed(1),factors:Object.fromEntries(Object.keys(W).map(k=>[k,+x.f[k].toFixed(0)]))}));
+  const charts=Object.entries(RS.chart).filter(([k,v])=>v&&!v.loading&&!v.err).map(([k,v])=>({symbol:k,monthly:tfTxt(v.tf&&v.tf.M),weekly:tfTxt(v.tf&&v.tf.W),daily:tfTxt(v.tf&&v.tf.D),bottomSetup:v.rev&&v.rev.bull?{grade:v.rev.bull.grade,score:v.rev.bull.score}:null,topWarning:v.rev&&v.rev.bear?{grade:v.rev.bear.grade,score:v.rev.bear.score}:null}));
+  const sectors={};rows.forEach(r=>sectors[r.sec]=+((sectors[r.sec]||0)+r.w).toFixed(1));
+  const R=V.risk||{};
+  return{asOf:new Date().toISOString().slice(0,10),portfolioValue:Math.round(total),holdings,sectorSharePct:sectors,risk:{largestPositionPct:R.top1!=null?+R.top1.toFixed(1):null,top5Pct:R.top5!=null?+R.top5.toFixed(1):null,effectiveStocks:R.effN!=null?+R.effN.toFixed(1):null,largestSectorPct:R.secTop!=null?+(R.secTop*100).toFixed(1):null,annualVolatilityPct:R.vol!=null?+R.vol.toFixed(1):null,worstFallPct:R.dd!=null?+R.dd.toFixed(1):null},limits:{maxStockPct:+ls("dl_cap")||9,maxSectorPct:30},stockSelectionTop10:sel,chartReadings:charts,rulesNote:"Selection weights and rules are fixed by the app author and are not yet backtested."};
+ }
+ window.aiAsk=async()=>{
+  if(!AIR.ok||AIR.busy)return;
+  AIR.busy=true;AIR.err=null;AIR.text=null;render();
+  let pass=sessionStorage.getItem("dl_ai_pass")||"";
+  for(let attempt=0;attempt<2;attempt++){
+   try{
+    const r=await fetch("/api/ai/research",{method:"POST",headers:{"content-type":"application/json",...(pass?{"x-passcode":pass}:{})},body:JSON.stringify({summary:summaryForAI(),question:(($("aiq")&&$("aiq").value)||"").slice(0,400)})});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===401&&attempt===0){pass=prompt("This AI feature asks for a passcode set by the site owner.")||"";if(!pass){AIR.err="Passcode needed.";break}sessionStorage.setItem("dl_ai_pass",pass);continue}
+    if(!r.ok){AIR.err=j.error||"The AI service is not available.";break}
+    AIR.text=j.text;break;
+   }catch(e){AIR.err="Could not reach the site server. Check your connection.";break}
+  }
+  AIR.busy=false;render();
+ };
+ function aiCard(){
+  const can=dsView().rows.length>0;
+  const out=AIR.busy?'<p class="k">Asking the AI…</p>':AIR.err?`<div class="callout bad">${esc(AIR.err)}</div>`:AIR.text?`<div class="card flat" style="white-space:pre-wrap;line-height:1.5;font-size:14px">${esc(AIR.text)}</div>`:"";
+  return`<div class="card" id="aicard"><h3>AI research</h3><p class="d">Ask a cloud AI to review your portfolio, the test positions, the selection ranking and the chart readings, and suggest a redesign. The AI sees only the summary below. Its answer is not a forecast.</p>
+  <label style="flex-direction:row;align-items:flex-start;gap:8px;font-size:13px"><input type="checkbox" style="width:auto;margin-top:3px" ${AIR.ok?"checked":""} onchange="aiToggle(this.checked)"> I agree to send this summary (my holdings, sizes, sector shares and scores; no name, no login) to the AI service for this one answer.</label>
+  <label class="k" style="display:block;margin-top:8px">Optional question<input id="aiq" placeholder="e.g. Which two holdings should I replace first?" style="width:100%"></label>
+  <div class="row" style="margin-top:8px"><button id="aibtn" class="btn" ${AIR.ok&&can&&!AIR.busy?"":"disabled"} onclick="aiAsk()">Ask AI for a redesign</button></div>
+  ${out}
+  <details style="margin-top:10px"><summary>See exactly what would be sent</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto">${esc(JSON.stringify(summaryForAI(),null,1).slice(0,6000))}</pre></details>
+  <p class="k" style="margin-top:8px">The AI key stays on the server. Requests are limited per minute and per day. Educational research only, not investment advice.</p></div>`;
+ }
+ const r0=render;
+ render=function(){r0();if(tab==="My Analysis"&&$("app")&&window.dsView&&!$("selcard")){$("app").insertAdjacentHTML("beforeend",selCard());$("app").insertAdjacentHTML("beforeend",aiCard())}};
+})();
+render();
 </script>
 </body>
 </html>
