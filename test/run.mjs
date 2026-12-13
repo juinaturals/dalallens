@@ -259,9 +259,12 @@ async function browserChecks(url) {
     const badges = await page.locator(".mx2-badge").count();
     ok(badges >= 5, name + ": date badges shown (" + badges + ")");
     await page.getByRole("button", { name: "Actions", exact: true }).click();
-    ok(await page.locator('[data-sec="Actions"]').isVisible(), name + ": Actions section opens");
+    // The page redraws on the next frame after a click, so wait for the section instead of checking at once.
+    let actionsOpen = true;
+    try { await page.locator('[data-sec="Actions"]').waitFor({ state: "visible", timeout: 5000 }); } catch (e) { actionsOpen = false; }
+    ok(actionsOpen, name + ": Actions section opens");
     ok(await page.locator('[data-sec="Overview"]').isHidden(), name + ": Overview hides when Actions is open");
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    // The holdings rows live in the Actions section, so stay there for the side-panel checks.
     const rows = page.locator("#mxlist summary");
     if ((await rows.count()) > 0) {
       await rows.first().click();
@@ -272,6 +275,7 @@ async function browserChecks(url) {
       await page.getByRole("button", { name: "Close", exact: true }).click();
       ok(await page.locator("#mx2-panel").isHidden(), name + ": side panel closes");
     } else ok(false, name + ": no holdings rows to open the side panel");
+    await page.getByRole("button", { name: "Overview", exact: true }).click();
     await page.screenshot({ path: "smoke-output/" + name + "-overview.png", fullPage: true });
     await page.close();
   }
