@@ -197,7 +197,16 @@ async function liveChecks(base) {
   const getJ = async (p) => { const r = await fetch(base + p); if (!r.ok) throw new Error(p + " returned " + r.status); return r.json(); };
   const step = async (name, fn) => { try { await fn(); } catch (e) { ok(false, name + ": " + e.message); } };
   await step("health", async () => { const h = await getJ("/api/health"); ok(h.ok === true && typeof h.marketOpen === "boolean", "/api/health reports ok and marketOpen"); });
-  await step("NSE prices", async () => { const j = await getJ("/api/nse/ltp?symbols=TCS,INFY"); ok(typeof j.at === "string" && j.at.length > 0, "/api/nse/ltp has a timestamp"); ok(j.quotes && j.quotes.TCS > 0 && j.quotes.INFY > 0, "/api/nse/ltp gives numeric prices for TCS and INFY"); });
+  await step("NSE prices", async () => {
+    const r = await fetch(base + "/api/nse/ltp?symbols=TCS,INFY");
+    const text = await r.text();
+    let j; try { j = JSON.parse(text); } catch (e) { ok(false, "/api/nse/ltp is not JSON: " + text.slice(0, 200)); return; }
+    ok(typeof j.at === "string" && j.at.length > 0, "/api/nse/ltp has a timestamp");
+    const good = j.quotes && j.quotes.TCS > 0 && j.quotes.INFY > 0;
+    ok(good, "/api/nse/ltp gives numeric prices for TCS and INFY");
+    if (j.missing) console.log("      rows from NSE: " + j.rows + ", symbols not priced: " + (j.missing.join(", ") || "none"));
+    if (!good) console.log("      raw response (first 300 characters): " + text.slice(0, 300));
+  });
   await step("indices", async () => { const j = await getJ("/api/quotes?symbols=TCS"); ok(j && typeof j === "object", "/api/quotes returns an object"); console.log("      keys: " + Object.keys(j).join(", ")); });
   await step("Nifty history", async () => { const j = await getJ("/api/nifty"); ok(Array.isArray(j.t) && Array.isArray(j.c) && j.t.length === j.c.length && j.t.length > 100, "/api/nifty has matching t and c arrays"); ok(j.t.at(-1) < 4102444800, "/api/nifty times are in seconds"); });
   await step("macro", async () => { const j = await getJ("/api/macro"); for (const k of ["dollar", "yield", "brent", "gold", "inr"]) ok(Array.isArray(j[k] && j[k].c) && Array.isArray(j[k] && j[k].t) && j[k].c.length > 20, "/api/macro " + k + " has closes with dates"); });
@@ -210,7 +219,7 @@ async function liveChecks(base) {
 // ---------- browser test on desktop and phone sizes (npm run test:browser -- <site>) ----------
 async function browserChecks(url) {
   let pw;
-  try { pw = await import("playwright"); } catch (e) { console.log("SKIPPED browser test: run npm install and npx playwright install chromium"); return 1; }
+  try { pw = await import("playwright"); } catch (e) { console.log("FAIL browser test not run: Playwright is missing. Run: npm install && npx playwright install --with-deps chromium"); return 1; }
   const { mkdirSync } = await import("node:fs");
   mkdirSync("smoke-output", { recursive: true });
   let bad = 0; const errs = [];
