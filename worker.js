@@ -317,6 +317,11 @@ async function dailyKey(name, max) {
 const AI_KEY_NAME = { anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY" };
 function aiProvider(env) { const p = String(env.AI_PROVIDER || "anthropic").toLowerCase(); return AI_KEY_NAME[p] ? p : "anthropic"; }
 // One call for either provider. Returns { text, model } or { error, status }.
+async function aiError(r) {
+  const j = await r.json().catch(() => ({}));
+  const why = String((j.error && j.error.message) || "no detail").slice(0, 200);
+  return { error: "AI service error " + r.status + ": " + why, status: 502 };
+}
 async function callAI(env, system, userText) {
   const provider = aiProvider(env);
   if (provider === "gemini") {
@@ -328,10 +333,10 @@ async function callAI(env, system, userText) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: userText }] }],
-        generationConfig: { maxOutputTokens: 2000, temperature: 0.4 },
+        generationConfig: { maxOutputTokens: 8000, temperature: 0.4 },
       }),
-    }, 60000);
-    if (!r.ok) return { error: "The AI service did not answer. Try again later.", status: 502 };
+    }, 90000);
+    if (!r.ok) return aiError(r);
     const j = await r.json().catch(() => ({}));
     const text = (((j.candidates || [])[0] || {}).content || {}).parts || [];
     return { text: text.map((p) => p.text || "").join("").trim(), model };
@@ -340,9 +345,9 @@ async function callAI(env, system, userText) {
   const r = await ft("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 2000, system, messages: [{ role: "user", content: userText }] }),
-  }, 60000);
-  if (!r.ok) return { error: "The AI service did not answer. Try again later.", status: 502 };
+    body: JSON.stringify({ model, max_tokens: 8000, system, messages: [{ role: "user", content: userText }] }),
+  }, 90000);
+  if (!r.ok) return aiError(r);
   const j = await r.json().catch(() => ({}));
   return { text: (j.content || []).map((x) => x.text || "").join("").trim(), model };
 }
@@ -359,7 +364,9 @@ async function aiResearch(rq, env, ip) {
   const summary = b && b.summary;
   if (!summary || typeof summary !== "object" || Array.isArray(summary)) return R({ error: "No summary was sent." }, 400);
   const body = JSON.stringify(summary).slice(0, 40000), q = typeof b.question === "string" ? b.question.slice(0, 400) : "";
-  const res = await callAI(env, AI_SYSTEM, "Portfolio summary (JSON):\n" + body + (q ? "\n\nUser question: " + q : ""));
+  let res;
+  try { res = await callAI(env, AI_SYSTEM, "Portfolio summary (JSON):\n" + body + (q ? "\n\nUser question: " + q : "")); }
+  catch (e) { return R({ error: "The AI service took too long or could not be reached. Try a shorter question." }, 504); }
   if (res.error) return R({ error: res.error }, res.status || 502);
   if (!res.text) return R({ error: "The AI service returned an empty answer. It may have declined this request; try rephrasing the question." }, 502);
   return R({ text: res.text.slice(0, 12000), provider, model: res.model, at: new Date().toISOString() });
@@ -548,6 +555,18 @@ export default {
         }, (v) => !!v);
         if (out.notFound) return R({ error: sym + " is not in NSE's equity list. It may be a bond, another series, or delisted." }, 404, "public, max-age=300");
         return R(out, 200, "public, max-age=30");
+      } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
+    }
+
+    // NSE near-live prices (1 to 3 minutes delayed) for a list of symbols, from one cached market list.
+    if (p === "/api/nse/ltp") {
+      const want = new Set((url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 100));
+      if (limited("n" + ip, 60)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try {
+        const all = await cached("nseall", isOpen() ? 60 : 900, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length));
+        const quotes = {};
+        for (const x of all.stocks) if (want.has(x.s) && x.p > 0 && (!quotes[x.s] || x.ser === "EQ")) quotes[x.s] = x.p;
+        return R({ at: all.at, quotes }, 200, "public, max-age=30");
       } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 
