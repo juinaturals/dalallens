@@ -63,8 +63,8 @@ const B4 = { L: [
 ] };
 const cald = new Map([["CCC", "2026-12-16"], ["DDD", "2026-12-25"]]);
 const al = P.alertsFor(B4, cald, day);
-check(al.some((a) => a.s === "AAA" && a.sev === 1 && a.text.includes("Below exit level")), "price below exit level raises a sev-1 alert");
-check(al.some((a) => a.s === "BBB" && a.text.includes("Within 3%")), "price within 3% of exit raises a near alert");
+check(al.some((a) => a.s === "AAA" && a.sev === 1 && a.text.includes("Warning: below exit level")), "price below exit level raises a sev-1 alert");
+check(al.some((a) => a.s === "BBB" && a.text.includes("Warning: within 3%")), "price within 3% of exit raises a near alert");
 check(al.some((a) => a.s === "CCC" && a.text.includes("in 3 days")), "results due in 3 days raises an alert");
 check(!al.some((a) => a.s === "DDD"), "results 12 days away raise no alert");
 check(!al.some((a) => a.s === "CCC" && a.key.startsWith("exit")), "no exit alert when price is above the level");
@@ -133,13 +133,61 @@ check(P.ageDays(undefined, Date.now()) === null, "missing fundamentals date give
 const myx = readFileSync(join(here, "../public/myx.js"), "utf8");
 const mx2src = readFileSync(join(here, "../public/mx2.js"), "utf8");
 const hook = myx.match(/window\.mxInternals=\{([^}]*)\}/);
-const exposed = hook ? hook[1].split(",").map((t) => t.trim()) : [];
+const exposed = hook ? hook[1].split(",").map((t) => t.trim().split(":")[0]) : [];
 const used = [...new Set([...mx2src.matchAll(/(?:m|eng\(\))\.([a-zA-Z]+)\(/g)].map((x) => x[1]))];
 for (const fn of used) check(exposed.includes(fn), `engine function ${fn} is exposed to mx2.js`);
 const page = readFileSync(join(here, "../public/index.html"), "utf8") + myx;
 for (const fn of new Set([...mx2src.matchAll(/window\.(mx[A-Za-z]+)\(/g)].map((x) => x[1]))) {
   check(new RegExp("window\\." + fn + "\\s*=").test(page), `window.${fn} exists for the onclick handlers`);
 }
+
+
+// ---- v89: alert conflict is stated, not hidden ----
+const Bc = { L: [{ h: { s: "ABCD" }, act: "HOLD", s: { price: 108 }, stop: 115, w: 5 }] };
+const ac = P.alertsFor(Bc, null, day);
+check(ac[0] && ac[0].text.includes("No automatic sale"), "exit breach is stated as a warning with no automatic sale");
+
+
+// ---- batch G: gold dip ladder and macro readings ----
+const gl = P.goldLadder(92, 100, [5, 10, 15], []);
+check(P.goldLadder(92, 100, [5, 10, 15], []).hit.map((h) => h.pct).join() === "5", "at 92 only the 5% rung (at 95) is reached; the 10% rung is at 90");
+check(P.goldLadder(89, 100, [5, 10, 15], []).hit.map((h) => h.pct).join() === "5,10", "at 89 both the 5% and 10% rungs are reached");
+check(P.goldLadder(92, 100, [5, 10, 15], []).next.pct === 5, "next add level is the 5% rung when nothing is bought yet");
+check(P.goldLadder(89, 100, [5, 10, 15], [10]).hit.map((h) => h.pct).join() === "5", "a rung already bought is not reached again");
+check(P.rearm(94, 100, [10], [10]).length === 1, "rung stays used before a 5% recovery");
+check(P.rearm(96, 100, [10], [10]).length === 0, "rung re-arms after 5% recovery above its level (96 >= 90 x 1.05)");
+const mr = P.macroReadings({ dollar: { c: [100, 103] }, yield: { c: [4.0, 4.5] }, brent: { c: [80, 80] }, inr: { c: [85, 85] }, gold: { c: [1, 1] } }, 1);
+const eff = (f) => (mr.find((r) => r.factor.startsWith(f)) || {}).effect;
+check(eff("US dollar") === "headwind", "dollar up 3% reads as a headwind for gold");
+check(eff("US 10-year") === "headwind", "yield up 0.5 points reads as a headwind");
+check(eff("Brent") === "neutral", "flat oil is neutral");
+check(P.trendOf([1, 2, 4], 1) === 100, "trend over one session is the change between the last two closes");
+check(P.trendOf([1], 5) === null, "not enough data gives no trend");
+
+
+// ---- v92: one scorecard, warning-only exits, gold sized from the whole portfolio ----
+const cc = P.combinedCalls([{ d: "2026-01-02", s: "AAA", act: "TOP UP", price: 10 }],
+  [{ type: "Add", s: "BBB", price: 20, at: Date.parse("2026-01-01T10:00:00Z") },
+   { type: "Idea", s: "CCC", price: 5, at: Date.parse("2026-01-03T10:00:00Z") },
+   { type: "Early", s: "DDD", price: 0, at: Date.parse("2026-01-04T10:00:00Z") },
+   { type: "EXIT", s: "EEE", price: 30, at: Date.parse("2026-01-05T10:00:00Z") }]);
+check(cc.length === 4 && cc[0].s === "BBB" && cc[0].src === "ideas", "Ideas calls join the journal, sorted by date");
+check(cc.find((e) => e.s === "EEE").act === "EXIT" && cc.find((e) => e.s === "CCC").act === "TOP UP", "Ideas types map to buy and sell actions");
+check(!cc.some((e) => e.s === "DDD"), "Ideas calls with no price are skipped");
+check(P.goldGap(1000000, 60000, 10) === 40000, "gap to a 10% target on 10 lakh with 0.6 lakh gold is 40,000");
+check(P.goldGap(1000000, 150000, 10) === 0, "gold above target gives no gap");
+check(P.goldRungAmount(40000, 3, false, 0) === 40000 / 3, "gap is split evenly across three rungs");
+check(P.goldRungAmount(40000, 3, true, 2) === (40000 / 3) / 2, "two headwinds halve each rung");
+
+
+// ---- A2: date badges ----
+const now9 = Date.parse("2026-12-13T12:00:00+05:30");
+check(P.ageLabel(now9 - 3 * 864e5, now9) === "3 days old", "a timestamp three days back reads '3 days old'");
+check(P.ageLabel(now9, now9) === "today", "the same moment reads 'today'");
+check(P.ageLabel(0, now9) === "date unknown", "a missing date reads 'date unknown'");
+check(P.asOfDate(Date.parse("2026-12-11T12:58:00+05:30")) === "2026-12-11", "the date shown is the IST calendar date");
+check(P.parseNseAt("2026-12-13T13:55:00+05:30 IST") > 0, "NSE timestamp with ' IST' suffix is read");
+check(P.parseNseAt("") === 0, "an empty NSE timestamp gives no date");
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
 process.exit(fails ? 1 : 0);

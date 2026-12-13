@@ -33,6 +33,9 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["pho
   check(await page.locator("#mx2 h3", { hasText: "Data freshness" }).count() > 0, `${name}: data freshness card`);
   check(await page.locator("#mx2 h3", { hasText: "Goal" }).count() > 0, `${name}: goal card`);
   check(await page.locator("#mx2 h3", { hasText: "Call scorecard" }).count() > 0, `${name}: call scorecard card`);
+  check(await page.locator("#mx2 h3", { hasText: "Gold factors" }).count() > 0, `${name}: gold factors card`);
+  const badges = await page.locator(".mx2-badge").count();
+  check(badges >= 5, `${name}: date badges shown (${badges} found)`);
 
   await page.getByRole("button", { name: "Actions", exact: true }).click();
   check(await page.locator('[data-sec="Actions"]').isVisible(), `${name}: Actions section opens`);
