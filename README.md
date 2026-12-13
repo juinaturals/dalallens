@@ -130,3 +130,16 @@ Edit `universe.csv` (`symbol,name,sector`, NSE symbols without `.NS`). Anyone ca
 ## Next ideas
 
 KV-backed login so portfolios sync across devices, price alerts to WhatsApp or Telegram (same pattern as your OTP code), NSE bulk and block deals, FII/DII flows, signal backtesting.
+
+## AI research (optional)
+
+The My Analysis tab can ask an AI model to review your portfolio. The key is kept on the server, never in the browser.
+
+- `AI_PROVIDER` (variable, optional): `anthropic` (default) or `gemini`.
+- `ANTHROPIC_API_KEY` (secret, needed when AI_PROVIDER is `anthropic`): your Anthropic API key. Add it with `npx wrangler secret put ANTHROPIC_API_KEY`.
+- `GEMINI_API_KEY` (secret, needed when AI_PROVIDER is `gemini`): your Google Gemini API key. Add it with `npx wrangler secret put GEMINI_API_KEY`.
+- `AI_PASSCODE` (secret, recommended): a passcode the site asks for once per browser session, so strangers cannot spend your key. If not set, `OCR_PASSCODE` is used.
+- `AI_MODEL` (variable, optional): model name. Defaults: `claude-sonnet-5-5` for Anthropic, `gemini-2.5-flash` for Gemini.
+- `AI_DAILY_CAP` (variable, optional): maximum AI answers per day across all visitors. Default 40.
+
+Each request sends only the summary shown under "See exactly what would be sent" in My Analysis, and only after the user ticks the consent box.

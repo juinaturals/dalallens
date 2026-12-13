@@ -305,6 +305,66 @@ async function ocr(rq, env, ip) {
   return R({ holdings });
 }
 
+// ---------- AI research (same ANTHROPIC_API_KEY secret as the screenshot reader; sends only the summary the user chose to share) ----------
+const AI_SYSTEM = "You are a careful equity research assistant for an Indian retail investor (NSE). You receive a compact JSON summary of the user's portfolio, test positions, rule-based scores, chart readings, seasonal statistics and risk figures, all computed by the app. Use only the numbers in the JSON. Do not invent prices, news or figures, and say clearly when data is missing. Give: (1) an honest assessment of the portfolio; (2) concrete redesign suggestions (keep, add, trim or exit), each with its reason and the data it rests on; (3) what would change your view; (4) how reliable the seasonal and chart evidence is, given short samples and past patterns often failing. You cannot predict prices. Never promise returns. Write in plain English for a retail investor, under 700 words, with short headings. End with: Educational research only, not investment advice. Confirm with a SEBI-registered adviser before acting.";
+async function dailyKey(name, max) {
+  const c = caches.default, k = new Request("https://dalallens.cache/" + name + "-day-" + new Date().toISOString().slice(0, 10)), h = await c.match(k), n = h ? +(await h.text()) || 0 : 0;
+  if (n >= max) return true;
+  await c.put(k, new Response(String(n + 1), { headers: { "cache-control": "public, max-age=86400" } }));
+  return false;
+}
+// Which AI service to use: AI_PROVIDER = "anthropic" (default) or "gemini". The matching key must be a secret.
+const AI_KEY_NAME = { anthropic: "ANTHROPIC_API_KEY", gemini: "GEMINI_API_KEY" };
+function aiProvider(env) { const p = String(env.AI_PROVIDER || "anthropic").toLowerCase(); return AI_KEY_NAME[p] ? p : "anthropic"; }
+// One call for either provider. Returns { text, model } or { error, status }.
+async function callAI(env, system, userText) {
+  const provider = aiProvider(env);
+  if (provider === "gemini") {
+    const model = env.AI_MODEL || "gemini-2.5-flash";
+    // The key goes in a header, not the URL, so it is not written into logs.
+    const r = await ft("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+      method: "POST",
+      headers: { "x-goog-api-key": env.GEMINI_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: userText }] }],
+        generationConfig: { maxOutputTokens: 2000, temperature: 0.4 },
+      }),
+    }, 60000);
+    if (!r.ok) return { error: "The AI service did not answer. Try again later.", status: 502 };
+    const j = await r.json().catch(() => ({}));
+    const text = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+    return { text: text.map((p) => p.text || "").join("").trim(), model };
+  }
+  const model = env.AI_MODEL || "claude-sonnet-5-5";
+  const r = await ft("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: 2000, system, messages: [{ role: "user", content: userText }] }),
+  }, 60000);
+  if (!r.ok) return { error: "The AI service did not answer. Try again later.", status: 502 };
+  const j = await r.json().catch(() => ({}));
+  return { text: (j.content || []).map((x) => x.text || "").join("").trim(), model };
+}
+async function aiResearch(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const provider = aiProvider(env), keyName = AI_KEY_NAME[provider];
+  if (!env[keyName]) return R({ error: "AI research is not switched on yet. The owner must add the " + keyName + " secret (and set AI_PROVIDER to " + provider + ")." }, 501);
+  const want = env.AI_PASSCODE || env.OCR_PASSCODE;
+  if (want && !safeEq(rq.headers.get("x-passcode") || "", String(want))) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (+rq.headers.get("content-length") > 60000) return R({ error: "The summary is too large." }, 413);
+  if (limited("ai" + ip, 4)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  if (await dailyKey("ai", +env.AI_DAILY_CAP || 40)) return R({ error: "Daily AI limit reached. Try tomorrow." }, 429);
+  const b = await rq.json().catch(() => null);
+  const summary = b && b.summary;
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) return R({ error: "No summary was sent." }, 400);
+  const body = JSON.stringify(summary).slice(0, 40000), q = typeof b.question === "string" ? b.question.slice(0, 400) : "";
+  const res = await callAI(env, AI_SYSTEM, "Portfolio summary (JSON):\n" + body + (q ? "\n\nUser question: " + q : ""));
+  if (res.error) return R({ error: res.error }, res.status || 502);
+  if (!res.text) return R({ error: "The AI service returned an empty answer. It may have declined this request; try rephrasing the question." }, 502);
+  return R({ text: res.text.slice(0, 12000), provider, model: res.model, at: new Date().toISOString() });
+}
+
 // ---------- News (Google News RSS, keyword scoring) ----------
 const POS = /\b(surges?|jumps?|rall(y|ies)|gains?|soars?|beats?|wins?|bags?|upgrades?|record|buyback|bonus|dividend|approval|rises?)\b/gi;
 const NEG = /\b(falls?|drops?|plunges?|slumps?|crash(es)?|miss(es)?|downgrades?|probe|fraud|penalty|raid|loss|resigns?|default|ban|sinks?|tanks?)\b/gi;
@@ -358,6 +418,7 @@ export default {
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(rq);
     const ip = rq.headers.get("cf-connecting-ip") || "x";
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
+    if (p === "/api/ai/research") return aiResearch(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
     if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b2", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE });
