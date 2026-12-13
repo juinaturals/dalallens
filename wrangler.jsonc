@@ -3,6 +3,9 @@
   "main": "worker.js",
   "keep_vars": true,
   "compatibility_date": "2025-11-22",
+  "vars": {
+    "AI_PROVIDER": "gemini"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
