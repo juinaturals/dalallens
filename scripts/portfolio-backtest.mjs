@@ -1,0 +1,244 @@
+// Batch B: tests the portfolio rules this app uses for Buy, Hold, Trim and Exit, over history.
+//   node scripts/portfolio-backtest.mjs     -> writes public/portfolio-backtest.json (needs internet)
+// The engine (runBacktest) is pure and is imported by test/test_portfolio_backtest.mjs.
+//
+// What is tested, and what is not:
+//   TESTED (trend and chart only, computed point-in-time with public/engine.js on the history up to each decision):
+//     SELL ALL  : weekly AND monthly trend down (the trend-based EXIT rule in the README).
+//     TRIM 1/3  : weekly trend down AND top-reversal grade A or B (the REDUCE rule in myx.js).
+//     BUY       : weekly AND monthly trend up, strongest six-month return first (a point-in-time stand-in for "healthy").
+//     HOLD      : anything else.
+//   NOT TESTED: business score, results warnings, valuation, sector caps and the target-weight tiers. The app keeps only
+//     today's fundamentals, not past ones, so these cannot be replayed honestly. The report says so.
+//
+// Timing: decisions are taken every `rebalanceEvery` trading days using only data up to that day. Each decision is
+// carried out at the close of the NEXT decision day. Costs are charged on every buy and sell.
+import { readFile, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+import "../public/engine.js";
+
+export const DEFAULTS = {
+  maxPositions: 10,
+  rebalanceEvery: 5,      // trading days between decisions (about one week)
+  warmup: 260,            // bars needed before the first decision (about one year: the monthly trend needs it)
+  costs: { buyBps: 20, sellBps: 30 },   // assumptions: brokerage, STT, exchange fees, slippage. Set your own.
+  costMultiplier: 1,
+  riskFree: 0.065,
+  trimFraction: 1 / 3,
+};
+
+// Pure rule. dirs: { W, M } trend directions from -2 (strong down) to +2 (strong up). bear: top-reversal grade or "".
+export function decide({ held, dirs, bear }) {
+  if (held) {
+    if (dirs.W <= -1 && dirs.M <= -1) return "SELL_ALL";
+    if (dirs.W <= -1 && (bear === "A" || bear === "B")) return "TRIM";
+    return "HOLD";
+  }
+  if (dirs.W >= 1 && dirs.M >= 1) return "BUY";
+  return "NONE";
+}
+
+export function metrics(eq, dates, rf) {
+  if (!eq || eq.length < 3) return null;
+  const years = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / (365.25 * 864e5);
+  const rets = []; for (let i = 1; i < eq.length; i++) rets.push(eq[i] / eq[i - 1] - 1);
+  const m = rets.reduce((a, b) => a + b, 0) / rets.length;
+  const sd = Math.sqrt(rets.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, rets.length - 1));
+  const vol = sd * Math.sqrt(252);
+  const cagr = years > 0 ? Math.pow(eq.at(-1) / eq[0], 1 / years) - 1 : 0;
+  let pk = -Infinity, dd = 0; for (const v of eq) { pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); }
+  return {
+    totalReturnPct: +((eq.at(-1) / eq[0] - 1) * 100).toFixed(1),
+    cagrPct: +(cagr * 100).toFixed(2),
+    volPct: +(vol * 100).toFixed(2),
+    sharpe: vol > 0 ? +((cagr - rf) / vol).toFixed(2) : null,
+    maxDrawdownPct: +(dd * 100).toFixed(1),
+    years: +years.toFixed(2),
+  };
+}
+
+// stocks: { SYM: { t:[unix seconds], o, h, l, c, v } } (each sorted, own history). bench: { t, c } for the Nifty.
+// Trading days are the Nifty's days. A stock acts only on a day it has a close.
+export function runBacktest(input, options = {}) {
+  const o = { ...DEFAULTS, ...options, costs: { ...DEFAULTS.costs, ...(options.costs || {}) } };
+  const day = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+  const dates = input.bench.t.map(day);
+  const n = dates.length;
+  const buyCost = (o.costs.buyBps * o.costMultiplier) / 1e4, sellCost = (o.costs.sellBps * o.costMultiplier) / 1e4;
+
+  // per stock: index of each master day -> its own bar, and forward-filled close for valuation
+  const syms = Object.keys(input.stocks).sort();
+  const barOf = {}, fwd = {};
+  for (const s of syms) {
+    const S = input.stocks[s], m = new Map();
+    S.t.forEach((ts, i) => m.set(day(ts), i));
+    barOf[s] = dates.map((d) => (m.has(d) ? m.get(d) : null));
+    const f = new Array(n).fill(null); let last = null;
+    for (let i = 0; i < n; i++) { const b = barOf[s][i]; if (b != null) last = S.c[b]; f[i] = last; }
+    fwd[s] = f;
+  }
+
+  const benchFwd = []; { let last = null; for (let i = 0; i < n; i++) { if (input.bench.c[i] != null) last = input.bench.c[i]; benchFwd.push(last); } }
+  const decisionDays = []; for (let d = o.warmup; d < n; d += o.rebalanceEvery) decisionDays.push(d);
+  const startDay = decisionDays[0] ?? n;
+
+  let cash = 100;
+  const pos = new Map();        // sym -> { shares, buyPrice, buyDay, peak }
+  let pending = [];             // decided at the previous decision day
+  const trades = [], counts = { SELL_ALL: 0, TRIM: 0, BUY: 0, HOLD: 0, NONE: 0 };
+  const equity = new Array(n).fill(null), held = new Array(n).fill(0);
+  let turnover = 0;
+
+  const mark = (i) => { let v = cash; for (const [s, p] of pos) v += p.shares * (fwd[s][i] ?? p.buyPrice); return v; };
+
+  const decisionSet = new Set(decisionDays);
+  for (let d = 0; d < n; d++) {
+    if (decisionSet.has(d)) {
+    // 1. carry out last decision's orders at today's close
+    for (const ord of pending) {
+      const b = barOf[ord.sym][d]; if (b == null) continue;
+      const px = input.stocks[ord.sym].c[b];
+      if (ord.kind === "SELL_ALL" || ord.kind === "TRIM") {
+        const p = pos.get(ord.sym); if (!p) continue;
+        const sh = ord.kind === "SELL_ALL" ? p.shares : p.shares * o.trimFraction;
+        cash += sh * px * (1 - sellCost); turnover += sh * px;
+        trades.push({ sym: ord.sym, buyDate: dates[p.buyDay], sellDate: dates[d], kind: ord.kind, ret: +(((px * (1 - sellCost)) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: d - p.buyDay });
+        if (ord.kind === "SELL_ALL") pos.delete(ord.sym); else p.shares -= sh;
+      }
+    }
+    const buys = pending.filter((x) => x.kind === "BUY");
+    for (const ord of buys) {
+      if (pos.size >= o.maxPositions || pos.has(ord.sym)) continue;
+      const b = barOf[ord.sym][d]; if (b == null) continue;
+      const px = input.stocks[ord.sym].c[b];
+      const slot = mark(d) / o.maxPositions, spend = Math.min(cash, slot);
+      const sh = spend / (px * (1 + buyCost)); if (!(sh > 0)) continue;
+      cash -= sh * px * (1 + buyCost); turnover += sh * px;
+      pos.set(ord.sym, { shares: sh, buyPrice: px, buyDay: d, peak: px });
+    }
+    pending = [];
+
+    // 2. decide for the next period, using only history up to today
+    const cands = [];
+    for (const s of syms) {
+      const b = barOf[s][d]; if (b == null) continue;
+      const prefix = (k) => ({ t: input.stocks[s].t.slice(0, k), o: input.stocks[s].o.slice(0, k), h: input.stocks[s].h.slice(0, k), l: input.stocks[s].l.slice(0, k), c: input.stocks[s].c.slice(0, k), v: input.stocks[s].v.slice(0, k) });
+      if (b + 1 < o.warmup) continue;
+      const a = globalThis.Engine.analyse(prefix(b + 1));
+      if (!a || !a.ctx) continue;
+      const dirs = { W: a.ctx.dirs.W, M: a.ctx.dirs.M }, bear = (a.rev && a.rev.bear && a.rev.bear.grade) || "";
+      const isHeld = pos.has(s);
+      const k = decide({ held: isHeld, dirs, bear });
+      counts[k]++;
+      if (k === "SELL_ALL" || k === "TRIM") pending.push({ kind: k, sym: s });
+      if (k === "BUY") cands.push({ sym: s, ret6m: a.ret6m ?? -Infinity });
+      if (isHeld) { const p = pos.get(s); p.peak = Math.max(p.peak, input.stocks[s].c[b]); }
+    }
+    cands.sort((x, y) => y.ret6m - x.ret6m || (x.sym < y.sym ? -1 : 1));
+    const slots = Math.max(0, o.maxPositions - pos.size);
+    for (const c of cands.slice(0, slots)) pending.push({ kind: "BUY", sym: c.sym });
+    }
+    // mark the book at the end of this day, using the positions held on this day only
+    if (d >= startDay) { equity[d] = mark(d); held[d] = pos.size; }
+  }
+
+  // open positions are marked at the end (shown, not hidden)
+  for (const [s, p] of pos) trades.push({ sym: s, buyDate: dates[p.buyDay], sellDate: dates[n - 1] + " (open, marked)", kind: "OPEN", ret: +(((fwd[s][n - 1] ?? p.buyPrice) * (1 - sellCost) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: (n - 1) - p.buyDay });
+
+  const eqDays = dates.slice(startDay), eqSlice = equity.slice(startDay);
+  const wins = trades.filter((t) => t.ret > 0).length;
+  const yrs = metrics(eqSlice, eqDays, o.riskFree)?.years || 1;
+  const avgEq = eqSlice.reduce((a, b) => a + b, 0) / Math.max(1, eqSlice.length);
+  return {
+    dates: eqDays, equity: eqSlice, equityFull: equity, startDay,
+    summary: metrics(eqSlice, eqDays, o.riskFree),
+    trades: { count: trades.length, winRatePct: trades.length ? +((wins / trades.length) * 100).toFixed(1) : null, avgReturnPct: trades.length ? +(trades.reduce((a, t) => a + t.ret, 0) / trades.length).toFixed(2) : null, avgDays: trades.length ? Math.round(trades.reduce((a, t) => a + t.days, 0) / trades.length) : null },
+    exposurePct: +(held.slice(startDay).filter((x) => x > 0).length / Math.max(1, eqSlice.length) * 100).toFixed(1),
+    maxConcurrent: Math.max(0, ...held.slice(startDay)),
+    turnoverXEquityPerYear: +((turnover / Math.max(1e-9, avgEq)) / Math.max(1e-9, yrs)).toFixed(2),
+    ruleCounts: counts,
+    tradeLog: trades,
+  };
+}
+
+function bench(input, startDay, rf) {
+  const day = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+  const dates = input.bench.t.map(day), eq = []; let base = null, last = null;
+  for (let i = startDay; i < dates.length; i++) { if (input.bench.c[i] != null) { last = input.bench.c[i]; base = base ?? last; } if (last != null && base) eq.push(last / base * 100); }
+  return metrics(eq, dates.slice(startDay, startDay + eq.length), rf);
+}
+function equalWeight(input, startDay, rf) {
+  const day = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
+  const dates = input.bench.t.map(day), n = dates.length;
+  const syms = Object.keys(input.stocks);
+  const fwd = {}; const base = {};
+  for (const s of syms) {
+    const S = input.stocks[s], m = new Map(); S.t.forEach((ts, i) => m.set(day(ts), i));
+    const f = new Array(n).fill(null); let last = null;
+    for (let i = 0; i < n; i++) { const j = m.get(dates[i]); if (j != null) last = S.c[j]; f[i] = last; }
+    fwd[s] = f; if (f[startDay] != null) base[s] = f[startDay];
+  }
+  const use = Object.keys(base); if (!use.length) return null;
+  const eq = [];
+  for (let i = startDay; i < n; i++) { let v = 0, k = 0; for (const s of use) if (fwd[s][i] != null) { v += fwd[s][i] / base[s]; k++; } if (k) eq.push(v / use.length * 100); }
+  return metrics(eq, dates.slice(startDay, startDay + eq.length), rf);
+}
+
+export function analyse(input, options = {}) {
+  const o = { ...DEFAULTS, ...options };
+  const full = runBacktest(input, o);
+  const cut = Math.floor(full.equity.length * 0.6);
+  const sens = [0, 1, 2].map((m) => { const r = runBacktest(input, { ...o, costMultiplier: m }); return { costMultiplier: m, cagrPct: r.summary?.cagrPct ?? null, sharpe: r.summary?.sharpe ?? null, maxDrawdownPct: r.summary?.maxDrawdownPct ?? null }; });
+  return {
+    period: { from: full.dates[0], to: full.dates.at(-1), years: full.summary?.years ?? null },
+    assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
+    strategy: { ...full.summary, ...full.trades, exposurePct: full.exposurePct, maxConcurrent: full.maxConcurrent, turnoverXEquityPerYear: full.turnoverXEquityPerYear },
+    ruleCounts: full.ruleCounts,
+    nifty: bench(input, full.startDay, o.riskFree),
+    equalWeightHold: equalWeight(input, full.startDay, o.riskFree),
+    outOfSampleSplit: { note: "Nothing was tuned. The later 40% is shown separately to test whether the result holds.", first60: metrics(full.equity.slice(0, cut), full.dates.slice(0, cut), o.riskFree), last40: metrics(full.equity.slice(cut), full.dates.slice(cut), o.riskFree) },
+    costSensitivity: sens,
+    recentTrades: full.tradeLog.slice(-20),
+    caveats: [
+      "Only trend and chart rules are tested. Business score, results warnings, valuation, sector caps and target-weight tiers are not, because past snapshots of fundamentals were not kept.",
+      "Survivorship bias: the stock list is today's list. Companies that failed or left the index are missing, which flatters the results.",
+      "Decisions are weekly (every five trading days) and trades are carried out at the next decision day's close, so results will differ from daily trading.",
+      "Trims and sells follow the rules, not a judgement of news or results. Real costs, taxes and slippage vary.",
+      "Past results do not predict future results. Use this to see how the rules behaved, not as a forecast.",
+    ],
+  };
+}
+
+// ---------- CLI: fetches prices from Yahoo (needs internet) ----------
+const UA = { "user-agent": "Mozilla/5.0 (compatible; DalalLens/1.0)" };
+async function bars(sym) {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(`https://query${1 + (i % 2)}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=10y&interval=1d`, { headers: UA, signal: AbortSignal.timeout(25000) });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const x = (await r.json())?.chart?.result?.[0];
+      if (!x || !x.timestamp) return null;
+      const q = x.indicators.quote[0], keep = x.timestamp.map((_, k) => k).filter((k) => q.close[k] > 0);
+      const pick = (a) => keep.map((k) => a[k]);
+      return { t: pick(x.timestamp), o: pick(q.open), h: pick(q.high), l: pick(q.low), c: pick(q.close), v: pick(q.volume).map((x) => x || 0) };
+    } catch { await new Promise((z) => setTimeout(z, 1000 * (i + 1))); }
+  }
+  return null;
+}
+async function main() {
+  const uni = (await readFile("universe.csv", "utf8")).trim().split("\n").slice(1).map((l) => l.split(",")[0]);
+  const nifty = await bars("^NSEI");
+  if (!nifty) throw new Error("could not fetch the Nifty history; keeping the old result");
+  const stocks = {};
+  for (const s of uni) { const b = await bars(s + ".NS"); if (b && b.t.length > DEFAULTS.warmup + 50) stocks[s] = b; await new Promise((z) => setTimeout(z, 300)); }
+  if (Object.keys(stocks).length < 20) throw new Error("too few stocks fetched (" + Object.keys(stocks).length + "); keeping the old result");
+  const result = analyse({ stocks, bench: { t: nifty.t, c: nifty.c } });
+  result.generated = new Date().toISOString();
+  result.stockCount = Object.keys(stocks).length;
+  await writeFile("public/portfolio-backtest.json", JSON.stringify(result));
+  console.log("Portfolio backtest written:", result.stockCount, "stocks,", result.period.from, "to", result.period.to);
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
