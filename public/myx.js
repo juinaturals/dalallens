@@ -837,7 +837,7 @@ function organize() {
   const app = document.getElementById("app");
   if (!app || !eng()) return;
   const blocks = [];
-  for (const c of [...app.children]) if (c.classList.contains("mx")) blocks.push(...c.children); else blocks.push(c);
+  for (const c of [...app.children]) { if (c.id === "mx2") continue; if (c.classList.contains("mx")) blocks.push(...c.children); else blocks.push(c); }
   const root = document.createElement("div");
   root.id = "mx2";
   root.innerHTML = `<div class="row mx2-nav">${SECS.map((s) => `<button class="chip ${ST.sec === s ? "on" : ""}" onclick="mx2Sec('${s}')">${s}</button>`).join("")}</div>`;
@@ -1036,7 +1036,11 @@ render = function () {
   requestAnimationFrame(() => {
     mxFramePending = false;
     const y = window.scrollY;
+    const before = document.getElementById("mx2");
     prevRender();
+    // If an earlier wrapper skipped the redraw (throttled, tab hidden, typing), #app still holds the old
+    // organized page. Organizing it again would nest a second copy inside the first, so leave it as it is.
+    if (before && before.isConnected) return;
     if (tab === "My Analysis") { organize(); window.scrollTo(0, y); }
   });
 };
