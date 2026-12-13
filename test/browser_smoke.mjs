@@ -1,0 +1,67 @@
+// Browser smoke test for My Analysis. Runs on your own computer (needs internet).
+// Setup once:   npm i -D playwright && npx playwright install chromium
+// Run:          node test/browser_smoke.mjs https://dalallens.juinaturals.com
+// Output: a report in the console, screenshots in ./smoke-output/, exit code 1 if any check fails.
+// Not yet run by the author: treat the first run as a test of the test.
+import { chromium } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const url = process.argv[2] || "https://dalallens.juinaturals.com";
+const out = "smoke-output";
+mkdirSync(out, { recursive: true });
+
+const results = [];
+const check = (ok, msg) => { results.push({ ok: !!ok, msg }); console.log((ok ? "PASS " : "FAIL ") + msg); };
+const consoleErrors = [];
+
+const browser = await chromium.launch();
+for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+  console.log(`\n== ${name} ==`);
+  const page = await browser.newPage({ viewport });
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(`${name}: ${m.text()}`); });
+  page.on("pageerror", (e) => consoleErrors.push(`${name}: ${e.message}`));
+
+  await page.goto(url, { waitUntil: "networkidle", timeout: 60000 });
+  await page.evaluate(() => go("My Analysis"));
+
+  let loaded = true;
+  try { await page.waitForSelector("#mx2", { timeout: 30000 }); } catch (e) { loaded = false; }
+  check(loaded, `${name}: My Analysis loads (needs holdings saved in this browser)`);
+  if (!loaded) { await page.screenshot({ path: `${out}/${name}-failed.png`, fullPage: true }); continue; }
+
+  check((await page.locator(".mx2-nav button").count()) === 5, `${name}: five section buttons`);
+  check(await page.locator("#mx2 h3", { hasText: "Data freshness" }).count() > 0, `${name}: data freshness card`);
+  check(await page.locator("#mx2 h3", { hasText: "Goal" }).count() > 0, `${name}: goal card`);
+  check(await page.locator("#mx2 h3", { hasText: "Call scorecard" }).count() > 0, `${name}: call scorecard card`);
+
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  check(await page.locator('[data-sec="Actions"]').isVisible(), `${name}: Actions section opens`);
+  check(await page.locator('[data-sec="Overview"]').isHidden(), `${name}: Overview hides when Actions is open`);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+
+  const rows = page.locator("#mxlist summary");
+  if ((await rows.count()) > 0) {
+    await rows.first().click();
+    await page.waitForSelector("#mx2-panel:not([hidden])", { timeout: 10000 });
+    const panel = await page.locator("#mx2-panel").innerText();
+    check(panel.includes("XIRR") && panel.includes("Thesis"), `${name}: side panel opens with XIRR and thesis`);
+    await page.screenshot({ path: `${out}/${name}-panel.png`, fullPage: false });
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    check(await page.locator("#mx2-panel").isHidden(), `${name}: side panel closes`);
+  } else {
+    check(false, `${name}: no holdings rows found to open the side panel`);
+  }
+
+  await page.screenshot({ path: `${out}/${name}-overview.png`, fullPage: true });
+  await page.close();
+}
+await browser.close();
+
+if (consoleErrors.length) {
+  console.log("\nConsole errors:");
+  consoleErrors.forEach((e) => console.log("  " + e));
+}
+const failed = results.filter((r) => !r.ok).length;
+writeFileSync(`${out}/report.json`, JSON.stringify({ url, when: new Date().toISOString(), results, consoleErrors }, null, 2));
+console.log(`\n${results.length - failed} passed, ${failed} failed, ${consoleErrors.length} console error(s). Report: ${out}/report.json`);
+process.exit(failed || consoleErrors.length ? 1 : 0);
