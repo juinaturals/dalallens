@@ -1406,6 +1406,7 @@ function ledger(T){
  }
  return{matches,openLots,unknown};
 }
+window.dlTax={ledger,settings,heldOverYear};
 function due(g,stRate,ltRate,exemption,cessRate){
  const st=g.filter(x=>x.term==="st").reduce((n,x)=>n+x.gain,0);
  const lt=g.filter(x=>x.term==="lt").reduce((n,x)=>n+x.gain,0);
@@ -3082,7 +3083,7 @@ function dcf(k){
  return`<div class="row">${box("g","Growth % (years 1–5)")}${box("r","Required return %")}${box("t","Long-run %")}</div>
  <p><b>Estimated value ₹${num(v)}</b> a share · price ₹${num(price)} · ${price?num((v/price-1)*100)+"% difference":""}</p>
  <p class="d">The price implies about <b>${implied==null?"n/a":num(implied,1)+"%"}</b> yearly cash-flow growth for five years.</p>
- <table><tr><th>Growth</th><th>Value a share</th></tr>${[A.g-5,+A.g,+A.g+5].map(g=>`<tr><td>${num(g)}%</td><td>₹${num(value(b,g/100))}</td></tr>`).join("")}</table>
+ <div class="tw"><table><tr><th>Growth ↓ / Required return →</th>${[-2,0,2].map(x=>`<th>${num(+A.r+x)}%</th>`).join("")}</tr>${[-5,0,5].map(y=>`<tr><td>${num(+A.g+y)}%</td>${[-2,0,2].map(x=>{const r=+A.r+x;if(r<=A.t)return"<td>–</td>";const o=A.r;A.r=r;const z=value(b,(+A.g+y)/100);A.r=o;return`<td>₹${num(z)}</td>`}).join("")}</tr>`).join("")}</table></div>
  <p class="k">Based on average free cash flow of ₹${num(b.fcf)} cr (up to 3 years). Small changes in inputs move the value a lot.</p>`;
 }
 window.v53Set=(k,v)=>{A[k]=+v;const e=$("dcfbox");if(e&&SP)e.innerHTML=dcf(SP.sym)};
@@ -3614,6 +3615,8 @@ render();
 </script>
 <script src="myx.js"></script>
 <script src="bt.js"></script>
+<script src="batchc.js"></script>
+<script src="calls.js"></script>
 <script data-file="one-source.js">
 // One source for actions. Every card that shows Buy, Hold, Trim or Exit for a holding reads it from here,
 // so the Today card, Positions table and Research recommendations can no longer disagree.

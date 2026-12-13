@@ -106,6 +106,7 @@ function build(){
   else if(wk<0&&(bear==="A"||bear==="B"))x.h.q>=3?set("REDUCE",Math.floor(x.h.q/3),"Weekly trend down and a topping setup. Trim a third."):set("REVIEW",0,"Weekly trend down and a topping setup. Too few shares to trim a third.");
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
+  if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";
   if(/GOLD|SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
   x.stop=x.a.ctx.stopWide;x.risk=x.stop>0&&x.stop<p?(p-x.stop)*x.h.q:0;
  }
@@ -234,7 +235,7 @@ myTab=function(){
  <p class="k">Rule-based guidance, not registered investment advice. Check the live price and tax before trading.</p></div>`;
 };
 // Hook for mx2.js (sections, side panel, journal). Read-only access to the engine.
-window.mxInternals={build,health,charts,riskStats,quote,AI,nseAt:()=>NSE.at};
+window.mxInternals={planner,build,health,charts,riskStats,quote,AI,nseAt:()=>NSE.at};
 if(tab==="My Analysis")render();
 })();
 
