@@ -434,3 +434,11 @@ It opens My Analysis at desktop and phone sizes, runs the main checks, and saves
     npm run test:live -- https://dalallens.juinaturals.com
 
 Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, global markets, data files) and prints a PASS or FAIL for each. The expected shapes were written from the code, not from a live response, so the first run may show shape mismatches. Send the output if anything fails.
+
+## v101
+- `public/calls.js`: one holding call (top up, trim, exit, add new, hold) used across portfolio screens and stock pages; older competing cards are hidden.
+
+## v100
+- `public/batchc.js`: rebalancing cost and FIFO sale check (My Analysis → Actions), data-date line, phone overflow fix.
+- Stock page valuation now shows growth × required return.
+- Not verified here: live NSE/API data, stock pages with price history, the portfolio backtest on real prices (run the "update-data" workflow).
