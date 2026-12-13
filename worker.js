@@ -575,9 +575,22 @@ export default {
         const all = await cached("nseall", isOpen() ? 60 : 900, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length));
         const quotes = {};
         for (const x of all.stocks) if (want.has(x.s) && x.p > 0 && (!quotes[x.s] || x.ser === "EQ")) quotes[x.s] = x.p;
-        // missing: requested symbols with no positive price in NSE's list (reported, not hidden)
+        // NSE's bulk list stops at about 500 rows, so fill the gaps one symbol at a time (same lookup as /api/nse/equity).
+        // Capped to keep the number of NSE calls per request within Cloudflare's limit.
+        const gaps = [...want].filter((x) => !quotes[x]).slice(0, 25);
+        await Promise.allSettled(gaps.map(async (sym) => {
+          try {
+            const hit = await cached("nseq:" + sym, isOpen() ? 60 : 900, async () => {
+              const r = await nseEquities({ symbolFilter: sym, limit: 5 });
+              const row = r.stocks.find((x) => x.s === sym);
+              return row ? { at: r.at, q: row } : { notFound: true, at: r.at };
+            }, (v) => !!v);
+            if (hit.q && hit.q.p > 0) quotes[sym] = hit.q.p;
+          } catch (e) { /* left out; reported in missing */ }
+        }));
+        // missing: requested symbols still without a positive price (reported, not hidden)
         const missing = [...want].filter((x) => !quotes[x]);
-        return R({ at: all.at, quotes, missing, rows: all.stocks.length }, 200, "public, max-age=30");
+        return R({ at: all.at, quotes, missing, rows: all.stocks.length, filled: gaps.length - missing.filter((x) => gaps.includes(x)).length }, 200, "public, max-age=30");
       } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 

@@ -209,6 +209,10 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 
 `/api/nse/ltp` returns only the symbols NSE gives a positive price for. It now also returns `missing` (requested symbols not priced) and `rows` (how many rows NSE sent). The live check prints both. A missing symbol may be an NSE data gap or a feed problem, so check the `missing` list before deciding it's a bug.
 
+## NSE price coverage (fixed in v100)
+
+NSE's bulk equity list returns about 500 rows, so some holdings (for example TCS, RELIANCE, HDFCBANK and ICICIBANK) were missing from it. `/api/nse/ltp` now fills those gaps one symbol at a time, using the same lookup as `/api/nse/equity/`. It fills up to 25 gaps per request and reports `filled` (gaps closed) and `missing` (still unpriced). If a holding is still missing, check `missing` in the response.
+
 ## Change log
 
 - **v83:** base for the My Analysis work.
@@ -221,6 +225,7 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 - **v93:** date badges on the cards; live data check; extended browser test.
 - **v94:** date badges on the headline, holdings and planner.
 - **v95:** one-command test run and Batch A guide.
+- **v100:** NSE price endpoint fills symbols missing from the 500-row bulk list, one at a time (up to 25 per request).
 - **v99:** the NSE price endpoint reports which requested symbols it could not price, and how many rows NSE returned.
 - **v98:** the live check prints the raw NSE response when it fails; clearer browser-install message.
 - **v97:** Gemini model default changed to gemini-3.5-flash-lite (GEMINI_MODEL overrides).
