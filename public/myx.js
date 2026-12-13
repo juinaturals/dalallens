@@ -71,8 +71,9 @@ async function nseLoad(){
  if(Date.now()-nseTried<60e3||!H.length)return;nseTried=Date.now();
  const syms=[...new Set([...H.map(h=>h.s),...D.stocks.map(s=>s.symbol)])].slice(0,100);
  try{const r=await fetch("/api/nse/ltp?symbols="+encodeURIComponent(syms.join(",")));if(!r.ok)return;const j=await r.json();
+  const moved=JSON.stringify(NSE.q)!==JSON.stringify(j.quotes||{});
   NSE={at:j.at||"",t:Date.parse(String(j.at||"").replace(/ IST$/,""))||0,q:j.quotes||{}};
-  const a=document.activeElement;if((tab==="Portfolio"||tab==="My Analysis")&&(!a||!/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}catch(e){}
+  const a=document.activeElement;if((tab==="Portfolio"||tab==="My Analysis")&&(!a||!/INPUT|TEXTAREA|SELECT/.test(a.tagName))&&moved)render()}catch(e){}
 }
 // Which price is used for a stock, and where it came from.
 function quote(s){
@@ -104,6 +105,7 @@ function build(){
   else if(wk<0&&(bear==="A"||bear==="B"))x.h.q>=3?set("REDUCE",Math.floor(x.h.q/3),"Weekly trend down and a topping setup. Trim a third."):set("REVIEW",0,"Weekly trend down and a topping setup. Too few shares to trim a third.");
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
+  if(/GOLD|SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
   x.stop=x.a.ctx.stopWide;x.risk=x.stop>0&&x.stop<p?(p-x.stop)*x.h.q:0;
  }
  return{L,total,sec,pending,missing,cost:L.reduce((t,x)=>t+x.h.c,0),lots};
@@ -166,12 +168,22 @@ window.mxAI=(k,v)=>{AI[k]=v;if(k==="ok"||k==="sym")render()};
 window.mxPreset=i=>{AI.q=ASK[i];render()};
 window.mxAsk=async()=>{
  if(!AI.ok||AI.busy)return;AI.busy=true;AI.err=AI.text="";render();
- let pass=sessionStorage.getItem("dl_ai_pass")||"";
- for(let i=0;i<2;i++)try{
+ let pass=(sessionStorage.getItem("dl_ai_pass")||"").trim();
+ for(let i=0;i<3;i++)try{
   const r=await fetch("/api/ai/research",{method:"POST",headers:{"content-type":"application/json",...(pass?{"x-passcode":pass}:{})},body:JSON.stringify({summary:brief(),question:question().slice(0,400)})});
   const j=await r.json().catch(()=>({}));
-  if(r.status===401&&!i){pass=prompt("Enter the AI passcode set for this site.")||"";if(!pass){AI.err="Passcode needed.";break}sessionStorage.setItem("dl_ai_pass",pass);continue}
-  if(r.status===401)sessionStorage.removeItem("dl_ai_pass");
+  if(r.status===401){
+   sessionStorage.removeItem("dl_ai_pass");
+   if(i<2){
+    const wrong=j.error==="Wrong passcode";
+    pass=(prompt(wrong?"Wrong passcode. Try again.":"Enter the AI passcode set for this site.")||"").trim();
+    if(!pass){AI.err="Passcode needed.";break}
+    sessionStorage.setItem("dl_ai_pass",pass);
+    continue;
+   }
+   AI.err=j.error==="Wrong passcode"?"Wrong passcode. Check the AI_PASSCODE secret in Cloudflare.":"Passcode required.";
+   break;
+  }
   if(r.ok&&j.text)AI.text=j.text;else AI.err=j.error||"The server returned error "+r.status+". Check that worker.js was deployed.";
   break;
  }catch(e){AI.err="Could not reach the site server. Check your connection.";break}
@@ -221,6 +233,6 @@ myTab=function(){
  <p class="k">Rule-based guidance, not registered investment advice. Check the live price and tax before trading.</p></div>`;
 };
 // Hook for mx2.js (sections, side panel, journal). Read-only access to the engine.
-window.mxInternals={build,health,charts,riskStats,quote,AI};
+window.mxInternals={build,health,charts,riskStats,quote,AI,nseAt:()=>NSE.at};
 if(tab==="My Analysis")render();
 })();

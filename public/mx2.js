@@ -8,6 +8,7 @@
 //          horizon prompts Cautious mode.
 // Batch 6: call scorecard. Each buy, top-up, trim or exit call is checked at 3, 6 and 12 months against Nifty.
 // Loaded after myx.js. It wraps render() last and reads the engine through window.mxInternals.
+// v89: My Analysis redraws are merged into one per frame and keep the scroll position, to stop flicker.
 (() => {
 const SECS = ["Overview", "Actions", "Risk", "Charts", "AI"];
 const ORD = { EXIT: 0, REDUCE: 1, REVIEW: 2, "TOP UP": 3 };
@@ -16,6 +17,9 @@ const RATES = { sttSell: 0.001, sttBuy: 0.001, stampBuy: 0.00015, exch: 0.000029
 // Which calls the scorecard checks: buys are right if the stock beats Nifty, exits and trims if it lags.
 const RULE_KIND = { "TOP UP": "buy", EXIT: "sell", REDUCE: "sell" };
 const HORIZONS = [3, 6, 12];
+// Batch G: long-term gold is added on dips, never stopped out. Matched by name.
+const GOLD_RE = /GOLD|SGB/;
+const MACRO_RULES = { dollarPct: 1.5, yieldPp: 0.2, brentPct: 8, inrPct: 1 };
 const MIN_SAMPLE = 20;
 const ST = { sec: "Overview", pick: "", panel: null, brk: 0, extra: "", months: 12 };
 const SEC_RULES = [
@@ -95,9 +99,13 @@ function alertsFor(B, cald, day) {
   const out = [];
   for (const x of B.L) {
     const p = x.s.price, st = x.stop;
-    if (st > 0 && p > 0) {
-      if (p < st) out.push({ key: `exit:${x.h.s}:${day}`, sev: 1, s: x.h.s, text: `Below exit level ₹${st.toFixed(1)} (price ₹${p.toFixed(1)}). Rule call: ${x.act}.` });
-      else if (p < st * 1.03) out.push({ key: `near:${x.h.s}:${day}`, sev: 2, s: x.h.s, text: `Within 3% of the exit level ₹${st.toFixed(1)} (price ₹${p.toFixed(1)}).` });
+    if (st > 0 && p > 0 && !GOLD_RE.test(x.h.s)) {
+      if (p < st) {
+        // The engine can still say HOLD below the exit level. Say so instead of hiding it.
+        // Decision: an exit level is a warning, never an automatic sale.
+        out.push({ key: `exit:${x.h.s}:${day}`, sev: 1, s: x.h.s, text: `Warning: below exit level ₹${st.toFixed(1)} (price ₹${p.toFixed(1)}). No automatic sale. Rule call: ${x.act}. Review the thesis before acting.` });
+      }
+      else if (p < st * 1.03) out.push({ key: `near:${x.h.s}:${day}`, sev: 2, s: x.h.s, text: `Warning: within 3% of the exit level ₹${st.toFixed(1)} (price ₹${p.toFixed(1)}). No automatic sale.` });
     }
     const d = cald && cald.get(x.h.s);
     if (d) {
@@ -148,6 +156,19 @@ function addMonths(ms, m) {
   return d.getTime();
 }
 
+// Ideas and Reversals log their calls in dl_log. Map them onto the journal's action names so one scorecard counts both.
+const IDEA_KIND = { Add: "TOP UP", Possible: "TOP UP", Idea: "TOP UP", Early: "TOP UP", Book: "REDUCE", TRIM: "REDUCE", EXIT: "EXIT" };
+function combinedCalls(journal, ideasLog, dayOf = (ms) => new Date(ms + 19800000).toISOString().slice(0, 10)) {
+  const fromIdeas = (ideasLog || []).filter((c) => IDEA_KIND[c.type] && c.price > 0 && c.at).map((c) => ({
+    d: dayOf(c.at), s: c.s, act: IDEA_KIND[c.type], price: c.price, src: "ideas",
+  }));
+  return [...(journal || []), ...fromIdeas].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
+
+// Gold sizing from the whole portfolio: the gap to the target weight, split evenly across the dip rungs.
+function goldGap(total, goldVal, targetPct) { return Math.max(0, (targetPct / 100) * total - goldVal); }
+function goldRungAmount(gap, rungs, halve, headwinds) { return rungs ? (gap / rungs) * (halve && headwinds >= 2 ? 0.5 : 1) : 0; }
+
 // Scorecard. entries: journal rows. hist: {symbol: [[t_seconds, close], ...]} monthly closes.
 // nifty: [[t_seconds, close], ...] daily. A call is checked only once its horizon has passed.
 function scorecard(entries, hist, nifty, nowMs, horizons = HORIZONS) {
@@ -195,6 +216,60 @@ function ageDays(iso, nowMs) {
   return t > 0 ? (nowMs - t) / 864e5 : null;
 }
 
+// Batch G: dip ladder for a long-term holding. Levels sit below the 52-week high. fired = rungs already bought.
+function goldLadder(price, refHigh, ladder, fired) {
+  const rungs = ladder.map((pc) => {
+    const level = refHigh * (1 - pc / 100);
+    const done = fired.includes(pc);
+    return { pct: pc, level, done, hit: !done && price <= level };
+  });
+  const next = rungs.find((r) => !r.done) || null;
+  return { rungs, next, hit: rungs.filter((r) => r.hit) };
+}
+// A rung re-arms only after the price has recovered 5% above its level.
+function rearm(price, refHigh, ladder, fired) {
+  return fired.filter((pc) => !(price >= refHigh * (1 - pc / 100) * 1.05));
+}
+// Percent change over the last n sessions, or null if there is not enough data.
+function trendOf(c, n) {
+  if (!c || c.length <= n) return null;
+  const a = c[c.length - 1 - n], b = c[c.length - 1];
+  return a > 0 ? (b / a - 1) * 100 : null;
+}
+// Change in points over the last n sessions (for yields).
+function ptsOf(c, n) {
+  if (!c || c.length <= n) return null;
+  return c[c.length - 1] - c[c.length - 1 - n];
+}
+// Macro factors for gold, read from one month of moves. Context only, not a signal.
+function macroReadings(s, n = 21) {
+  const out = [];
+  const dol = trendOf(s.dollar && s.dollar.c, n);
+  if (dol != null) out.push({ factor: "US dollar index", value: pct(dol), effect: dol > MACRO_RULES.dollarPct ? "headwind" : dol < -MACRO_RULES.dollarPct ? "tailwind" : "neutral", note: "A stronger dollar usually weighs on gold priced in dollars." });
+  const y = ptsOf(s.yield && s.yield.c, n);
+  if (y != null) out.push({ factor: "US 10-year yield", value: (y >= 0 ? "+" : "") + y.toFixed(2) + " pts", effect: y > MACRO_RULES.yieldPp ? "headwind" : y < -MACRO_RULES.yieldPp ? "tailwind" : "neutral", note: "Higher yields (rate-hike expectations) raise the cost of holding gold, which pays no interest." });
+  const br = trendOf(s.brent && s.brent.c, n);
+  if (br != null) out.push({ factor: "Brent crude", value: pct(br), effect: br > MACRO_RULES.brentPct ? "mixed" : "neutral", note: "Oil spikes can raise inflation fears (pushing yields up) and add hedging demand for gold. The net effect is unclear." });
+  const inr = trendOf(s.inr && s.inr.c, n);
+  if (inr != null) out.push({ factor: "USD/INR", value: pct(inr), effect: inr > MACRO_RULES.inrPct ? "mixed" : "neutral", note: "A weaker rupee raises gold in rupees, which helps your holding but makes new buying dearer." });
+  const g = trendOf(s.gold && s.gold.c, 63);
+  if (g != null) out.push({ factor: "Gold in dollars (3 months)", value: pct(g), effect: "context", note: "Trend context only. It does not predict the next move." });
+  return out;
+}
+
+// Batch A2: a date for every figure. Pure helpers, so they can be tested.
+function ageLabel(ms, now = Date.now()) {
+  if (!(ms > 0)) return "date unknown";
+  const d = Math.floor((now - ms) / 864e5);
+  return d <= 0 ? "today" : d === 1 ? "1 day old" : `${d} days old`;
+}
+function asOfDate(ms) { return ms > 0 ? new Date(ms + 19800000).toISOString().slice(0, 10) : "unknown"; }
+function parseNseAt(s) { const t = Date.parse(String(s || "").replace(/ IST$/, "")); return t > 0 ? t : 0; }
+const badge = (ms, what) => `<span class="mx2-badge">${esc(what)}: ${ms > 0 ? asOfDate(ms) + ", " + ageLabel(ms) : "date unknown"}</span>`;
+// Latest bar date of a series of [seconds, value] pairs, in milliseconds (0 if empty).
+const lastBarMs = (pairs) => (pairs && pairs.length ? pairs[pairs.length - 1][0] * 1000 : 0);
+const nseMsNow = () => { const m = eng(); return m && m.nseAt ? parseNseAt(m.nseAt()) : 0; };
+
 // ---------- storage: visits, history, journal, notes ----------
 
 function visit(now) {
@@ -226,7 +301,16 @@ function notifyNew(alerts) {
 
 // ---------- data loaded once per page: results calendar, Nifty and per-stock monthly history ----------
 
-let CALD = null, CALF = false, NIFTY = null, NFETCH = false;
+let CALD = null, CALF = false, NIFTY = null, NFETCH = false, MACRO = null, MFETCH = false;
+function macroSeries() {
+  if (MACRO) return MACRO;
+  if (!MFETCH) {
+    MFETCH = true;
+    fetch("/api/macro").then((r) => (r.ok ? r.json() : Promise.reject())).then((j) => { MACRO = j || {}; render(); })
+      .catch(() => { MACRO = {}; render(); });
+  }
+  return null;
+}
 const HIST = {}, HFETCH = {};
 function calMap() {
   if (CALD) return CALD;
@@ -291,15 +375,15 @@ function progressCard(hist) {
     <svg viewBox="0 0 320 90" width="100%" height="90" role="img" aria-label="Portfolio against Nifty">${lineSVG(S.port, "var(--ac)")}${S.nif ? lineSVG(S.nif, "var(--mu)") : ""}</svg>
     <p class="k">Teal: portfolio value. Grey: Nifty, both set to 100 on ${esc(hist[0].d)}. Money you add or withdraw also moves the portfolio line, so log those changes before reading the gap.</p>
     <svg viewBox="0 0 320 60" width="100%" height="60" role="img" aria-label="Health score over time">${lineSVG(S.score, "var(--up)", 320, 60)}</svg>
-    <p class="k">Health score: ${hist[0].score} on ${esc(hist[0].d)}, ${hist.at(-1).score} on ${esc(hist.at(-1).d)}.</p></div>`;
+    <p class="k">Health score: ${hist[0].score} on ${esc(hist[0].d)}, ${hist.at(-1).score} on ${esc(hist.at(-1).d)}. ${badge(Date.parse(hist.at(-1).d), "Daily log")}</p></div>`;
 }
 
-function alertsCard(list) {
+function alertsCard(list, nseMs) {
   const perm = typeof Notification === "undefined" || !("Notification" in window) ? "unsupported" : Notification.permission;
   return `<div class="card mx2-alerts"><h3>Alerts</h3>${list.length
     ? `<ul class="mx2-list">${list.map((a) => `<li><b>${esc(a.s)}</b> · ${esc(a.text)}</li>`).join("")}</ul>`
     : `<p class="k">No alerts. Exit levels are at least 3% away and no result is due within a week.</p>`}
-    <p class="k">Alerts show while this page is open. For a real stop-loss, place it with your broker.</p>
+    <p class="k">Alerts show while this page is open. For a real stop-loss, place it with your broker. Prices: ${badge(nseMs, "NSE prices")}</p>
     ${perm === "default" ? `<button class="chip" onclick="mx2Notify()">Turn on alerts on this device</button>` : ""}</div>`;
 }
 
@@ -314,7 +398,7 @@ function goalCard(B) {
     const R = m.riskStats(B.L);
     const worst = R ? B.total * (1 + R.dd / 100) : null;
     const short = !P.onTrack;
-    result = `<p><b class="${P.onTrack ? "up" : "dn"}">${P.onTrack ? "On track" : "Short"}</b>: at an assumed ${esc(String(g.ret))}% a year, the portfolio and monthly money would reach about ${inr(P.fv)} by ${esc(g.date)}, against ${inr(+g.target)}.</p>
+    result = `<p><b class="${P.onTrack ? "up" : "dn"}">${P.onTrack ? "On track" : "Short"}</b>: at an assumed ${esc(String(g.ret))}% a year, the portfolio and monthly money would reach about ${inr(P.fv)} by ${esc(g.date)}, against ${inr(+g.target)}. ${badge(nseMsNow(), "Value uses prices")}</p>
       ${short && P.need != null ? `<p>To reach it you would need about <b>${inr(P.need)} a month</b>.</p>` : ""}
       ${months > 0 && months < 36 ? `<p class="dn">Under 3 years to the goal. A large fall close to the date is hard to recover from.</p><button class="chip" onclick="mxSet('mode','con')">Switch to Cautious mode</button>` : ""}
       ${worst != null ? `<p class="k">If the worst fall in your data (${R.dd.toFixed(1)}%) repeated now, the value would be about ${inr(worst)}.</p>` : ""}
@@ -332,8 +416,8 @@ function goalCard(B) {
 
 // Batch 6. Scores the logged calls against Nifty at 3, 6 and 12 months.
 function scorecardCard(journal) {
-  const entries = journal.filter((e) => RULE_KIND[e.act]);
-  if (!entries.length) return `<div class="card"><h3>Call scorecard</h3><p class="k">No buy, top-up, trim or exit calls logged yet. Each call is checked at 3, 6 and 12 months.</p></div>`;
+  const entries = combinedCalls(journal, load("dl_log", [])).filter((e) => RULE_KIND[e.act]);
+  if (!entries.length) return `<div class="card"><h3>Call scorecard</h3><p class="k">No buy, top-up, trim or exit calls yet, from My Analysis, Ideas or Reversals. Each call is checked at 3, 6 and 12 months.</p></div>`;
   const hist = {};
   let loading = !niftySeries();
   for (const s of [...new Set(entries.map((e) => e.s))]) { const h = histFor(s); if (h) hist[s] = h; else loading = true; }
@@ -345,10 +429,12 @@ function scorecardCard(journal) {
     const tag = r.n < MIN_SAMPLE ? `Too early to judge (${r.n} of ${MIN_SAMPLE} needed)` : `${r.rate.toFixed(0)}% right`;
     return `<tr><td>${hz} months</td><td>${r.n} checked · ${r.hits} right · ${tag} · average ${pct(r.avgExcess)} vs Nifty</td></tr>`;
   };
-  return `<div class="card"><h3>Call scorecard</h3>
+  const src = entries.reduce((t, e) => { t[e.src || "my"] = (t[e.src || "my"] || 0) + 1; return t; }, {});
+  return `<div class="card"><h3>Call scorecard (one record)</h3>
+    <p class="k">${entries.length} calls: ${src.my || 0} from My Analysis, ${src.ideas || 0} from Ideas and Reversals.</p>
     <table class="mx2-tbl">${HORIZONS.map(line).join("")}</table>
     <p class="k">A buy or top-up is right if the stock beat Nifty over the period. A trim or exit is right if it lagged Nifty. Calls are priced at the logged price. Monthly closes are used for the check, so results are approximate.</p>
-    <p class="k">Ideas and Reversals keep their own track record. This scorecard covers the calls from My Analysis only.</p></div>`;
+    <p class="k">One record for every call the app makes. Ideas and Reversals now feed this same scorecard. ${badge(Math.max(0, ...entries.map((e) => lastBarMs(HIST[e.s]))), "Monthly closes")}</p></div>`;
 }
 
 function extras(secs, m) {
@@ -362,6 +448,10 @@ function extras(secs, m) {
   if (next.length !== calls.length) save("dl_calls", next);
 
   const alerts = alertsFor(B, calMap(), today());
+  const gcfg = { target: 10, ladder: [5, 10, 15], halve: true, ...load("dl_gold_cfg", {}) };
+  const mac = macroSeries();
+  const readings = mac ? macroReadings(mac) : null;
+  const headwinds = readings ? readings.filter((r) => r.effect === "headwind").length : 0;
   notifyNew(alerts);
 
   const acts = B.L.filter((x) => x.act !== "HOLD").sort((a, b) => (ORD[a.act] ?? 9) - (ORD[b.act] ?? 9) || b.w - a.w);
@@ -373,10 +463,11 @@ function extras(secs, m) {
       ? `<ol class="mx2-list">${acts.slice(0, 3).map((x) => `<li><b>${esc(x.h.s)}</b> · ${x.act}${x.q ? " " + x.q + " shares" : ""}<br><span class="k">${esc(x.why)}</span></li>`).join("")}</ol>${acts.length > 3 ? `<p class="k">${acts.length - 3} more in Actions.</p>` : ""}`
       : "<p>Nothing needs your attention. Holding is the plan.</p>"}
     <h4>Since your last visit</h4>
+    <p class="k">${badge(nseMsNow(), "Prices")}</p>
     ${ch ? ch.map((l) => `<p class="k">${esc(l)}</p>`).join("") : `<p class="k">${prev === null ? "First visit on this device, so nothing to compare yet." : "No changes."}</p>`}`;
   secs.Overview.prepend(top);
   const al = document.createElement("div");
-  al.innerHTML = alertsCard(alerts);
+  al.innerHTML = alertsCard(alerts, nseMsNow());
   secs.Overview.prepend(al.firstElementChild);
 
   const gd = document.createElement("div");
@@ -386,6 +477,13 @@ function extras(secs, m) {
   const pr = document.createElement("div");
   pr.innerHTML = progressCard(hist);
   secs.Overview.append(pr.firstElementChild);
+
+  const gc = document.createElement("div");
+  gc.innerHTML = goldCard(B, gcfg, headwinds);
+  secs.Actions.append(gc.firstElementChild);
+  const mc = document.createElement("div");
+  mc.innerHTML = macroCard(readings, mac);
+  secs.Risk.append(mc.firstElementChild);
 
   const fr = document.createElement("div");
   fr.innerHTML = freshnessCard(B);
@@ -404,6 +502,63 @@ function extras(secs, m) {
   secs.Overview.append(j);
 }
 
+// Batch G: the long-term gold plan. Dip levels, average cost, and a record of dip buys.
+function goldCard(B, cfg, headwinds) {
+  const golds = B.L.filter((x) => GOLD_RE.test(x.h.s));
+  const goldVal = golds.reduce((t, x) => t + x.val, 0), wNow = B.total ? (goldVal / B.total) * 100 : 0;
+  const gap = goldGap(B.total, goldVal, cfg.target), rung = goldRungAmount(gap, cfg.ladder.length, cfg.halve, headwinds);
+  const summary = wNow >= cfg.target
+    ? `<p>Gold is <b>${wNow.toFixed(1)}%</b> of your portfolio, at or above the ${cfg.target}% target. No dip buys needed; hold.</p>`
+    : `<p>Gold is <b>${wNow.toFixed(1)}%</b> of your portfolio. Target ${cfg.target}%. Gap <b>${inr(gap)}</b>. Each dip level buys about <b>${inr(rung)}</b> in total${cfg.halve && headwinds >= 2 ? " (halved: macro headwinds)" : ""}.</p>`;
+  const form = `<div class="row"><label>Target gold share of portfolio (%)<input id="gd-tgt" type="number" min="0" max="30" step="0.5" value="${cfg.target}"></label>
+    <label>Dip levels below 52-week high (%)<input id="gd-lad" value="${esc(cfg.ladder.join(","))}"></label></div>
+    <p class="k">Guideline: most long-term plans hold roughly 5 to 15 percent in gold. Pick your own target; this is not advice.</p>
+    <label><input type="checkbox" id="gd-half" ${cfg.halve ? "checked" : ""} style="width:auto"> Halve the amount when two or more macro factors are headwinds</label>
+    <button class="chip" onclick="mx2GoldSave()">Save gold plan</button>`;
+  if (!golds.length) return `<div class="card"><h3>Gold plan</h3>${summary}<p class="k">No gold holding found. Gold ETFs are matched by name (GOLD or SGB).</p>${form}</div>`;
+  const rows = golds.map((x) => {
+    const sym = x.h.s, px = x.s.price, ser = x.a && x.a.tf && x.a.tf.D && x.a.tf.D.series;
+    const highs = ser && ser.h ? ser.h.slice(-252) : [];
+    const refHigh = highs.length ? Math.max(...highs) : x.s.high52;
+    if (!refHigh || !px) return `<p class="k">${esc(sym)}: waiting for price history.</p>`;
+    const all = load("dl_gold_fired", {});
+    const before = all[sym] || [];
+    const fired = rearm(px, refHigh, cfg.ladder, before);
+    if (JSON.stringify(fired) !== JSON.stringify(before)) { all[sym] = fired; save("dl_gold_fired", all); }
+    const L = goldLadder(px, refHigh, cfg.ladder, fired);
+    const avg = x.h.c / x.h.q;
+    const amt = goldVal > 0 ? rung * (x.val / goldVal) : 0;
+    const hit = L.hit[0];
+    const units = amt ? Math.floor(amt / px) : 0;
+    const action = hit
+      ? `<p><b class="up">Level reached: ₹${hit.level.toFixed(1)} (−${hit.pct}% from the 52-week high).</b> ${units ? `Suggested buy: ${units} units (about ${inr(units * px)}).` : "Set an amount above to get a suggested size."}</p>
+         ${units ? `<button class="chip" onclick="mx2GoldBought('${esc(sym)}',${hit.pct},${px},${units})">Mark bought</button>` : ""}`
+      : L.next
+        ? `<p>Next add level ₹${L.next.level.toFixed(1)} (−${L.next.pct}% from the 52-week high), ${((px / L.next.level - 1) * 100).toFixed(1)}% below the price.</p>`
+        : `<p>All dip levels are used. They reset after a 5% recovery above each level.</p>`;
+    const logged = load("dl_gold_buys", []).filter((b) => b.s === sym);
+    const lq = logged.reduce((t, b) => t + b.q, 0), lcost = logged.reduce((t, b) => t + b.q * b.price, 0);
+    return `<div class="mx2-gold"><b>${esc(sym)}</b> · price ₹${px.toFixed(1)} ${badge(/NSE/.test(x.src) ? nseMsNow() : 0, "Price")} · 52-week high ₹${refHigh.toFixed(1)} · average ₹${avg.toFixed(1)} (${pct((px / avg - 1) * 100)} vs average)
+      ${action}
+      <p class="k">${logged.length ? `Logged dip buys: ${logged.length}, ${lq} units at an average of ₹${(lcost / lq).toFixed(1)}. ` : ""}Record each buy in Portfolio too, so your average stays right.</p></div>`;
+  }).join("");
+  return `<div class="card"><h3>Gold plan (long-term: add on dips, no stop-loss)</h3>${summary}${rows}${form}
+    <p class="k">Dip levels are rules you set, not forecasts. Gold is not traded on the stock exit rules. Nothing is bought automatically.</p></div>`;
+}
+
+// Batch G: macro factors for gold. Context for when to add, not a buy or sell signal.
+function macroCard(readings, mac) {
+  if (!readings) return `<div class="card"><h3>Gold factors</h3><p class="k">Loading macro data…</p></div>`;
+  if (!readings.length) return `<div class="card"><h3>Gold factors</h3><p class="k">Macro data not available right now.</p></div>`;
+  const hw = readings.filter((r) => r.effect === "headwind").length, tw = readings.filter((r) => r.effect === "tailwind").length;
+  const cls = { headwind: "dn", tailwind: "up", mixed: "wn", neutral: "", context: "" };
+  return `<div class="card"><h3>Gold factors (one month unless noted)</h3>
+    <table class="mx2-tbl">${readings.map((r) => `<tr><td>${esc(r.factor)} <span class="k">${esc(r.value)}</span></td><td><b class="${cls[r.effect] || ""}">${esc(r.effect)}</b></td></tr>`).join("")}</table>
+    ${readings.map((r) => `<p class="k">${esc(r.factor)}: ${esc(r.note)}</p>`).join("")}
+    <p class="k">${badge(mac && mac.gold && mac.gold.t ? mac.gold.t.at(-1) * 1000 : 0, "Macro data")}</p>
+    <p><b>${hw} headwind(s), ${tw} tailwind(s).</b> Context for when to add, not a signal to buy or sell. Rate decisions by the RBI and the Fed are not in this feed; check them yourself.</p></div>`;
+}
+
 // Batch A: where every number comes from and how old it is.
 function freshnessCard(B) {
   const open = typeof isOpen === "function" && !!isOpen();
@@ -416,14 +571,15 @@ function freshnessCard(B) {
   const cls = { ok: "up", warn: "wn", info: "", stale: "dn" };
   const rows = Object.entries(groups).map(([label, g]) =>
     `<li><span class="${cls[g.level] || ""}">●</span> ${esc(label)}: ${g.n} holding(s)</li>`).join("");
-  const updated = typeof D !== "undefined" && D && D.updated ? D.updated : null;
-  const days = updated ? ageDays(updated, Date.now()) : null;
-  const fund = days == null
-    ? `<span class="dn">Fundamentals date unknown.</span>`
-    : `Fundamentals updated ${esc(updated.slice(0, 10))}, ${days.toFixed(0)} day(s) ago${days > 7 ? ` <span class="dn">(older than a week: treat valuation as stale)</span>` : ""}.`;
+  const updated = typeof D !== "undefined" && D && D.updated ? Date.parse(D.updated) : 0;
+  const stale = updated > 0 && ageLabel(updated).match(/^(\d+) days/) && +ageLabel(updated).split(" ")[0] > 7;
+  const histLast = Math.max(0, ...B.L.map((x) => lastBarMs(HIST[x.h.s])));
+  const logLast = (() => { const h = load("dl_mx_hist", []); return h.length ? Date.parse(h[h.length - 1].d) : 0; })();
   return `<div class="card"><h3>Data freshness</h3>
     <ul class="mx2-list">${rows || "<li>No prices yet.</li>"}</ul>
-    <p class="k">${fund}</p>
+    <p>${badge(nseMsNow(), "NSE prices")} ${badge(updated, "Fundamentals")}${stale ? ` <span class="dn">older than a week: treat valuation as stale</span>` : ""}</p>
+    <p>${badge(lastBarMs(NIFTY), "Nifty")} ${badge(MACRO && MACRO.gold ? lastBarMs(MACRO.gold.t ? MACRO.gold.t.map((t, i) => [t, MACRO.gold.c[i]]) : null) : 0, "Gold and macro")}</p>
+    <p>${badge(histLast, "Monthly stock history")} ${badge(logLast, "Daily portfolio log")}</p>
     <p class="k">Market is ${open ? "open" : "closed"}. Charts, patterns and risk come from Yahoo history; the scorecard uses monthly closes.</p></div>`;
 }
 
@@ -489,7 +645,7 @@ function panelHTML(k) {
 
   return `${head}
   <div id="mx2-panel-body" data-k="${esc(k)}">
-    <p class="k">Price ₹${x.s.price.toFixed(1)} (${esc(fresh.label)}) · average ₹${avg.toFixed(1)} · weight ${x.w.toFixed(1)}% · target ${x.tg.toFixed(1)}%</p>
+    <p class="k">Price ₹${x.s.price.toFixed(1)} (${esc(fresh.label)}) ${badge(/NSE/.test(x.src) ? nseMsNow() : 0, "Price")} · average ₹${avg.toFixed(1)} · weight ${x.w.toFixed(1)}% · target ${x.tg.toFixed(1)}%</p>
     <div class="mx2-zoom">${chartHTML}</div>
     <h4>Why</h4>
     <p><b>${esc(x.act)}</b>${x.q ? " " + x.q + " shares" : ""}. ${esc(x.why)}</p>
@@ -504,7 +660,7 @@ function panelHTML(k) {
     </table>
     ${undated ? `<p class="k">${undated} lot(s) have no buy date, so they are left out of XIRR. Add the date in Portfolio.</p>` : ""}
     <h4>Valuation and quality</h4>
-    <p class="k">From saved Yahoo data, not a fair-value estimate.</p>
+    <p class="k">From saved Yahoo data, not a fair-value estimate. ${badge(typeof D !== "undefined" && D && D.updated ? Date.parse(D.updated) : 0, "Fundamentals")}</p>
     <table class="mx2-tbl">
       ${row("P/E", v.pe)}${row("ROE", v.roe)}${row("Debt to equity", v.de, (n) => n.toFixed(2))}
       ${row("Sales growth", v.salesGrowth)}${row("Profit growth", v.profitGrowth)}${row("Promoter holding", v.promoter)}
@@ -553,6 +709,21 @@ window.mx2Export = () => {
   a.download = "dalallens-call-journal.json";
   a.click();
 };
+window.mx2GoldSave = () => {
+  const tgt = Math.min(30, Math.max(0, +document.getElementById("gd-tgt").value || 0));
+  const lad = String(document.getElementById("gd-lad").value).split(",").map((v) => +v.trim()).filter((v) => v > 0 && v < 90).sort((a, b) => a - b);
+  save("dl_gold_cfg", { target: tgt, ladder: lad.length ? lad : [5, 10, 15], halve: !!document.getElementById("gd-half").checked });
+  render();
+};
+window.mx2GoldBought = (sym, rung, price, q) => {
+  const all = load("dl_gold_fired", {});
+  all[sym] = [...(all[sym] || []), rung];
+  save("dl_gold_fired", all);
+  const buys = load("dl_gold_buys", []);
+  buys.push({ d: today(), s: sym, price, q, rung });
+  save("dl_gold_buys", buys.slice(-500));
+  render();
+};
 window.mx2Notify = () => {
   try { Notification.requestPermission().then(() => render()).catch(() => render()); } catch (e) { render(); }
 };
@@ -596,6 +767,7 @@ css.textContent = `
 #mx2 .mx2-tbl td{padding:4px 2px;border-bottom:1px solid var(--bd)}
 #mx2 .mx2-tbl td:last-child{text-align:right}
 #mx2 .card svg{display:block;margin:6px 0}
+.mx2-badge{display:inline-block;font-size:11px;opacity:.8;border:1px solid var(--bd);border-radius:6px;padding:1px 6px;margin:2px 4px 2px 0}
 #mx2 .card .row label{flex:1;min-width:150px}
 .mx2-zoom{overflow:auto;touch-action:pan-x pan-y pinch-zoom;border:1px solid var(--bd);border-radius:10px;padding:4px;margin:8px 0}
 .mx2-zoom svg{min-width:520px}
@@ -610,13 +782,22 @@ css.textContent = `
 }`;
 document.head.appendChild(css);
 
-// Last wrapper: runs after every other module has rendered My Analysis.
+// Last wrapper. Other tabs render as before. My Analysis redraws are merged into one per frame
+// (many loaders call render() in a burst) and the scroll position is kept, so the page does not jump or flash.
 const prevRender = render;
+let mxFramePending = false;
 render = function () {
-  prevRender();
-  if (tab === "My Analysis") organize();
+  if (tab !== "My Analysis") return prevRender();
+  if (mxFramePending) return;
+  mxFramePending = true;
+  requestAnimationFrame(() => {
+    mxFramePending = false;
+    const y = window.scrollY;
+    prevRender();
+    if (tab === "My Analysis") { organize(); window.scrollTo(0, y); }
+  });
 };
 
 // Pure helpers, exposed for the test harness only.
-window.mx2Pure = { xirrOf, journalStep, changes, costs, switchHurdle, alertsFor, progressSeries, goalPlan, scorecard, addMonths, priceFreshness, ageDays };
+window.mx2Pure = { ageLabel, asOfDate, parseNseAt, combinedCalls, goldGap, goldRungAmount, goldLadder, rearm, trendOf, ptsOf, macroReadings, alertsFor, xirrOf, journalStep, changes, costs, switchHurdle, alertsFor, progressSeries, goalPlan, scorecard, addMonths, priceFreshness, ageDays };
 })();
