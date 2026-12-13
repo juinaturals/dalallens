@@ -575,7 +575,9 @@ export default {
         const all = await cached("nseall", isOpen() ? 60 : 900, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length));
         const quotes = {};
         for (const x of all.stocks) if (want.has(x.s) && x.p > 0 && (!quotes[x.s] || x.ser === "EQ")) quotes[x.s] = x.p;
-        return R({ at: all.at, quotes }, 200, "public, max-age=30");
+        // missing: requested symbols with no positive price in NSE's list (reported, not hidden)
+        const missing = [...want].filter((x) => !quotes[x]);
+        return R({ at: all.at, quotes, missing, rows: all.stocks.length }, 200, "public, max-age=30");
       } catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 

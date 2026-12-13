@@ -200,6 +200,15 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 - Optional variable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). If Google retires a model again, set this in Cloudflare Settings, Variables, and redeploy.
 - Secret `AI_PASSCODE` (or `OCR_PASSCODE`) locks the AI box.
 
+## Troubleshooting
+
+- **Browser test: "Executable doesn't exist" or Playwright error.** Run `npx playwright install --with-deps chromium`. The `--with-deps` option installs the system libraries Chromium needs, which Cloud Shell and some Linux systems also require.
+- **Live check: NSE prices fail outside market hours.** The check prints the raw response. Send it with the report.
+
+## Known check result: NSE price coverage
+
+`/api/nse/ltp` returns only the symbols NSE gives a positive price for. It now also returns `missing` (requested symbols not priced) and `rows` (how many rows NSE sent). The live check prints both. A missing symbol may be an NSE data gap or a feed problem, so check the `missing` list before deciding it's a bug.
+
 ## Change log
 
 - **v83:** base for the My Analysis work.
@@ -212,6 +221,8 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 - **v93:** date badges on the cards; live data check; extended browser test.
 - **v94:** date badges on the headline, holdings and planner.
 - **v95:** one-command test run and Batch A guide.
+- **v99:** the NSE price endpoint reports which requested symbols it could not price, and how many rows NSE returned.
+- **v98:** the live check prints the raw NSE response when it fails; clearer browser-install message.
 - **v97:** Gemini model default changed to gemini-3.5-flash-lite (GEMINI_MODEL overrides).
 - **v96:** consolidated: app code in public/myx.js, tests in test/run.mjs, notes in this README.
 
