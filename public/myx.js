@@ -851,6 +851,8 @@ function organize() {
     root.appendChild(d);
   }
   for (const b of blocks) secs[sectionOf(b)].appendChild(b);
+  // Batch B hook: other cards (for example the portfolio backtest in bt.js) can add themselves to a section.
+  if (typeof window.mx2Extra === "function") { try { window.mx2Extra(secs); } catch (e) { console.error(e); } }
   const m = eng();
   if (typeof H !== "undefined" && H.length) { try { extras(secs, m); } catch (e) { console.error(e); } }
   if (ST.sec === "Charts") { try { chartsPane(secs.Charts, m); } catch (e) { console.error(e); } }
