@@ -193,6 +193,13 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 - **Gold** is sized from the whole portfolio, with a default target of 10% (adjustable from 0 to 30%).
 - **Two or more macro headwinds** halve each gold dip buy (can be turned off).
 
+## AI setup
+
+- `AI_PROVIDER` = `gemini` (in wrangler.jsonc).
+- Secret `GEMINI_API_KEY` must be set.
+- Optional variable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). If Google retires a model again, set this in Cloudflare Settings, Variables, and redeploy.
+- Secret `AI_PASSCODE` (or `OCR_PASSCODE`) locks the AI box.
+
 ## Change log
 
 - **v83:** base for the My Analysis work.
@@ -205,6 +212,7 @@ For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Saf
 - **v93:** date badges on the cards; live data check; extended browser test.
 - **v94:** date badges on the headline, holdings and planner.
 - **v95:** one-command test run and Batch A guide.
+- **v97:** Gemini model default changed to gemini-3.5-flash-lite (GEMINI_MODEL overrides).
 - **v96:** consolidated: app code in public/myx.js, tests in test/run.mjs, notes in this README.
 
 ## Earlier change notes (merged from the root)

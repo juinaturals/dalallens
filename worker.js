@@ -325,7 +325,8 @@ async function aiError(r) {
 async function callAI(env, system, userText) {
   const provider = aiProvider(env);
   if (provider === "gemini") {
-    const model = env.AI_MODEL || "gemini-2.5-flash";
+    // Gemini model: set GEMINI_MODEL in Cloudflare to change it without a code change.
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     // The key goes in a header, not the URL, so it is not written into logs.
     const r = await ft("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
       method: "POST",
