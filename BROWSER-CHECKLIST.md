@@ -25,3 +25,9 @@ On your own computer, with internet access:
     npm run test:browser -- https://dalallens.juinaturals.com
 
 It opens My Analysis at desktop and phone sizes, runs the main checks, and saves screenshots and a report in smoke-output/. Send that folder if anything fails. The script itself has not been run yet, so its first run is also a test of the script.
+
+## Live data check
+
+    npm run test:live -- https://dalallens.juinaturals.com
+
+Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, global markets, data files) and prints a PASS or FAIL for each. The expected shapes were written from the code, not from a live response, so the first run may show shape mismatches. Send the output if anything fails.

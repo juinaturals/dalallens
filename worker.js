@@ -287,7 +287,7 @@ const safeEq = (a, b) => { if (a.length !== b.length) return false; let d = 0; f
 async function ocr(rq, env, ip) {
   if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
   if (!env.ANTHROPIC_API_KEY) return R({ error: "Screenshot reading is not switched on yet. Upload a CSV instead, or add the ANTHROPIC_API_KEY secret (see README)." }, 501);
-  if (env.OCR_PASSCODE && !safeEq(rq.headers.get("x-passcode") || "", String(env.OCR_PASSCODE))) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (env.OCR_PASSCODE) { const bad = passcodeError(rq, env.OCR_PASSCODE); if (bad) return bad; }
   if (+rq.headers.get("content-length") > 8e6) return R({ error: "Image is too large. Use one under 4 MB." }, 413);
   if (limited("ocr" + ip, env.OCR_PASSCODE ? 6 : 3)) return R({ error: "Too many uploads. Try again in a minute." }, 429);
   if (await dailyCap(+env.OCR_DAILY_CAP || 60)) return R({ error: "Daily screenshot limit reached. Upload a CSV instead, or try tomorrow." }, 429);
@@ -351,12 +351,20 @@ async function callAI(env, system, userText) {
   const j = await r.json().catch(() => ({}));
   return { text: (j.content || []).map((x) => x.text || "").join("").trim(), model };
 }
+// Missing passcode and wrong passcode get different messages, so the app can tell the user which it is.
+// Both the typed value and the secret are trimmed, so stray spaces from copy-paste do not cause a mismatch.
+function passcodeError(rq, want) {
+  const got = String(rq.headers.get("x-passcode") || "").trim();
+  if (!got) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (!safeEq(got, String(want).trim())) return R({ error: "Wrong passcode", need: "passcode" }, 401);
+  return null;
+}
 async function aiResearch(rq, env, ip) {
   if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
   const provider = aiProvider(env), keyName = AI_KEY_NAME[provider];
   if (!env[keyName]) return R({ error: "AI research is not switched on yet. The owner must add the " + keyName + " secret (and set AI_PROVIDER to " + provider + ")." }, 501);
   const want = env.AI_PASSCODE || env.OCR_PASSCODE;
-  if (want && !safeEq(rq.headers.get("x-passcode") || "", String(want))) return R({ error: "Passcode required", need: "passcode" }, 401);
+  if (want) { const bad = passcodeError(rq, want); if (bad) return bad; }
   if (+rq.headers.get("content-length") > 60000) return R({ error: "The summary is too large." }, 413);
   if (limited("ai" + ip, 4)) return R({ error: "Too many requests. Try again in a minute." }, 429);
   if (await dailyKey("ai", +env.AI_DAILY_CAP || 40)) return R({ error: "Daily AI limit reached. Try tomorrow." }, 429);
@@ -576,6 +584,16 @@ export default {
       catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
     }
 
+    // Batch G: dollar index, US 10-year yield, Brent, gold and USD/INR, about 3 months of daily closes.
+    if (p === "/api/macro") {
+      const list = [["DX-Y.NYB", "dollar"], ["^TNX", "yield"], ["BZ=F", "brent"], ["GC=F", "gold"], ["INR=X", "inr"]];
+      const series = await cached("macro3m", 3600, async () => {
+        const out = {};
+        await Promise.allSettled(list.map(async ([t, k]) => { const x = await chart(t, "3mo"); out[k] = { c: x.c.slice(-70), t: x.t.slice(-70) }; }));
+        return out;
+      });
+      return R(series, 200, "public, max-age=1800");
+    }
     if (p === "/api/global") {
       const list = [["^NSEI", "Nifty 50"], ["^INDIAVIX", "India VIX"], ["ES=F", "US futures"], ["^GSPC", "S&P 500"], ["^IXIC", "Nasdaq"], ["^DJI", "Dow"], ["^N225", "Nikkei"], ["^HSI", "Hang Seng"], ["000001.SS", "Shanghai"], ["^FTSE", "FTSE 100"], ["^GDAXI", "DAX"], ["BZ=F", "Brent crude"], ["GC=F", "Gold"], ["INR=X", "USD/INR"]];
       const items = await cached("glob2", 300, async () => (await Promise.allSettled(list.map(async ([t, n]) => { const x = await chart(t, "5d"), i = x.c.length - 1; return { n, at: x.meta.regularMarketTime, p: x.c[i], c: (x.c[i] / x.c[i - 1] - 1) * 100, d: new Date(x.t[i] * 1000).toISOString().slice(5, 10) }; }))).filter((x) => x.status === "fulfilled").map((x) => x.value), (v) => v.length > 0);

@@ -6,7 +6,8 @@
     "build": "node scripts/build.mjs",
     "test": "node scripts/test-tax.mjs",
     "test:details": "python3 test/test_store.py && python3 test/test_scores.py && node test/test_ui.mjs",
-    "test:browser": "node test/browser_smoke.mjs"
+    "test:browser": "node test/browser_smoke.mjs",
+    "test:live": "node test/live_check.mjs"
   },
   "devDependencies": {
     "playwright": "^1.47.0"
