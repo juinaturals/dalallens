@@ -143,3 +143,265 @@ The My Analysis tab can ask an AI model to review your portfolio. The key is kep
 - `AI_DAILY_CAP` (variable, optional): maximum AI answers per day across all visitors. Default 40.
 
 Each request sends only the summary shown under "See exactly what would be sent" in My Analysis, and only after the user ticks the consent box.
+
+## My Analysis: what it does
+
+- **Sections:** Overview, Actions, Risk, Charts and AI. Overview holds alerts, Today, goal, progress, data freshness, call scorecard and call journal.
+- **Side panel:** tap a holding for its chart, reason, XIRR, valuation, thesis, notes and, for a sale, estimated charges and a switch check.
+- **Alerts:** an exit level is a warning, never an automatic sale. Results due within a week also raise an alert.
+- **Call scorecard:** one record for My Analysis, Ideas and Reversals calls, checked at 3, 6 and 12 months against Nifty.
+- **Gold:** long-term gold is held by policy, not by the stock exit rules. The Gold plan sizes dip buys from your whole portfolio: the gap to a target gold share, split across dip levels (5, 10 and 15% below the 52-week high). Nothing is bought automatically.
+- **Date on every figure:** prices show their source and age; fundamentals, Nifty, macro and history show their dates.
+- **Data stays in each browser:** journal, goals, notes, thesis and gold buys are stored locally, so a phone and a laptop keep separate copies.
+
+## Testing
+
+On your own computer (needs Node.js 18 or later):
+
+    npm install
+    npx playwright install chromium
+    npm run test:batch-a -- https://dalallens.juinaturals.com
+
+This runs the unit and tax tests, the live data check and the browser test, and writes `smoke-output/batch-a-report.txt` plus screenshots. Run `npm test` for the unit and tax tests only (no internet needed).
+
+Other commands: `npm run test:live -- <site>` (data endpoints only) and `npm run test:browser -- <site>` (browser only).
+
+Note: the live check's expected data shapes were written from the code, not a live response, so a mismatch may mean the check needs updating.
+
+## iPhone checks (manual, Safari)
+
+1. Open My Analysis and check the five section buttons.
+2. Scroll Overview: Alerts, Today, Goal, Progress, Data freshness, Call scorecard and Call journal should each show date badges.
+3. Switch between sections; only the chosen one should show.
+4. Tap a holding: the side panel rises from the bottom, showing XIRR, thesis and notes. Type a note, close, reopen; the note should still be there.
+5. Open a chart, pinch to zoom and swipe sideways; the page should not move.
+6. In Goal, enter a target, date and monthly amount, then Save; the summary should update.
+7. In Gold plan, change the target share and save; the summary should update.
+8. Tap Export journal; Safari should offer a JSON download.
+9. Stay on My Analysis for three minutes, scrolled down: no flashing, and the scroll position stays.
+10. In AI, enter a wrong passcode: "Wrong passcode" should appear and you should be asked again.
+11. Turn the phone sideways and back: tables and charts should stay readable.
+12. Turn on airplane mode and reload: you should see a message, not a blank screen.
+13. From the Home Screen icon, tap Turn on alerts on this device and allow notifications (iOS 16.4 or later).
+
+For console errors, use Safari's Web Inspector from a Mac (iPhone: Settings, Safari, Advanced, Web Inspector; Mac: Develop menu, your iPhone, the site).
+
+## Decisions
+
+- **Exit levels are warnings only.** A breached exit level raises a warning and never sells by itself. The trend-based EXIT rule is separate.
+- **One scorecard** covers My Analysis and Ideas and Reversals calls.
+- **Gold** is sized from the whole portfolio, with a default target of 10% (adjustable from 0 to 30%).
+- **Two or more macro headwinds** halve each gold dip buy (can be turned off).
+
+## Change log
+
+- **v83:** base for the My Analysis work.
+- **v86:** sections, Today summary, call journal, side panel, XIRR, charges, alerts, progress, goals and call scorecard.
+- **v87:** data freshness card and price sources.
+- **v89:** flicker fix and scroll position kept.
+- **v90:** wrangler configuration as specified; separate "Passcode required" and "Wrong passcode" messages.
+- **v91:** long-term gold plan and gold factors (dollar, yields, oil, rupee, gold trend).
+- **v92:** warning-only exit levels; one scorecard; gold sized from the whole portfolio.
+- **v93:** date badges on the cards; live data check; extended browser test.
+- **v94:** date badges on the headline, holdings and planner.
+- **v95:** one-command test run and Batch A guide.
+- **v96:** consolidated: app code in public/myx.js, tests in test/run.mjs, notes in this README.
+
+## Earlier change notes (merged from the root)
+
+### CHANGES-v84.md
+
+v84: My Analysis batches 1 to 3
+
+Changed files: public/myx.js (one hook line), public/index.html (one script tag), public/mx2.js (new).
+
+Batch 1: My Analysis is split into Overview, Actions, Risk, Charts and AI. Overview has a Today card (up to three actions, plus what changed since your last visit), a call journal (logged when an action changes, exportable as JSON) and daily history on this device.
+Batch 2: tapping a holding opens a side panel (desktop) or bottom sheet (phone) with chart, reason, holding figures, valuation, thesis and notes. Charts pinch-zoom and scroll sideways on phones.
+Batch 3: XIRR per holding, thesis and review date, estimated charges before a sale (rates in RATES at the top of mx2.js), and a switch hurdle.
+
+Not included yet: alerts and progress (batch 4), goals (batch 5), call scorecard (batch 6). Cash-flow valuation: no such module was found in v83, so none is shown.
+Test: node test of XIRR, journal, changes and charges (passes). Not yet run in a browser or against live NSE data.
+Data is stored in each browser's localStorage, so phone and laptop keep separate journals.
+
+### CHANGES-v86.md
+
+v86: My Analysis batches 1 to 6 (complete)
+
+Changed since v84: public/mx2.js (full rewrite, all six batches). public/myx.js and index.html as in v84.
+
+1. Sections: Overview, Actions, Risk, Charts, AI.
+2. Today card and what changed since your last visit. Call journal (exportable) and daily history.
+3. Side panel per holding: chart, reason, holding figures, XIRR, valuation, thesis, notes; bottom sheet on phones; pinch zoom on charts.
+4. Charges and switch hurdle before a sale (rates at the top of mx2.js).
+5. Alerts: exit level broken, within 3% of it, results due within 7 days. Progress: portfolio and health score against Nifty.
+6. Goal: target, date, monthly amount, assumed return. The monthly amount becomes the planner's new money; short horizon prompts Cautious mode.
+7. Call scorecard: buy and top-up calls checked against Nifty at 3, 6, 12 months; exit and trim calls right if the stock lags. Shown as "too early" below 20 checked calls.
+
+Test: node test/test_mx2.mjs (unit checks). Not yet run in a browser or against live data.
+Data is stored in each browser's localStorage.
+
+### CHANGES-v87.md
+
+v87: Batch A (trust)
+
+Changed since v86: public/mx2.js (freshness helpers, freshness card, price source in the side panel),
+test/test_mx2.mjs (freshness and contract checks), BROWSER-CHECKLIST.md (manual browser steps).
+
+Not done in this environment: no browser is installed here and there is no internet access,
+so the screens and live NSE responses have not been tested. Run BROWSER-CHECKLIST.md.
+
+### CHANGES-v89.md
+
+v89: flicker fix and alert conflict
+
+- public/mx2.js: My Analysis redraws merged into one per frame; scroll position kept. Exit-breach alerts that
+  conflict with a HOLD rule now say so in the text.
+- public/myx.js: the minute price refresh redraws My Analysis only when prices changed.
+
+Open decision (not changed here): what the portfolio rule should do when the price is below the exit level.
+
+### CHANGES-v90.md
+
+v90: wrangler.jsonc as specified; passcode messages fixed
+
+- wrangler.jsonc: replaced with the version you specified (AI_PROVIDER gemini, dist assets, custom domain).
+- worker.js: a missing passcode returns "Passcode required"; a wrong one returns "Wrong passcode".
+  Typed value and secret are trimmed before comparing.
+- public/myx.js: the AI box asks again after a wrong passcode (up to 3 tries) and shows a clear message.
+
+Setup reminders (Cloudflare dashboard, not in code):
+- Secret GEMINI_API_KEY must be set, or AI research returns "not switched on yet".
+- The passcode secret is AI_PASSCODE if set, otherwise OCR_PASSCODE. Use the same value you type in the app.
+
+### CHANGES-v91.md
+
+v91: Gold as a long-term holding (add on dips)
+
+- worker.js: /api/macro returns about 3 months of daily closes for the dollar index, US 10-year yield, Brent, gold and USD/INR (cached 1 hour).
+- public/myx.js: gold holdings (names containing GOLD or SGB) are held by policy: the stock exit, reduce and top-up rules are not applied to them.
+- public/mx2.js:
+  - Gold plan (Actions): dip ladder below the 52-week high (default 5, 10, 15%), a rung re-arms only after a 5% recovery,
+    suggested units, "Mark bought" to record a buy, average cost and logged dip buys. Nothing is bought automatically.
+  - Gold factors (Risk): dollar, US yield, Brent, USD/INR and gold trend, each marked headwind, tailwind, mixed or neutral.
+    Two or more headwinds halves the suggested dip buy (you can switch this off).
+  - Exit-level alerts no longer apply to gold.
+- Not included: RBI and Fed decision dates (not in the data feed), and any price forecast.
+
+Tests: all unit checks pass, including the gold ladder and macro readings.
+
+### CHANGES-v92.md
+
+v92: decisions applied
+
+1. Exit levels are warnings only. Alerts say "Warning: below exit level ... No automatic sale". The "Exit below" wording on the cards is now "Warning below". The trend-based EXIT rule (weekly and monthly trend breaks) is separate and still applies; Batch B will test it.
+2. One call scorecard. My Analysis calls plus Ideas and Reversals calls (Add, Possible, Idea, Early as buys; Book, TRIM, EXIT as sells). The scorecard shows how many calls came from each source.
+3. Gold is sized from the whole portfolio. Default target 10% of portfolio (adjustable, 0 to 30). Gap to target is split evenly across the dip rungs (5, 10, 15%), then shared among gold holdings. Two or more macro headwinds halve each rung.
+
+Not done: the Ideas card on its own tab still shows its old track record. It can be hidden once you confirm this scorecard is the one you want.
+
+### CHANGES-v93.md
+
+v93: Batch A complete
+
+A2 (date on every figure):
+- Freshness card: a date and age for NSE prices, fundamentals, Nifty, gold and macro, monthly stock history, and the daily log.
+- Date badges on the side panel price and fundamentals, the Gold plan prices, alerts, progress, goal, scorecard, macro and Today card.
+- Worker: /api/macro now returns dates with each close.
+- Limit: the Overview hero, the holdings list and the planner are drawn by the older engine code. They keep the single price-source line and do not have their own date badge yet.
+
+A1 (real checks, to run on your computer):
+- test/live_check.mjs (npm run test:live): checks each live data endpoint and the shape the portal expects.
+- test/browser_smoke.mjs: now also checks the gold factors card and at least five date badges.
+- Neither has been run by the author. The live check's expected shapes come from the code, so the first run may show mismatches.
+
+### CHANGES-v94.md
+
+v94: Batch A, code complete
+
+A2 (date on every figure): now also covers the Overview headline price line, each holding row in Portfolio/My Analysis, and the planner. Figures from a non-NSE source show "date unknown" rather than a guessed date.
+
+A1 status: the code to run the real checks is in place (test:live, test:browser). Neither has been run against the live site yet. Batch A is complete when both pass on your machine, or when you confirm the failures are only expected-shape mismatches that we then fix.
+
+### CHANGES-v95.md
+
+v95: Batch A, one-command test run for your computer
+
+- scripts/batch_a.mjs and `npm run test:batch-a -- <site>`: runs the unit tests, tax tests, live data check and browser test, then writes smoke-output/batch-a-report.txt.
+- BATCH-A-README.md: step-by-step setup and phone checks for a computer and an iPhone.
+- App code is the same as v94.
+
+Batch A is verified only when the report shows all groups passing on your computer.
+
+### BATCH-A-README.md
+
+Batch A: run the tests on your own computer
+
+You need a computer with internet (Windows or Mac) and an iPhone for the phone checks.
+
+## 1. Install Node.js (once)
+
+Download the LTS version from nodejs.org and install it. Check it worked: open a terminal (Mac: Terminal; Windows: PowerShell) and type `node -v`. You should see a version number 18 or higher.
+
+## 2. Set up the project (once)
+
+1. Unzip `dalallens-v95.zip` into a folder, for example `Desktop/dalallens`.
+2. In the terminal, go into that folder: `cd Desktop/dalallens`
+3. Install the tools: `npm install`
+4. Install the browser: `npx playwright install chromium`
+
+## 3. Run Batch A (every time)
+
+    npm run test:batch-a -- https://dalallens.juinaturals.com
+
+This runs the unit tests, the tax tests, the live data check and the browser test. It takes a few minutes. At the end it prints PASS or FAIL for each group and writes `smoke-output/batch-a-report.txt`.
+
+## 4. Phone check (iPhone, manual)
+
+Work through the steps in `BROWSER-CHECKLIST.md` in Safari on the iPhone. Note any step that fails, the iOS version, and a screenshot.
+
+## 5. What to send back
+
+- `smoke-output/batch-a-report.txt`
+- The `smoke-output` folder (screenshots)
+- The phone step numbers that failed, with screenshots
+
+## Notes
+
+- The browser test uses your saved holdings. Run it in a browser where your portfolio is loaded.
+- A live check failure can mean the expected data shape was guessed wrong, not that the site is broken. Send the report anyway.
+
+### BROWSER-CHECKLIST.md
+
+Browser checklist for My Analysis (run before trusting any number)
+
+Run on a laptop browser and on a phone. Open the site, go to My Analysis, and tick each item.
+
+1. Overview shows: alerts, Today, Goal, Progress, Data freshness, Call scorecard, Call journal.
+2. Section buttons (Overview, Actions, Risk, Charts, AI) each show only their cards.
+3. Data freshness lists the price source for every holding and the fundamentals date.
+4. The fundamentals date matches the one in the page footer ("Fundamentals updated ...").
+5. Tap a holding: the side panel opens on the right (desktop) or from the bottom (phone), without the row expanding.
+6. In the panel, the price line shows the same source label as the freshness card.
+7. The chart in the panel pinch-zooms on a phone and scrolls sideways when it is wider than the screen.
+8. Thesis, review date and notes are still there after reloading the page.
+9. Goal: save a target, date and monthly amount; the planner's new money changes to the monthly amount.
+10. Alerts: set one holding's exit level above its price on purpose; the "Below exit level" alert appears.
+11. Export journal downloads a JSON file with the logged calls.
+12. Browser console has no red errors while you do the above (open developer tools, Console tab).
+
+Record any failure with: the step number, the device, and a screenshot.
+
+## Automated version
+
+On your own computer, with internet access:
+
+    npm i -D playwright && npx playwright install chromium
+    npm run test:browser -- https://dalallens.juinaturals.com
+
+It opens My Analysis at desktop and phone sizes, runs the main checks, and saves screenshots and a report in smoke-output/. Send that folder if anything fails. The script itself has not been run yet, so its first run is also a test of the script.
+
+## Live data check
+
+    npm run test:live -- https://dalallens.juinaturals.com
+
+Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, global markets, data files) and prints a PASS or FAIL for each. The expected shapes were written from the code, not from a live response, so the first run may show shape mismatches. Send the output if anything fails.
