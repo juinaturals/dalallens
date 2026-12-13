@@ -245,6 +245,15 @@ async function browserChecks(url) {
     try { await page.waitForSelector("#mx2", { timeout: 30000 }); } catch (e) { loaded = false; }
     ok(loaded, name + ": My Analysis loads (needs holdings saved in this browser)");
     if (!loaded) { await page.screenshot({ path: "smoke-output/" + name + "-failed.png", fullPage: true }); await page.close(); continue; }
+    // The cards appear only after each holding's price analysis has loaded, which can take a minute or more.
+    let cardsReady = true;
+    try { await page.waitForSelector("#mx2 h3:has-text('Data freshness')", { timeout: 120000 }); }
+    catch (e) {
+      cardsReady = false;
+      console.log("      page showed (first 300 characters): " + (await page.locator("#app").innerText().catch(() => "")).slice(0, 300).replace(/\n/g, " | "));
+      await page.screenshot({ path: "smoke-output/" + name + "-cards-missing.png", fullPage: true });
+    }
+    ok(cardsReady, name + ": cards appear within two minutes (price analysis loaded)");
     ok((await page.locator(".mx2-nav button").count()) === 5, name + ": five section buttons");
     for (const h of ["Data freshness", "Goal", "Call scorecard", "Gold factors"]) ok((await page.locator("#mx2 h3", { hasText: h }).count()) > 0, name + ": " + h + " card");
     const badges = await page.locator(".mx2-badge").count();
