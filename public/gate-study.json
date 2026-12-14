@@ -309,5 +309,323 @@
    }
   }
  },
+ "frozen": {
+  "aggregate": {
+   "frozenSharePct": 2.5103253688087683,
+   "zeroVolumeSharePct": 98.18181818181819,
+   "stocksWithAnyFrozenRun": 18
+  },
+  "worstStocks": [
+   {
+    "sym": "VENUSREM",
+    "runs": 3,
+    "frozenDays": 1590,
+    "share": 64.37246963562752,
+    "zeroVolumeShare": 100,
+    "longest": {
+     "from": "2016-12-14",
+     "to": "2019-10-25",
+     "days": 705,
+     "close": 127.8499984741211,
+     "zeroVolumeDays": 705
+    }
+   },
+   {
+    "sym": "POCL",
+    "runs": 1,
+    "frozenDays": 1539,
+    "share": 62.33292831105711,
+    "zeroVolumeShare": 100,
+    "longest": {
+     "from": "2016-12-14",
+     "to": "2023-03-03",
+     "days": 1539,
+     "close": 12.260000228881836,
+     "zeroVolumeDays": 1539
+    }
+   },
+   {
+    "sym": "AMBICAAGAR",
+    "runs": 1,
+    "frozenDays": 1072,
+    "share": 43.43598055105348,
+    "zeroVolumeShare": 100,
+    "longest": {
+     "from": "2016-12-14",
+     "to": "2021-04-20",
+     "days": 1072,
+     "close": 12.600000381469727,
+     "zeroVolumeDays": 1072
+    }
+   },
+   {
+    "sym": "AHLWEST",
+    "runs": 2,
+    "frozenDays": 946,
+    "share": 38.29959514170041,
+    "zeroVolumeShare": 99.78858350951374,
+    "longest": {
+     "from": "2022-06-27",
+     "to": "2026-04-02",
+     "days": 930,
+     "close": 144.14999389648438,
+     "zeroVolumeDays": 929
+    }
+   },
+   {
+    "sym": "WAAREEINDO",
+    "runs": 1,
+    "frozenDays": 735,
+    "share": 29.75708502024291,
+    "zeroVolumeShare": 99.8639455782313,
+    "longest": {
+     "from": "2022-06-24",
+     "to": "2025-06-18",
+     "days": 735,
+     "close": 330,
+     "zeroVolumeDays": 734
+    }
+   },
+   {
+    "sym": "IRISDOREME",
+    "runs": 9,
+    "frozenDays": 310,
+    "share": 15.562248995983936,
+    "zeroVolumeShare": 95.80645161290322,
+    "longest": {
+     "from": "2020-03-20",
+     "to": "2020-08-17",
+     "days": 101,
+     "close": 7.646719932556152,
+     "zeroVolumeDays": 98
+    }
+   },
+   {
+    "sym": "EASTSILK",
+    "runs": 3,
+    "frozenDays": 383,
+    "share": 15.512353179424867,
+    "zeroVolumeShare": 96.60574412532638,
+    "longest": {
+     "from": "2024-03-06",
+     "to": "2025-08-14",
+     "days": 356,
+     "close": 1.7999999523162842,
+     "zeroVolumeDays": 355
+    }
+   },
+   {
+    "sym": "NORBTEAEXP",
+    "runs": 15,
+    "frozenDays": 336,
+    "share": 13.608748481166463,
+    "zeroVolumeShare": 81.25,
+    "longest": {
+     "from": "2019-01-11",
+     "to": "2019-03-14",
+     "days": 43,
+     "close": 5.300000190734863,
+     "zeroVolumeDays": 41
+    }
+   },
+   {
+    "sym": "SVLL",
+    "runs": 15,
+    "frozenDays": 256,
+    "share": 12.219570405727923,
+    "zeroVolumeShare": 91.40625,
+    "longest": {
+     "from": "2022-01-19",
+     "to": "2022-03-25",
+     "days": 45,
+     "close": 74.66666412353516,
+     "zeroVolumeDays": 40
+    }
+   },
+   {
+    "sym": "HINDCON",
+    "runs": 15,
+    "frozenDays": 255,
+    "share": 11.800092549745488,
+    "zeroVolumeShare": 92.54901960784314,
+    "longest": {
+     "from": "2020-04-13",
+     "to": "2020-06-09",
+     "days": 39,
+     "close": 2,
+     "zeroVolumeDays": 38
+    }
+   },
+   {
+    "sym": "DIGJAMLMTD",
+    "runs": 1,
+    "frozenDays": 154,
+    "share": 6.239870340356564,
+    "zeroVolumeShare": 99.35064935064936,
+    "longest": {
+     "from": "2021-03-02",
+     "to": "2021-10-14",
+     "days": 154,
+     "close": 145.64564514160156,
+     "zeroVolumeDays": 153
+    }
+   },
+   {
+    "sym": "GALLANTT",
+    "runs": 4,
+    "frozenDays": 100,
+    "share": 4.048582995951417,
+    "zeroVolumeShare": 96,
+    "longest": {
+     "from": "2017-09-04",
+     "to": "2017-11-03",
+     "days": 43,
+     "close": 37.04999923706055,
+     "zeroVolumeDays": 42
+    }
+   },
+   {
+    "sym": "KENNAMET",
+    "runs": 1,
+    "frozenDays": 35,
+    "share": 2.840909090909091,
+    "zeroVolumeShare": 97.14285714285714,
+    "longest": {
+     "from": "2023-10-25",
+     "to": "2026-04-22",
+     "days": 35,
+     "close": 2476.10009765625,
+     "zeroVolumeDays": 34
+    }
+   },
+   {
+    "sym": "J&KBANK",
+    "runs": 1,
+    "frozenDays": 51,
+    "share": 2.063941723998381,
+    "zeroVolumeShare": 100,
+    "longest": {
+     "from": "2016-12-14",
+     "to": "2017-02-23",
+     "days": 51,
+     "close": 157.96499633789062,
+     "zeroVolumeDays": 51
+    }
+   },
+   {
+    "sym": "IFGLEXPOR",
+    "runs": 1,
+    "frozenDays": 42,
+    "share": 1.69971671388102,
+    "zeroVolumeShare": 97.61904761904762,
+    "longest": {
+     "from": "2017-09-13",
+     "to": "2017-11-13",
+     "days": 42,
+     "close": 139.625,
+     "zeroVolumeDays": 41
+    }
+   },
+   {
+    "sym": "SPLPETRO",
+    "runs": 1,
+    "frozenDays": 31,
+    "share": 1.2545528126264671,
+    "zeroVolumeShare": 96.7741935483871,
+    "longest": {
+     "from": "2022-04-06",
+     "to": "2022-05-23",
+     "days": 31,
+     "close": 460.6499938964844,
+     "zeroVolumeDays": 30
+    }
+   },
+   {
+    "sym": "LOTUSEYE",
+    "runs": 1,
+    "frozenDays": 18,
+    "share": 0.728744939271255,
+    "zeroVolumeShare": 94.44444444444444,
+    "longest": {
+     "from": "2017-08-07",
+     "to": "2017-09-01",
+     "days": 18,
+     "close": 34.95000076293945,
+     "zeroVolumeDays": 17
+    }
+   },
+   {
+    "sym": "IBULLSLTD",
+    "runs": 1,
+    "frozenDays": 12,
+    "share": 0.48563334682314846,
+    "zeroVolumeShare": 91.66666666666666,
+    "longest": {
+     "from": "2018-06-07",
+     "to": "2018-06-22",
+     "days": 12,
+     "close": 416.3869323730469,
+     "zeroVolumeDays": 11
+    }
+   },
+   {
+    "sym": "RELIANCE",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "TCS",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "INFY",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "HCLTECH",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "WIPRO",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "HDFCBANK",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "ICICIBANK",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   }
+  ],
+  "note": "zeroVolumeSharePct is the share of frozen days with zero recorded volume. A high share suggests no trading (real but illiquid). A low share, with the same close repeated while volume is recorded, suggests a data feed fault."
+ },
  "note": "Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
 }
