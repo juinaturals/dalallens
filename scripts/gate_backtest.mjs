@@ -1,17 +1,15 @@
 // Fetches 10 years of daily prices for the universe and the Nifty, runs the history-check study, writes public/gate-study.json.
 // Run by hand or from the "Gate study" workflow. Needs internet access to Yahoo Finance.
 import { readFile, writeFile } from "node:fs/promises";
-import { studySeries, runStudy } from "./gate_study.mjs";
+import { studySeries, runStudy, seriesFromChart } from "./gate_study.mjs";
 
 const fetchYahoo = async (sym) => {
-  const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=10y&interval=1d`,
+  const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=10y&interval=1d&events=div,splits`,
     { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const x = (await res.json()).chart?.result?.[0];
   if (!x || !x.timestamp) throw new Error("no data");
-  const q = x.indicators.quote[0];
-  const keep = x.timestamp.map((_, i) => i).filter((i) => q.close[i] > 0), pick = (a) => keep.map((i) => a[i]);
-  return { t: pick(x.timestamp), o: pick(q.open), h: pick(q.high), l: pick(q.low), c: pick(q.close), v: pick(q.volume).map((x) => x || 0) };
+  return seriesFromChart(x);   // adjusted prices, exactly as the app uses them
 };
 
 // Universe: the listed universe.csv plus a spread of the full NSE list, as scripts/backtest.mjs does.

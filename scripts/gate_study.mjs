@@ -29,6 +29,52 @@ export function longestFlat(c, from, to) {
   return best;
 }
 
+// Turns a Yahoo chart response into the same series the app uses (worker.js series()):
+// adjusted close, which corrects for splits and bonus issues, with the raw close as fallback.
+export function seriesFromChart(x) {
+  const q = x.indicators.quote[0];
+  const adj = x.indicators.adjclose?.[0]?.adjclose || q.close;
+  const t = [], c = [], v = [];
+  x.timestamp.forEach((ts, i) => {
+    const px = adj[i] ?? q.close[i];
+    if (!(px > 0)) return;
+    t.push(ts); c.push(+px.toFixed(2)); v.push(q.volume[i] || 0);
+  });
+  return { t, c, v };
+}
+
+// Cluster bootstrap: resample whole stocks with replacement, so the many overlapping samples from one stock
+// count as one unit. Returns the spread of (blocked median minus all-days median) across resamples.
+export function bootstrapGap(rows, { B = 1000, seed = 7 } = {}) {
+  const clean = rows.filter((x) => !x.stale);
+  const bySym = new Map();
+  for (const x of clean) { if (!bySym.has(x.sym)) bySym.set(x.sym, []); bySym.get(x.sym).push(x); }
+  const groups = [...bySym.values()];
+  if (groups.length < 2) return null;
+  let st = seed;
+  const rnd = () => ((st = (st * 16807) % 2147483647) / 2147483647);
+  const gaps = [];
+  for (let b = 0; b < B; b++) {
+    const pick = [];
+    for (let k = 0; k < groups.length; k++) for (const x of groups[Math.floor(rnd() * groups.length)]) pick.push(x);
+    const blk = pick.filter((x) => x.v === "block").map((x) => x.r);
+    if (blk.length < MIN_BLOCKED) continue;
+    gaps.push(med(blk) - med(pick.map((x) => x.r)));
+  }
+  if (!gaps.length) return null;
+  gaps.sort((a, b) => a - b);
+  const q = (f) => gaps[Math.min(gaps.length - 1, Math.floor(f * gaps.length))];
+  return {
+    resamples: gaps.length,
+    stocks: groups.length,
+    gapMedianPct: q(0.5),
+    low95Pct: q(0.025),
+    high95Pct: q(0.975),
+    probBlockWorsePct: (gaps.filter((g) => g < 0).length / gaps.length) * 100,
+    meaning: "Blocked median minus all-days median, resampling whole stocks. A 95% range that includes 0 means no reliable difference.",
+  };
+}
+
 // Frozen stretches: the close repeats for FLAT_RUN or more consecutive days (same rule as longestFlat).
 // Each run records whether volume was zero during it. Zero volume suggests no trading (real but illiquid).
 // Recorded volume with the same close suggests a data feed fault.
@@ -157,6 +203,7 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
   };
 
   const main = judge(rows);                        // stale samples left out (the main result)
+  const bootstrap = bootstrapGap(rows);
   const alt = judge(rows, { keepStale: true });    // every sample kept, for comparison
   const { verdicts: altVerdicts, ...altRest } = alt;
   const liq = judge(rows, { dropIlliquid: true }); // stale and illiquid samples both left out
@@ -183,6 +230,13 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
     withStale: { ...altRest, verdicts: altVerdicts },   // same test with stale samples kept, side by side
     liquid: { ...liqRest, verdicts: liqVerdicts, illiquid },   // same test on liquid samples only
     frozen,
+    uncertainty: bootstrap,
+    limits: [
+      "Survivorship bias: the universe is stocks listed today. Delisted or collapsed stocks are missing, and they would most often be blocked by the check, so the blocked group looks better than it was. Needs a point-in-time list of NSE securities to fix.",
+      "Samples overlap (every 21 days, each outcome 63 days), so the sample counts overstate the independent evidence. See uncertainty for a resampled range.",
+      "Benchmark is the Nifty 50 price index, not a total-return index, so vsNifty is slightly flattering to the index.",
+      "No trading costs, taxes or slippage. Returns are simple 3-month price returns.",
+    ],
     note: "liquid leaves out illiquid samples as well as stale ones, so it tests the check on stocks that trade. Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
   };
 }
