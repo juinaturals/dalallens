@@ -1,7 +1,7 @@
 // Gate study and results-season tests. Synthetic prices only; no network.
 import "../public/engine.js";
 import "../public/proof-core.js";
-import { studySeries, summarise, judge, runStudy, longestFlat, frozenRuns, MIN_BLOCKED } from "../scripts/gate_study.mjs";
+import { studySeries, summarise, judge, runStudy, longestFlat, frozenRuns, MIN_BLOCKED, seriesFromChart, bootstrapGap } from "../scripts/gate_study.mjs";
 const P = globalThis.ProofCore;
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 
@@ -120,6 +120,40 @@ ok(P.resultsSeason(T, []).n === 0 && P.resultsSeason(T, ["bad"]).n === 0, "no qu
   ok(kept.verdicts.block.n === 40 && all.verdicts.block.n === 80, "dropping illiquid samples removes only the illiquid ones");
   const res2 = runStudy([studySeries("LIQ", L, null)]);
   ok(res2.liquid && res2.liquid.illiquid && typeof res2.liquid.verdict === "string" && res2.liquid.illiquid.rule.includes("zero volume"), "run output includes the liquid-only result and the rule used");
+}
+
+// 11. Prices match the app: adjusted close is used, so a split does not look like a crash.
+{
+  const n = 10, ts = Array.from({ length: n }, (_, i) => 1600000000 + i * 86400);
+  const raw = [100, 100, 100, 100, 100, 10, 10, 10, 10, 10];          // 1-for-10 split on day 5, raw close
+  const adjC = [10, 10, 10, 10, 10, 10, 10, 10, 10, 10];              // adjusted close is continuous
+  const S = seriesFromChart({ timestamp: ts, indicators: { quote: [{ close: raw, volume: Array(n).fill(1000) }], adjclose: [{ adjclose: adjC }] } });
+  ok(S.c.every((c) => c === 10) && S.c.length === n, "a split does not appear as a crash: adjusted close is used");
+  const F = seriesFromChart({ timestamp: ts, indicators: { quote: [{ close: raw, volume: Array(n).fill(0) }] } });
+  ok(F.c[0] === 100 && F.c[9] === 10, "falls back to raw close when adjusted close is missing");
+  ok(seriesFromChart({ timestamp: [1, 2], indicators: { quote: [{ close: [null, 5], volume: [0, 0] }], adjclose: [{ adjclose: [null, 5] }] } }).c.length === 1, "bad prices are dropped");
+}
+
+// 12. Uncertainty: a real gap gives a range that excludes 0; no gap gives a range that includes 0; same seed, same answer.
+{
+  const real = [];
+  for (let i = 0; i < 60; i++) real.push({ sym: "S" + (i % 12), v: "block", r: -5 + (i % 4), stale: false, d: "2020-01-01" });
+  for (let i = 0; i < 60; i++) real.push({ sym: "S" + (i % 12), v: "pass", r: 6 + (i % 4), stale: false, d: "2020-01-01" });
+  const b1 = bootstrapGap(real, { B: 300 }), b2 = bootstrapGap(real, { B: 300 });
+  ok(b1 && b1.high95Pct < 0 && b1.probBlockWorsePct > 95, "a clear gap gives a range below zero");
+  ok(b1.gapMedianPct === b2.gapMedianPct && b1.low95Pct === b2.low95Pct, "same seed gives the same range");
+  const none = [];
+  for (let i = 0; i < 240; i++) none.push({ sym: "N" + (i % 24), v: i % 3 === 0 ? "block" : "pass", r: (i * 7) % 11 - 5, stale: false, d: "2020-01-01" });
+  const bn = bootstrapGap(none, { B: 300 });
+  ok(bn && bn.low95Pct <= 0 && bn.high95Pct >= 0, "no real gap gives a range that includes zero");
+  ok(bootstrapGap([{ sym: "A", v: "block", r: 1, stale: false }], { B: 10 }) === null, "one stock is too few to resample");
+}
+
+// 13. The known limits are always reported with the result.
+{
+  const res3 = runStudy([studySeries("LIM", make(31, 0.0002, 800), null)]);
+  ok(Array.isArray(res3.limits) && res3.limits.some((x) => /Survivorship/.test(x)), "survivorship bias is reported with every result");
+  ok(res3.uncertainty === null || typeof res3.uncertainty.high95Pct === "number", "uncertainty range is reported with every result");
 }
 
 console.log(fails ? `${fails} FAILED` : "All gate study checks passed.");
