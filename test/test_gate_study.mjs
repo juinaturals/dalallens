@@ -1,7 +1,7 @@
 // Gate study and results-season tests. Synthetic prices only; no network.
 import "../public/engine.js";
 import "../public/proof-core.js";
-import { studySeries, summarise, judge, runStudy, longestFlat, MIN_BLOCKED } from "../scripts/gate_study.mjs";
+import { studySeries, summarise, judge, runStudy, longestFlat, frozenRuns, MIN_BLOCKED } from "../scripts/gate_study.mjs";
 const P = globalThis.ProofCore;
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 
@@ -87,6 +87,24 @@ const a = T.t.findIndex((t) => iso(t) > addD("2023-03-31", 10)) - 1, b = T.t.fin
 ok(R.rows[0].q === "2023-03-31" && Math.abs(R.rows[0].r - (T.c[b] / T.c[a] - 1) * 100) < 1e-9, "one season matches a hand calculation");
 ok(R.up >= 0 && R.up <= 100 && R.worst <= R.median && R.median <= R.best, "summary ordering holds");
 ok(P.resultsSeason(T, []).n === 0 && P.resultsSeason(T, ["bad"]).n === 0, "no quarters or bad dates gives nothing");
+
+// 9. Frozen runs: zero-volume and recorded-volume stretches are told apart.
+{
+  const F = make(11, 0.0002, 400);
+  for (let k = 100; k < 120; k++) { F.c[k] = F.c[99]; F.v[k] = 0; }      // 20 frozen closes, no volume
+  F.v[99] = 0;                                                          // the anchor day of the run also had no trades
+  for (let k = 200; k < 215; k++) { F.c[k] = F.c[199]; F.v[k] = 5e4; }   // 15 frozen closes, volume recorded
+  const runs = frozenRuns(F);
+  const noVol = runs.find((r) => r.from === iso(F.t[99]));
+  const feed = runs.find((r) => r.from === iso(F.t[199]));
+  ok(runs.length >= 2 && noVol && feed, "both frozen stretches are found");
+  ok(noVol && noVol.zeroVolumeDays === noVol.days, "a frozen stretch with no volume is marked as no trading");
+  ok(feed && feed.zeroVolumeDays === 0, "a frozen stretch with recorded volume is marked as a likely feed fault");
+  const withRuns = studySeries("FROZEN2", F, null);
+  ok(withRuns.runs.length >= 2 && typeof withRuns.days === "number", "study output carries the frozen runs per stock");
+  const full = runStudy([withRuns]);
+  ok(full.frozen && full.frozen.aggregate.frozenSharePct > 0 && full.frozen.worstStocks[0].sym === "FROZEN2", "run output reports frozen shares and worst stocks");
+}
 
 console.log(fails ? `${fails} FAILED` : "All gate study checks passed.");
 process.exit(fails ? 1 : 0);
