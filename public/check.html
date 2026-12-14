@@ -79,8 +79,8 @@
   w.go("My Analysis");await wait(1800);
   const secs=["Overview","Actions","Risk","Charts","AI"];
   for(const sname of secs){
-   const btn=[...doc.querySelectorAll("button")].find(b=>b.textContent.trim()===sname);
-   if(!btn){add("My Analysis",`section ${sname}`,"FAIL","button not found");continue}
+   const btn=findBtn(doc,sname);
+   if(!btn){add("My Analysis",`section ${sname}`,"FAIL","section button not found. Labels on the page: "+labels(doc).join(" | "));continue}
    btn.click();await wait(900);const o=over();
    add("My Analysis",`section ${sname}: no sideways scrolling`,o.by<=2?"PASS":"FAIL",`page ${o.sw}px in ${o.cw}px`);
   }
@@ -98,13 +98,20 @@
     btn_(doc,"Risk");await wait(300);
     const rc=doc.getElementById("researchcard");
     const MX={"TOP UP":"add","REDUCE":"trim","EXIT":"exit","HOLD":"hold"};
-    const bad=L.filter(x=>{const word=MX[x.act];if(!word||!rc)return false;const t=rowText(rc,x.h.s);if(!t)return false;return !t.includes(word)});
-    add("Consistency","Today actions match the research table",bad.length?"FAIL":"PASS",bad.length?bad.map(x=>x.h.s+" "+x.act).join(", "):L.length+" holdings checked");
+    if(!rc){add("Consistency","Today actions match the research table","WARN","research card not on this page, so nothing was compared");}
+    else{
+     const compared=L.filter(x=>MX[x.act]&&rowText(rc,x.h.s));
+     const bad=compared.filter(x=>!rowText(rc,x.h.s).includes(MX[x.act]));
+     if(!compared.length)add("Consistency","Today actions match the research table","WARN",L.length+" holdings, but none appear in the research table");
+     else add("Consistency","Today actions match the research table",bad.length?"FAIL":"PASS",bad.length?bad.map(x=>x.h.s+" "+x.act).join(", "):compared.length+" of "+L.length+" holdings compared");
+    }
    }
   }catch(e){add("Consistency","Holdings and actions","WARN",e.message)}
   add("App","Errors while using the app",errs.length?"FAIL":"PASS",errs.length?errs.join(" | "):"none");
  }
- function btn_(doc,name){const b=[...doc.querySelectorAll("button")].find(x=>x.textContent.trim()===name);if(b)b.click()}
+ function findBtn(doc,name){const re=new RegExp("^"+name+"\\b","i");return [...doc.querySelectorAll("button,[role=tab],a")].find(x=>re.test(x.textContent.trim()))||null}
+ function labels(doc){return [...doc.querySelectorAll("button")].map(b=>b.textContent.trim().slice(0,20)).filter(Boolean).slice(0,30)}
+ function btn_(doc,name){const b=findBtn(doc,name);if(b)b.click()}
  function rowText(root,sym){const tr=[...root.querySelectorAll("tr")].find(t=>{const b=t.querySelector("td b");return b&&b.textContent.trim()===sym});return tr?tr.innerText.toLowerCase():""}
  $("run").onclick=async()=>{
   R.length=0;render();$("run").disabled=true;$("sum").textContent="Running… keep this page open.";
