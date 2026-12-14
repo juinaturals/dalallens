@@ -8,7 +8,9 @@ import "../public/engine.js";
 import "../public/proof-core.js";
 const P = globalThis.ProofCore;
 
-export const MIN_BLOCKED = 30;   // fewer blocked buys than this cannot show anything, in total or in a half
+export const MIN_BLOCKED = 30;
+export const ILLIQUID_SHARE = 0.2;  // a sample is illiquid if over this share of the 60 bars before the check had zero volume
+const LIQ_WINDOW = 60;   // fewer blocked buys than this cannot show anything, in total or in a half
 export const FLAT_RUN = 10;      // this many identical closes in a row mark the prices as stale
 const LOOKBACK = 60;             // bars before the check that are also checked for stale prices
 const VERDICTS = ["pass", "caution", "block"];
@@ -54,6 +56,10 @@ export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 30
   const rows = [];
   if (!S || !S.c || S.c.length < start + horizon + 2) return { sym, rows, skipped: "short history" };
   const runs = frozenRuns(S);
+  const v = S.v || [];
+  const zp = [0];                                   // prefix sum of zero-volume bars
+  for (let k = 0; k < S.c.length; k++) zp.push(zp[k] + (v[k] > 0 ? 0 : 1));
+  const zeroShare = (i) => ((zp[i + 1] - zp[i + 1 - LIQ_WINDOW]) / LIQ_WINDOW);
   const bm = P.benchMap(bench);
   const cutOf = (i) => Object.fromEntries(Object.entries(S).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, i + 1) : v]));
   for (let i = start; i + 1 + horizon < S.c.length; i += step) {
@@ -65,7 +71,7 @@ export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 30
     let ex = null;
     if (bm) { const x = bm(iso(S.t[buy])), y = bm(iso(S.t[sell])); if (x && y) ex = r - pct(y, x); }
     const stale = longestFlat(S.c, i - LOOKBACK, sell) >= FLAT_RUN;
-    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale });
+    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale, illiquid: zeroShare(i) > ILLIQUID_SHARE });
   }
   return { sym, rows, skipped: null, runs, days: S.c.length };
 }
@@ -84,8 +90,8 @@ const stat = (list) => {
 };
 
 // Statistics for one set of samples. Stale samples are dropped; their share is reported per verdict.
-export function summarise(rows, { keepStale = false } = {}) {
-  const clean = keepStale ? rows : rows.filter((x) => !x.stale);
+export function summarise(rows, { keepStale = false, dropIlliquid = false } = {}) {
+  const clean = rows.filter((x) => (keepStale || !x.stale) && !(dropIlliquid && x.illiquid));
   const by = { pass: [], caution: [], block: [] };
   for (const x of clean) (by[x.v] ||= []).push(x);
   const verdicts = { all: stat(clean) };
@@ -97,12 +103,13 @@ export function summarise(rows, { keepStale = false } = {}) {
 
 // The verdict. "Did worse" means the blocked buys have a lower median AND a lower win rate than buying on any day,
 // with at least MIN_BLOCKED blocked samples. It must hold overall AND in both halves of the period to count.
-export function judge(rows, { keepStale = false } = {}) {
-  const whole = summarise(rows, { keepStale });
+export function judge(rows, { keepStale = false, dropIlliquid = false } = {}) {
+  const o = { keepStale, dropIlliquid };
+  const whole = summarise(rows, o);
   const dates = rows.map((x) => x.d).filter(Boolean).sort();
   const mid = dates.length ? dates[dates.length >> 1] : null;
-  const early = mid ? summarise(rows.filter((x) => x.d < mid), { keepStale }) : null;
-  const late = mid ? summarise(rows.filter((x) => x.d >= mid), { keepStale }) : null;
+  const early = mid ? summarise(rows.filter((x) => x.d < mid), o) : null;
+  const late = mid ? summarise(rows.filter((x) => x.d >= mid), o) : null;
   const enough = (s) => !!s && s.verdicts.block.n >= MIN_BLOCKED;
   const worse = (s) => enough(s) && s.verdicts.block.median < s.verdicts.all.median && s.verdicts.block.win < s.verdicts.all.win;
   const w = worse(whole), e = worse(early), l = worse(late);
@@ -152,6 +159,16 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
   const main = judge(rows);                        // stale samples left out (the main result)
   const alt = judge(rows, { keepStale: true });    // every sample kept, for comparison
   const { verdicts: altVerdicts, ...altRest } = alt;
+  const liq = judge(rows, { dropIlliquid: true }); // stale and illiquid samples both left out
+  const { verdicts: liqVerdicts, ...liqRest } = liq;
+  const illiqBlock = rows.filter((x) => x.v === "block" && x.illiquid).length;
+  const blockTotal = rows.filter((x) => x.v === "block").length;
+  const illiquid = {
+    rule: `more than ${ILLIQUID_SHARE * 100}% of the ${LIQ_WINDOW} bars before the check had zero volume`,
+    droppedSamples: rows.filter((x) => x.illiquid).length,
+    droppedSharePct: rows.length ? (rows.filter((x) => x.illiquid).length / rows.length) * 100 : null,
+    blockedSharePct: blockTotal ? (illiqBlock / blockTotal) * 100 : null,
+  };
   return {
     period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     step, horizon,
@@ -164,7 +181,8 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
     samples: rows.length,
     ...main,
     withStale: { ...altRest, verdicts: altVerdicts },   // same test with stale samples kept, side by side
+    liquid: { ...liqRest, verdicts: liqVerdicts, illiquid },   // same test on liquid samples only
     frozen,
-    note: "Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
+    note: "liquid leaves out illiquid samples as well as stale ones, so it tests the check on stocks that trade. Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
   };
 }
