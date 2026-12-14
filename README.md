@@ -461,3 +461,13 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - **Phone check, section buttons:** matched by the first word of the label, so counts such as "Actions 7" are found. If a section is missing, the report lists the labels found on the page.
 - **Phone check, no false passes:** the consistency check now passes only when it has compared at least one holding in the research table. If the research card is missing, it warns instead.
 - **Deployment:** the phone report from the live site showed the Valuation, Sell planner, Portfolio research and AI cards as missing. Confirm the deployed site serves the current files: `https://<site>/batchd.js` and `https://<site>/check.html` should both load. If not, redeploy v104.
+
+## v105: proof check before any buy
+- **Every stock page** has a Proof check card: why this call (10 chart checks, price levels that would change the trend, what changed since your last visit), similar past days (1, 3, 6 and 12 months later, against Nifty and against any day), past calls of the trend rule on that stock against just holding, and seasons (month by year, and the 3 months after today's date).
+- **Gate:** Top up and Add new are held back when history or the chart does not support them, and cut to one part when the evidence is mixed or thin. It lives in `myx.js` (`build` and `planner`), so all holding screens agree. Trim and Exit are never blocked.
+- **Portfolio and My Analysis** list every holding's result, weakest first. **Ideas** cards carry a badge (they are labelled, not removed).
+- Block when: in similar periods the typical 3-month move was zero or less, or it rose less than 45% of the time, or 10 points less often than any day; or fewer than half the chart checks pass. Pass needs at least 8 similar periods. These thresholds are judgement calls and have not been back-tested.
+- New endpoint `/api/series/SYMBOL` (10 years, adjusted). New files `public/proof-core.js`, `public/proof.js`. Tests: `node test/test_proof.mjs` (part of `npm test`).
+- Also fixed: the Live from NSE card crashed when NSE returned no quote; Company details overflowed sideways on a phone.
+- Checked in a browser with made-up price data at phone width, not with live Yahoo or NSE data. Open `/check.html` after deploying.
+

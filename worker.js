@@ -130,6 +130,21 @@ async function chart(t, range) {
   return { meta: x.meta || {}, o: rows.map((r) => r.o), h: rows.map((r) => r.h), l: rows.map((r) => r.l), c: rows.map((r) => r.c), v: rows.map((r) => r.v), t: rows.map((r) => r.t) };
 }
 
+// Ten years of daily bars, with every price scaled to the adjusted close so splits and dividends do not look like falls.
+async function series(t) {
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(t)}?range=10y&interval=1d&events=div,splits`);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const x = (await r.json())?.chart?.result?.[0];
+  if (!x || !x.timestamp) throw new Error("no data");
+  const q = x.indicators.quote[0], adj = x.indicators.adjclose?.[0]?.adjclose || q.close, out = { t: [], c: [], v: [] };
+  x.timestamp.forEach((ts, i) => { const c = adj[i] ?? q.close[i]; if (!(c > 0)) return; out.t.push(ts); out.c.push(+c.toFixed(2)); out.v.push(q.volume[i] || 0); });
+  if (!out.c.length) throw new Error("no data");
+  // show today's levels in real prices: the last bar always equals the last traded close
+  const lastRaw = q.close.filter((v) => v > 0).at(-1), k = lastRaw / out.c.at(-1);
+  if (k > 0 && Math.abs(k - 1) > 0.0005) out.c = out.c.map((v) => +(v * k).toFixed(2));
+  return out;
+}
+
 // ---------- Indicators ----------
 function smaS(c, n) {
   const o = new Array(c.length).fill(null); let s = 0;
@@ -485,6 +500,15 @@ export default {
       if (limited("s" + ip, 400)) return R({ error: "Too many requests. Try again in a minute." }, 429);
       try { return R(await cached("s4:" + sym, 1800, () => analyse(sym), (v) => !v.partial), 200, "public, max-age=300, stale-while-revalidate=900"); }
       catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
+    }
+
+    // Long daily history for the proof check (split and dividend adjusted)
+    if (p.startsWith("/api/series/")) {
+      let sym = ""; try { sym = decodeURIComponent(p.slice(12)).toUpperCase().trim(); } catch (e) {}
+      if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+      if (limited("y" + ip, 150)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try { return R(await cached("series1:" + sym, 21600, () => series(tk(sym))), 200, "public, max-age=3600"); }
+      catch (e) { return R({ error: "No history for " + sym }, /404|no data/.test(e.message) ? 404 : 503); }
     }
 
     // Multi-timeframe deep analysis (daily + weekly + monthly): patterns, divergences, reversal scores, trade plan
