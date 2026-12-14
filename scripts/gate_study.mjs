@@ -27,11 +27,33 @@ export function longestFlat(c, from, to) {
   return best;
 }
 
+// Frozen stretches: the close repeats for FLAT_RUN or more consecutive days (same rule as longestFlat).
+// Each run records whether volume was zero during it. Zero volume suggests no trading (real but illiquid).
+// Recorded volume with the same close suggests a data feed fault.
+export function frozenRuns(S) {
+  const runs = [], c = S.c, v = S.v || [];
+  let k = 1;
+  while (k < c.length) {
+    if (c[k] !== c[k - 1]) { k++; continue; }
+    let j = k;
+    while (j < c.length && c[j] === c[k - 1]) j++;
+    const start = k - 1, end = j - 1, pairs = end - start;
+    if (pairs >= FLAT_RUN) {
+      let zero = 0;
+      for (let m = start; m <= end; m++) if (!(v[m] > 0)) zero++;
+      runs.push({ from: iso(S.t[start]), to: iso(S.t[end]), days: pairs + 1, close: c[start], zeroVolumeDays: zero });
+    }
+    k = j;
+  }
+  return runs;
+}
+
 // Verdict on each day from `start`, every `step` bars, with the 3-month outcome after the next day's close.
 // Returns { sym, rows, skipped } where skipped is null, "short history" or "analysis error".
 export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 300 } = {}) {
   const rows = [];
   if (!S || !S.c || S.c.length < start + horizon + 2) return { sym, rows, skipped: "short history" };
+  const runs = frozenRuns(S);
   const bm = P.benchMap(bench);
   const cutOf = (i) => Object.fromEntries(Object.entries(S).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, i + 1) : v]));
   for (let i = start; i + 1 + horizon < S.c.length; i += step) {
@@ -45,7 +67,7 @@ export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 30
     const stale = longestFlat(S.c, i - LOOKBACK, sell) >= FLAT_RUN;
     rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale });
   }
-  return { sym, rows, skipped: null };
+  return { sym, rows, skipped: null, runs, days: S.c.length };
 }
 
 const stat = (list) => {
@@ -106,6 +128,27 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
   const dates = rows.map((x) => x.d).sort();
   const shortHistory = series.filter((s) => s.skipped === "short history").map((s) => s.sym);
   const analysisError = series.filter((s) => s.skipped === "analysis error").map((s) => s.sym);
+  const scored = series.filter((s) => !s.skipped);
+  const perStock = scored.map((s) => {
+    const frozenDays = s.runs.reduce((t, r) => t + r.days, 0);
+    const zeroDays = s.runs.reduce((t, r) => t + r.zeroVolumeDays, 0);
+    const longest = s.runs.reduce((b, r) => (!b || r.days > b.days ? r : b), null);
+    return { sym: s.sym, runs: s.runs.length, frozenDays, share: s.days ? (frozenDays / s.days) * 100 : 0,
+      zeroVolumeShare: frozenDays ? (zeroDays / frozenDays) * 100 : null, longest };
+  });
+  const totalDays = scored.reduce((t, s) => t + s.days, 0);
+  const allFrozen = perStock.reduce((t, x) => t + x.frozenDays, 0);
+  const allZero = perStock.reduce((t, x) => t + (x.zeroVolumeShare == null ? 0 : (x.zeroVolumeShare / 100) * x.frozenDays), 0);
+  const frozen = {
+    aggregate: {
+      frozenSharePct: totalDays ? (allFrozen / totalDays) * 100 : null,
+      zeroVolumeSharePct: allFrozen ? (allZero / allFrozen) * 100 : null,
+      stocksWithAnyFrozenRun: perStock.filter((x) => x.runs > 0).length,
+    },
+    worstStocks: [...perStock].sort((a, b) => b.share - a.share).slice(0, 25),
+    note: "zeroVolumeSharePct is the share of frozen days with zero recorded volume. A high share suggests no trading (real but illiquid). A low share, with the same close repeated while volume is recorded, suggests a data feed fault.",
+  };
+
   const main = judge(rows);                        // stale samples left out (the main result)
   const alt = judge(rows, { keepStale: true });    // every sample kept, for comparison
   const { verdicts: altVerdicts, ...altRest } = alt;
@@ -121,6 +164,7 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
     samples: rows.length,
     ...main,
     withStale: { ...altRest, verdicts: altVerdicts },   // same test with stale samples kept, side by side
+    frozen,
     note: "Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
   };
 }
