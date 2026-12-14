@@ -309,6 +309,146 @@
    }
   }
  },
+ "liquid": {
+  "verdict": "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.",
+  "worse": {
+   "overall": true,
+   "early": true,
+   "late": false
+  },
+  "stale": {
+   "all": 3.927947944770671,
+   "pass": 0,
+   "caution": 2.4082731265051707,
+   "block": 6.689995883079456
+  },
+  "passMinusBlockMedian": -0.4631850284793959,
+  "halves": {
+   "split": "2022-09-23",
+   "early": {
+    "all": {
+     "n": 5978,
+     "win": 54.5332887253262,
+     "median": 1.8732151602937508,
+     "avg": 5.209280718346178,
+     "worst": -71.42857142857143,
+     "vsNifty": -1.892504571963577
+    },
+    "pass": {
+     "n": 17,
+     "win": 76.47058823529412,
+     "median": 6.070740760858451,
+     "avg": 8.943384912625717,
+     "worst": -9.91950011551278,
+     "vsNifty": 2.100738977572003
+    },
+    "caution": {
+     "n": 3631,
+     "win": 57.75268521068576,
+     "median": 2.898409672209734,
+     "avg": 6.5023145116704635,
+     "worst": -65.92127107438799,
+     "vsNifty": -0.4112224186887392
+    },
+    "block": {
+     "n": 2330,
+     "win": 49.35622317596567,
+     "median": -0.22562814965345068,
+     "avg": 3.167012274198905,
+     "worst": -71.42857142857143,
+     "vsNifty": -4.193022905776717
+    }
+   },
+   "late": {
+    "all": {
+     "n": 6129,
+     "win": 54.26660140316528,
+     "median": 1.8350104801462708,
+     "avg": 4.970301121653607,
+     "worst": -65.17653055553446,
+     "vsNifty": -0.10821985062201733
+    },
+    "pass": {
+     "n": 668,
+     "win": 50.74850299401198,
+     "median": 0.40414005172959566,
+     "avg": 3.2240007715679315,
+     "worst": -65.17653055553446,
+     "vsNifty": -1.506101514726349
+    },
+    "caution": {
+     "n": 3258,
+     "win": 54.20503376304481,
+     "median": 1.7246691052807073,
+     "avg": 5.3743447779622295,
+     "worst": -58.787583985563764,
+     "vsNifty": -0.22446581593154047
+    },
+    "block": {
+     "n": 2203,
+     "win": 55.424421243758516,
+     "median": 2.4829946504305145,
+     "avg": 4.9022822390407015,
+     "worst": -58.232335559161875,
+     "vsNifty": 0.5328366429897979
+    }
+   },
+   "stale": {
+    "early": {
+     "all": 5.126170449135057,
+     "pass": 0,
+     "caution": 3.3280085197018106,
+     "block": 7.832278481012659
+    },
+    "late": {
+     "all": 2.7297254404062845,
+     "pass": 0,
+     "caution": 1.3623978201634876,
+     "block": 5.450643776824035
+    }
+   }
+  },
+  "verdicts": {
+   "all": {
+    "n": 12107,
+    "win": 54.39828198562815,
+    "median": 1.8543046357615944,
+    "avg": 5.088300628470181,
+    "worst": -71.42857142857143,
+    "vsNifty": -0.9138025828587804
+   },
+   "pass": {
+    "n": 685,
+    "win": 51.386861313868614,
+    "median": 0.6773579583388312,
+    "avg": 3.365941691856956,
+    "worst": -65.17653055553446,
+    "vsNifty": -1.2442389594427237
+   },
+   "caution": {
+    "n": 6889,
+    "win": 56.07490201770939,
+    "median": 2.3222898755644428,
+    "avg": 5.968866203872284,
+    "worst": -65.92127107438799,
+    "vsNifty": -0.3309826768745694
+   },
+   "block": {
+    "n": 4533,
+    "win": 52.30531656739467,
+    "median": 1.140542986818227,
+    "avg": 4.010338930397102,
+    "worst": -71.42857142857143,
+    "vsNifty": -1.9089682911071493
+   }
+  },
+  "illiquid": {
+   "rule": "more than 20% of the 60 bars before the check had zero volume",
+   "droppedSamples": 462,
+   "droppedSharePct": 3.666084748452626,
+   "blockedSharePct": 6.648826677645121
+  }
+ },
  "frozen": {
   "aggregate": {
    "frozenSharePct": 2.5103253688087683,
@@ -627,5 +767,5 @@
   ],
   "note": "zeroVolumeSharePct is the share of frozen days with zero recorded volume. A high share suggests no trading (real but illiquid). A low share, with the same close repeated while volume is recorded, suggests a data feed fault."
  },
- "note": "Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
+ "note": "liquid leaves out illiquid samples as well as stale ones, so it tests the check on stocks that trade. Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
 }
