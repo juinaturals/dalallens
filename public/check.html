@@ -8,7 +8,7 @@
  button.alt{background:#fff;color:#0b6b5c;border:1px solid #0b6b5c}
  table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #e4e7ec;text-align:left;vertical-align:top}
  .PASS{color:#0a7d3b;font-weight:700}.WARN{color:#b7791f;font-weight:700}.FAIL{color:#c0392b;font-weight:700}.INFO{color:#667085;font-weight:700}
- .k{color:#667085;font-size:12px}#frameBox{position:absolute;left:-10000px;top:0;width:390px;height:844px;visibility:visible}
+ .k{color:#667085;font-size:12px}#frameBox{position:fixed;left:0;top:0;width:390px;height:844px;opacity:.01;pointer-events:none;z-index:-1}
  iframe{width:390px;height:844px;border:0}pre{white-space:pre-wrap;font-size:11px;background:#fff;border:1px solid #e4e7ec;border-radius:8px;padding:8px;max-height:220px;overflow:auto}
 </style></head><body>
 <h1>DalalLens phone check</h1>
@@ -31,7 +31,7 @@
  }
  function report(){
   const sc=s=>s.width+"x"+s.height;
-  return{app:"DalalLens phone check",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
+  return{app:"DalalLens phone check",checkVersion:"2 (frame fix)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
  }
  async function get(path,ms=20000){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
@@ -70,6 +70,9 @@
   let f;try{f=await loadFrame()}catch(e){add("Layout","Open the app","FAIL",e.message);return}
   const w=f.contentWindow,doc=f.contentDocument;
   if(!doc||!w.go){add("Layout","Open the app","FAIL","app did not start (open the site once, then run again)");return}
+  // The test frame sits off-screen, and iPhone Safari does not run requestAnimationFrame there. My Analysis
+  // redraws through requestAnimationFrame, so without this it never draws and its section buttons never appear.
+  w.requestAnimationFrame=cb=>setTimeout(()=>cb(Date.now()),16);
   const errs=[];w.addEventListener("error",e=>errs.push(String(e.message).slice(0,120)));
   add("Layout","App starts at phone width",doc.getElementById("app")?"PASS":"FAIL",innerWidth+"px frame");
   const over=()=>{const de=doc.documentElement;return{sw:de.scrollWidth,cw:de.clientWidth,by:Math.max(0,de.scrollWidth-de.clientWidth)}};
@@ -80,7 +83,8 @@
   const secs=["Overview","Actions","Risk","Charts","AI"];
   for(const sname of secs){
    const btn=findBtn(doc,sname);
-   if(!btn){add("My Analysis",`section ${sname}`,"FAIL","section button not found. Labels on the page: "+labels(doc).join(" | "));continue}
+   if(!btn){let dg="";try{dg=" [tab="+w.eval("tab")+", mx2="+!!doc.getElementById("mx2")+", engine="+!!w.mxInternals+"]"}catch(e){dg=" [diag failed]"}
+    add("My Analysis",`section ${sname}`,"FAIL","section button not found."+dg+" Labels on the page: "+labels(doc).join(" | "));continue}
    btn.click();await wait(900);const o=over();
    add("My Analysis",`section ${sname}: no sideways scrolling`,o.by<=2?"PASS":"FAIL",`page ${o.sw}px in ${o.cw}px`);
   }
