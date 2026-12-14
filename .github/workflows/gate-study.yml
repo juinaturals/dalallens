@@ -1,0 +1,34 @@
+name: Gate study
+
+# Manual run: tests whether the history check's "held back" buys really did worse than buying on any day.
+# Writes public/gate-study.json and commits it. Needs internet access (Yahoo Finance).
+# Shares the market-data lock with the other jobs, so it never commits at the same time as the nightly update.
+on:
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - name: Run the gate study
+        run: node scripts/gate_backtest.mjs
+      - name: Commit and push the result
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/gate-study.json
+          git diff --cached --quiet && exit 0
+          git commit -m "gate study $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

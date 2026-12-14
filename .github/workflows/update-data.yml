@@ -30,6 +30,9 @@ jobs:
       - run: python scripts/fetch_daily.py 12 --workers 4
         continue-on-error: true
         timeout-minutes: 30
+      # Valuation archive: this month's price, PE, PB, market cap and next results date for every stock (no network).
+      - run: python scripts/snapshot_valuation.py
+        continue-on-error: true
       # Research table: score, verdict and reasons for every stock (no network).
       - run: python scripts/build_scores.py
         continue-on-error: true
