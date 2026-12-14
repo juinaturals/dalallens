@@ -456,3 +456,8 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - **Valuation:** growth is the median of year-to-year changes. If the yearly cash flow changes sign, or moves more than 100% in a year, the card uses an 8% assumption and says the history is too erratic. A column shows the analysts' average target, to compare against.
 - **Repository size (measured):** public/dq is 3.2 MB across 796 files. A full rewrite every week would add about 170 MB a year, so there is no urgent problem. Revisit when the repo reaches about 500 MB, and then move the per-stock files to Cloudflare R2.
 - Tests: `npm test` now includes the valuation tests (robust growth and the planner).
+
+## v104 (permanent fixes from the first phone report)
+- **Phone check, section buttons:** matched by the first word of the label, so counts such as "Actions 7" are found. If a section is missing, the report lists the labels found on the page.
+- **Phone check, no false passes:** the consistency check now passes only when it has compared at least one holding in the research table. If the research card is missing, it warns instead.
+- **Deployment:** the phone report from the live site showed the Valuation, Sell planner, Portfolio research and AI cards as missing. Confirm the deployed site serves the current files: `https://<site>/batchd.js` and `https://<site>/check.html` should both load. If not, redeploy v104.
