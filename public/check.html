@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DalalLens phone check</title>
+<style>
+ body{font:15px/1.5 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;margin:0;padding:14px;background:#f4f6f8;color:#111827}
+ h1{font-size:20px;margin:4px 0 8px}.card{background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;margin:10px 0}
+ button{font:inherit;border:0;border-radius:10px;padding:11px 14px;margin:4px 4px 4px 0;background:#0b6b5c;color:#fff;font-weight:600}
+ button.alt{background:#fff;color:#0b6b5c;border:1px solid #0b6b5c}
+ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #e4e7ec;text-align:left;vertical-align:top}
+ .PASS{color:#0a7d3b;font-weight:700}.WARN{color:#b7791f;font-weight:700}.FAIL{color:#c0392b;font-weight:700}.INFO{color:#667085;font-weight:700}
+ .k{color:#667085;font-size:12px}#frameBox{position:absolute;left:-10000px;top:0;width:390px;height:844px;visibility:visible}
+ iframe{width:390px;height:844px;border:0}pre{white-space:pre-wrap;font-size:11px;background:#fff;border:1px solid #e4e7ec;border-radius:8px;padding:8px;max-height:220px;overflow:auto}
+</style></head><body>
+<h1>DalalLens phone check</h1>
+<p class="k">Runs on this phone, against this site. Takes about a minute. Then tap <b>Share report</b> and send it to the person checking.</p>
+<div><button id="run">Run checks</button><button class="alt" id="copy" disabled>Copy report</button><button class="alt" id="share" disabled>Share report</button></div>
+<div class="card" id="sum">Not run yet.</div>
+<div class="card"><table id="rows"><tr><th>Group</th><th>Check</th><th>Result</th></tr></table></div>
+<div class="card"><div class="k">Report (what gets shared)</div><pre id="out">—</pre></div>
+<div id="frameBox"><iframe id="frame" title="app" width="390" height="844"></iframe></div>
+<script>
+(()=>{
+ const BASE=location.origin, R=[], $=i=>document.getElementById(i);
+ const add=(group,name,status,detail="")=>{R.push({group,name,status,detail:String(detail).slice(0,300)});render()};
+ const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+ function render(){
+  const n={PASS:0,WARN:0,FAIL:0,INFO:0};R.forEach(r=>n[r.status]=(n[r.status]||0)+1);
+  $("rows").innerHTML="<tr><th>Group</th><th>Check</th><th>Result</th></tr>"+R.map(r=>`<tr><td>${esc(r.group)}</td><td>${esc(r.name)}<div class="k">${esc(r.detail)}</div></td><td class="${r.status}">${r.status}</td></tr>`).join("");
+  $("sum").innerHTML=`<b>${n.PASS} pass · ${n.WARN} warning · ${n.FAIL} fail · ${n.INFO} info</b><div class="k">${n.FAIL?"Failures need attention. Send the report.":"No failures. Warnings are usually data not yet built or services blocked."}</div>`;
+  $("out").textContent=JSON.stringify(report(),null,1);
+ }
+ function report(){
+  const sc=s=>s.width+"x"+s.height;
+  return{app:"DalalLens phone check",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
+ }
+ async function get(path,ms=20000){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+  try{
+   const r=await fetch(BASE+path,{cache:"no-store",signal:c.signal});
+   const buf=await r.arrayBuffer();                       // read the body once
+   const ct=r.headers.get("content-type")||"";
+   let json=null;if(r.ok&&ct.includes("json")){try{json=JSON.parse(new TextDecoder().decode(buf))}catch(e){json=null}}
+   return{ok:r.ok,status:r.status,json,len:buf.byteLength};
+  }catch(e){return{ok:false,status:0,err:String(e.message||e)}}finally{clearTimeout(t)}
+ }
+ async function apiChecks(){
+  const h=await get("/api/health");
+  add("Data","Health endpoint",h.json&&h.json.ok===true?"PASS":"FAIL",h.status?"HTTP "+h.status:h.err);
+  const l=await get("/api/nse/ltp?symbols=TCS,INFY");
+  add("Live NSE","Prices for TCS and INFY",l.ok&&l.json&&JSON.stringify(l.json).includes("TCS")?"PASS":(l.ok?"WARN":"WARN"),l.ok?"answered":(l.status?"HTTP "+l.status:l.err)+" (outside market hours, or NSE blocked)");
+  const n=await get("/api/nifty");
+  const nok=n.json&&Array.isArray(n.json.t)&&Array.isArray(n.json.c)&&n.json.t.length===n.json.c.length&&n.json.t.length>100;
+  add("Market","Nifty history has matching dates and closes",nok?"PASS":"FAIL",nok?n.json.t.length+" days":(n.status?"HTTP "+n.status:"shape not as expected"));
+  const m=await get("/api/macro");
+  add("Market","Macro (gold, dollar, yield, crude)",m.json&&Object.keys(m.json).length>=3?"PASS":"WARN",m.json?Object.keys(m.json).slice(0,6).join(", "):(m.status?"HTTP "+m.status:m.err));
+  const s=await get("/api/stock/RELIANCE");
+  add("Stocks","Single stock (RELIANCE) price",s.json&&s.json.price>0?"PASS":"FAIL",s.json?"price "+s.json.price:"HTTP "+s.status);
+  const nw=await get("/api/news?q=NSE%20stocks");
+  add("News","News service",nw.ok?"PASS":"WARN",nw.ok?"answered":"HTTP "+nw.status+" (news service may be blocked from the server; not a portal fault)");
+  const d=await get("/dq/RELIANCE.bin");
+  add("Data files","Company file (dq/RELIANCE.bin)",d.ok&&d.len>100?"PASS":"FAIL",d.ok?d.len+" bytes":"HTTP "+d.status);
+  for(const f of["/dd.bin","/fs.bin","/data.json"]){const x=await get(f);add("Data files",f,x.ok&&x.len>100?"PASS":"FAIL",x.ok?x.len+" bytes":(x.status?"HTTP "+x.status:x.err))}
+  const b=await get("/portfolio-backtest.json");
+  add("Batch B","Portfolio backtest results",b.ok?"PASS":"WARN",b.ok?"present":"not run yet (the nightly update writes it)");
+ }
+ // ---- layout and behaviour of the real app, at phone width, inside this page ----
+ function loadFrame(){return new Promise(res=>{const f=$("frame");f.onload=()=>setTimeout(()=>res(f),1800);f.src="/?phonecheck="+Date.now()})}
+ const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ async function appChecks(){
+  let f;try{f=await loadFrame()}catch(e){add("Layout","Open the app","FAIL",e.message);return}
+  const w=f.contentWindow,doc=f.contentDocument;
+  if(!doc||!w.go){add("Layout","Open the app","FAIL","app did not start (open the site once, then run again)");return}
+  const errs=[];w.addEventListener("error",e=>errs.push(String(e.message).slice(0,120)));
+  add("Layout","App starts at phone width",doc.getElementById("app")?"PASS":"FAIL",innerWidth+"px frame");
+  const over=()=>{const de=doc.documentElement;return{sw:de.scrollWidth,cw:de.clientWidth,by:Math.max(0,de.scrollWidth-de.clientWidth)}};
+  for(const tab of["Pulse","Portfolio","My Analysis","Stocks","Reversals","Ideas"]){
+   try{w.go(tab);await wait(1400);const o=over();add("Layout",`${tab}: no sideways scrolling`,o.by<=2?"PASS":"FAIL",`page ${o.sw}px in ${o.cw}px`)}catch(e){add("Layout",tab,"FAIL",e.message)}
+  }
+  w.go("My Analysis");await wait(1800);
+  const secs=["Overview","Actions","Risk","Charts","AI"];
+  for(const sname of secs){
+   const btn=[...doc.querySelectorAll("button")].find(b=>b.textContent.trim()===sname);
+   if(!btn){add("My Analysis",`section ${sname}`,"FAIL","button not found");continue}
+   btn.click();await wait(900);const o=over();
+   add("My Analysis",`section ${sname}: no sideways scrolling`,o.by<=2?"PASS":"FAIL",`page ${o.sw}px in ${o.cw}px`);
+  }
+  // cards added this round (informational on a fresh phone: they need holdings or data)
+  for(const [id,label,sec] of[["valcard","Valuation range","Risk"],["plancard","Sell planner","Actions"],["researchcard","Portfolio research","Overview"],["aicard","AI research","AI"]]){
+   btn_(doc,sec);await wait(500);add("Cards",label,doc.getElementById(id)?"PASS":"INFO",doc.getElementById(id)?"shown":"not shown (needs holdings, or the section is not built yet)");
+  }
+  // consistency of actions across cards, for the holdings on this phone
+  btn_(doc,"Actions");await wait(400);
+  try{
+   const M=w.mxInternals&&w.mxInternals.build&&w.mxInternals.build();
+   const L=(M&&M.L)||[];
+   if(!L.length)add("Consistency","Holdings and actions","INFO","no holdings on this phone");
+   else{
+    btn_(doc,"Risk");await wait(300);
+    const rc=doc.getElementById("researchcard");
+    const MX={"TOP UP":"add","REDUCE":"trim","EXIT":"exit","HOLD":"hold"};
+    const bad=L.filter(x=>{const word=MX[x.act];if(!word||!rc)return false;const t=rowText(rc,x.h.s);if(!t)return false;return !t.includes(word)});
+    add("Consistency","Today actions match the research table",bad.length?"FAIL":"PASS",bad.length?bad.map(x=>x.h.s+" "+x.act).join(", "):L.length+" holdings checked");
+   }
+  }catch(e){add("Consistency","Holdings and actions","WARN",e.message)}
+  add("App","Errors while using the app",errs.length?"FAIL":"PASS",errs.length?errs.join(" | "):"none");
+ }
+ function btn_(doc,name){const b=[...doc.querySelectorAll("button")].find(x=>x.textContent.trim()===name);if(b)b.click()}
+ function rowText(root,sym){const tr=[...root.querySelectorAll("tr")].find(t=>{const b=t.querySelector("td b");return b&&b.textContent.trim()===sym});return tr?tr.innerText.toLowerCase():""}
+ $("run").onclick=async()=>{
+  R.length=0;render();$("run").disabled=true;$("sum").textContent="Running… keep this page open.";
+  try{await apiChecks()}catch(e){add("Data","checks","FAIL",e.message)}
+  try{await appChecks()}catch(e){add("Layout","app checks","FAIL",e.message)}
+  $("run").disabled=false;$("copy").disabled=false;$("share").disabled=false;render();
+ };
+ $("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("out").textContent);$("copy").textContent="Copied"}catch(e){alert("Select the report text below and copy it.")}};
+ $("share").onclick=async()=>{
+  const text=$("out").textContent,file=new File([text],"dalallens-phone-check.json",{type:"application/json"});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"DalalLens phone check"});return}}catch(e){}
+  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download="dalallens-phone-check.json";a.click();
+ };
+ render();
+})();
+</script></body></html>

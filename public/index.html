@@ -1500,7 +1500,7 @@ const ratio=s=>{const m=String(s).match(/([\d.]+)\s*[:/]\s*([\d.]+)/);return m&&
 const manual=()=>ls("dl_actions")||{};
 const actions=s=>{const m=manual()[s];return(m&&m.length?m:AUTO[s]||[]).filter(a=>a.r>0&&a.r!==1).map(a=>({...a,b:a.b===undefined?a.r<2:!!a.b}))};
 window.dlBonus=s=>actions(s).filter(a=>a.b).map(a=>({d:Date.parse(a.d),r:a.r}));
-window.dlAdjust=T=>{const A={};return(T||[]).map(t=>{const a=A[t.s]||=actions(t.s).map(x=>({d:Date.parse(x.d),r:x.r,b:x.b}));let r=1;for(const x of a)if(!x.b&&t.d<x.d)r*=x.r;return r===1?t:{...t,q:+(t.q*r).toFixed(6),p:t.p/r}})};
+window.dlAdjust=T=>{const A={};return(Array.isArray(T)?T:[]).map(t=>{const a=A[t.s]||=actions(t.s).map(x=>({d:Date.parse(x.d),r:x.r,b:x.b}));let r=1;for(const x of a)if(!x.b&&t.d<x.d)r*=x.r;return r===1?t:{...t,q:+(t.q*r).toFixed(6),p:t.p/r}})};
 
 function load(){const T=ls("dl_trades")||[];for(const s of new Set(T.map(t=>t.s))){if(s in AUTO||wait.has(s))continue;wait.add(s);
  fetch("/api/history/"+encodeURIComponent(s)).then(r=>r.ok?r.json():Promise.reject()).then(h=>AUTO[s]=(h.splits||[]).map(([d,x])=>({d,r:ratio(x)})).filter(x=>x.r&&x.r!==1)).catch(()=>AUTO[s]=[]).finally(()=>{wait.delete(s);if(!wait.size){if(PV?.length&&PV.every(x=>x.raw===""))PV=dlBuild(ls("dl_trades")||[],ls("dl_tax")).hold.map(x=>({...x,raw:""}));render()}})}}
@@ -3244,7 +3244,7 @@ function page(){
  <div class="card"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))">${kpi("Now value",inr(V.nowTotal))}${kpi("After-test value",inr(V.total),V.total!==V.nowTotal?`${V.total>V.nowTotal?"+":"−"}${inr(Math.abs(V.total-V.nowTotal))} vs now`:"")}${kpi("Stocks",rows.length)}${kpi("Sectors",secs.length)}</div></div>
  <div class="two"><div class="card"><h3>Stock-wise share: after test</h3>${donut(stockDes,"after test")}</div><div class="card"><h3>Sector-wise share: after test</h3>${donut(secDesD,"after test")}</div></div>
   <div class="card"><h3>Sectors</h3>${secTbl}</div>
- <div class="card"><h3>Risk and concentration</h3><p class="d">Limits: largest stock ${cap()}% (your setting), largest sector 30%. Volatility and worst fall use the last year of saved prices.</p>${riskTbl}</div>
+ <div class="card"><h3>Risk and concentration</h3><p class="d">Limits: each holding against its own tier limit (Today rules), largest sector 30%. Volatility and worst fall use the last year of saved prices.</p>${riskTbl}</div>
  <div class="card"><h3>Positions and actions</h3><p class="d">Actions come from the same rules as My Analysis: trend, business score, reversal signals and your limits. Buy zones are price levels from history, not targets.</p><div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Qty</th><th>Price</th><th>Value</th><th>Now</th><th> After test </th><th>Model</th><th>Gain</th><th style="text-align:left">Action, buy zones and history</th><th></th></tr>${posRows||'<tr><td colspan="10">No positions.</td></tr>'}</table></div></div>
  <div class="card"><h3>How to read this</h3><p class="d">"Model" is a starting point: stocks with higher research scores get more, capped at ${cap()}% each. It is not a recommendation to buy. Historical checks use only the last year of prices, so they show a few cases, not a pattern. The rules are fixed and tested on past prices, but they can fail. Check results dates and news before acting. Not investment advice.</p></div>`;
 }
@@ -3405,9 +3405,11 @@ render();
   const sectors={};rows.forEach(r=>sectors[r.sec]=(sectors[r.sec]||0)+r.w);
   const maxSec=Math.max(0,...Object.values(sectors));
   const top1=R.top1??0, effN=R.effN??rows.length, vol_=R.vol;
+  const mxMap=(window.dlMxMap&&dlMxMap())||{};
+  const overCount=rows.filter(r=>{const m=mxMap[r.s];const lim=m&&m.max?m.max:CAPV();return r.w>lim*1.15}).length;
   const parts=[
    ["Diversification",25,clamp(effN/Math.max(NMIN,10)*100,0,100),`effective ${f1(effN)} stocks (target ${NMIN}+)`],
-   ["Position size",20,clamp(100-Math.max(0,top1-CAPV())*5,0,100),`largest ${f1(top1)}% (limit ${CAPV()}%)`],
+   ["Position size",20,clamp(100-overCount*25,0,100),overCount?`${overCount} holding(s) above their own tier limit (Today rules)`:"every holding is within its own tier limit (Today rules)"],
    ["Sector balance",15,clamp(100-Math.max(0,maxSec-SECCAP)*4,0,100),`largest sector ${f1(maxSec)}% (limit ${SECCAP}%)`],
    ["Stock quality",20,clamp(avgScore??50,0,100),`weighted research score ${f1(avgScore)}/100`],
    ["Trend",10,clamp(trendShare,0,100),`${f1(trendShare)}% of value above its 200-day average`],
@@ -3488,7 +3490,7 @@ render();
    <div class="card flat"><h4 style="margin-top:0">What would change this view</h4><ul class="d" style="padding-left:18px;margin:0">
     <li>A holding closes below its 200-day average: the trend has weakened.</li>
     <li>A stock gets a red flag in its results or debt: the recommendation becomes exit or reduce.</li>
-    <li>Any sector passes ${SECCAP}% or any stock passes ${CAPV()}%: a size trim is needed.</li>
+    <li>Any sector passes ${SECCAP}% or a holding passes its own tier limit (Today rules): a size trim is needed.</li>
     <li>Results season: re-check each holding after its results date.</li></ul></div></div>
    <h4>Recommendations for each holding</h4><div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Action</th><th>Priority</th><th>Share now → model</th><th>Score</th><th style="text-align:left">Why</th></tr>${recRows}</table></div>
    <h4>Ideas to redesign the portfolio</h4><p class="d">Each idea is a rule, not a guarantee. Test it first: the stock is added as a test position, so your holdings and the risk table show the effect before you decide.</p>${ideaRows}
@@ -3620,7 +3622,9 @@ render();
 <script data-file="one-source.js">
 // One source for actions. Every card that shows Buy, Hold, Trim or Exit for a holding reads it from here,
 // so the Today card, Positions table and Research recommendations can no longer disagree.
+window.dlMxMap=()=>{try{const M=window.mxInternals&&mxInternals.build&&mxInternals.build();return M&&M.L?Object.fromEntries(M.L.map(x=>[x.h.s,{max:x.max,tier:x.tier}])):{}}catch(e){return{}}};
 window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInternals.build();const m=M&&M.L&&M.L.find(x=>x.h.s===s);return m?{act:m.act,q:m.q,why:m.why,max:m.max,tier:m.tier}:null}catch(e){return null}};
 </script>
+<script src="batchd.js"></script>
 </body>
 </html>
