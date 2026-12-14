@@ -30,7 +30,7 @@ The **Company details** card on every stock page now has data for all listed sto
 
 | Tier | File | Holds | Refreshed |
 |---|---|---|---|
-| Quarterly | `public/dq/SYMBOL.bin` (one gzip JSON per stock) | up to 12 quarters with YoY and QoQ, 5 years of income statement, balance sheet and cash flow, ratios, every dividend and split, holders, profile | only when the company reports (see below) |
+| Quarterly | `public/dq/<first letter>/SYMBOL.bin` (one gzip JSON per stock) | up to 12 quarters with YoY and QoQ, 5 years of income statement, balance sheet and cash flow, ratios, every dividend and split, holders, profile | only when the company reports (see below) |
 | Daily | `public/dd.bin` (one gzip table, all stocks) | close, 1-day change, 52-week range, 1m/6m/1y returns, RSI, 50/200-day position, volume, traded value, **PE, PB, market cap, dividend yield**, analyst targets and consensus, beta, results date, data status | every weekday |
 | Manifest | `public/dm.json` | dates and counts (uncompressed, tiny) | every weekday |
 
