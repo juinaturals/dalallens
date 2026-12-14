@@ -62,8 +62,8 @@ const stat = (list) => {
 };
 
 // Statistics for one set of samples. Stale samples are dropped; their share is reported per verdict.
-export function summarise(rows) {
-  const clean = rows.filter((x) => !x.stale);
+export function summarise(rows, { keepStale = false } = {}) {
+  const clean = keepStale ? rows : rows.filter((x) => !x.stale);
   const by = { pass: [], caution: [], block: [] };
   for (const x of clean) (by[x.v] ||= []).push(x);
   const verdicts = { all: stat(clean) };
@@ -75,12 +75,12 @@ export function summarise(rows) {
 
 // The verdict. "Did worse" means the blocked buys have a lower median AND a lower win rate than buying on any day,
 // with at least MIN_BLOCKED blocked samples. It must hold overall AND in both halves of the period to count.
-export function judge(rows) {
-  const whole = summarise(rows);
+export function judge(rows, { keepStale = false } = {}) {
+  const whole = summarise(rows, { keepStale });
   const dates = rows.map((x) => x.d).filter(Boolean).sort();
   const mid = dates.length ? dates[dates.length >> 1] : null;
-  const early = mid ? summarise(rows.filter((x) => x.d < mid)) : null;
-  const late = mid ? summarise(rows.filter((x) => x.d >= mid)) : null;
+  const early = mid ? summarise(rows.filter((x) => x.d < mid), { keepStale }) : null;
+  const late = mid ? summarise(rows.filter((x) => x.d >= mid), { keepStale }) : null;
   const enough = (s) => !!s && s.verdicts.block.n >= MIN_BLOCKED;
   const worse = (s) => enough(s) && s.verdicts.block.median < s.verdicts.all.median && s.verdicts.block.win < s.verdicts.all.win;
   const w = worse(whole), e = worse(early), l = worse(late);
@@ -106,6 +106,9 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
   const dates = rows.map((x) => x.d).sort();
   const shortHistory = series.filter((s) => s.skipped === "short history").map((s) => s.sym);
   const analysisError = series.filter((s) => s.skipped === "analysis error").map((s) => s.sym);
+  const main = judge(rows);                        // stale samples left out (the main result)
+  const alt = judge(rows, { keepStale: true });    // every sample kept, for comparison
+  const { verdicts: altVerdicts, ...altRest } = alt;
   return {
     period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     step, horizon,
@@ -116,7 +119,8 @@ export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) 
       fetchFailedExamples: failed.slice(0, 25),
     },
     samples: rows.length,
-    ...judge(rows),
-    note: "Samples with stale prices (the same close for 10 or more days in a row) are left out and counted under stale. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
+    ...main,
+    withStale: { ...altRest, verdicts: altVerdicts },   // same test with stale samples kept, side by side
+    note: "Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
   };
 }
