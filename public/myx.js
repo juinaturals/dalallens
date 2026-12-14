@@ -95,7 +95,7 @@ const r0=render;render=function(){r0();if(tab==="Portfolio")nseLoad()};
 function build(){
  const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0,c:0};o.q+=x.q;o.c+=x.q*x.a}
  const all=Object.values(lots).map(h=>({h,s:get(h.s)||need(h.s),a:deep(h.s)})),L=all.filter(x=>x.s&&!x.s.err&&x.s.price>0&&x.a&&!x.a.err);
- const pending=all.filter(x=>x.a===null||x.s===null).length,missing=all.filter(x=>!L.includes(x)).map(x=>x.h.s);
+ let pending=all.filter(x=>x.a===null||x.s===null).length;const missing=all.filter(x=>!L.includes(x)).map(x=>x.h.s);
  for(const x of L){const q=quote(x.h.s);x.src=q.p>0?q.src:"Yahoo, saved data";x.s={...x.s,price:q.p||x.s.price}}
  const total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={};
  for(const x of L){x.w=x.val/total*100;[x.tier,x.max]=tier(x.s,x.a);x.max=Math.min(CAP,Math.round(x.max*MODES[S.mode][1]*10)/10);x.raw=x.max?x.s.scores.total/Math.max(15,x.a.ctx.volAnn):0;sec[x.s.sector]=(sec[x.s.sector]||0)+x.w}
@@ -110,6 +110,8 @@ function build(){
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
   if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";
   if(/GOLD|SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
+  // Proof check (proof.js): a buy must be supported by the stock's own price history. Sells are never blocked.
+  if(x.act==="TOP UP"&&window.DLProof){const g=window.DLProof.gate(x.h.s);if(g.state==="wait"||g.state==="block"){if(g.state==="wait")pending++;x.act="HOLD";x.q=0;x.why=g.why}else if(g.state==="caution"){x.q=Math.max(1,Math.floor(x.q/3));x.why="Below target weight with a healthy trend. "+g.why}else x.why+=" "+g.why}
   x.stop=x.a.ctx.stopWide;x.risk=x.stop>0&&x.stop<p?(p-x.stop)*x.h.q:0;
  }
  return{L,total,sec,pending,missing,cost:L.reduce((t,x)=>t+x.h.c,0),lots};
@@ -120,7 +122,7 @@ function planner(B){
  let left=S.cash+sales;const out=[],sec={...B.sec},base=B.total+S.cash;
  const buy=(sym,price,amt,tag,sector)=>{if(sector!=="Other")amt=Math.min(amt,Math.max(0,SC()-(sec[sector]||0))/100*base);const q=Math.floor(Math.min(amt,left)/price);if(q<1)return;left-=q*price;sec[sector]=(sec[sector]||0)+q*price/base*100;out.push({sym,q,amt:q*price,tag})};
  B.L.filter(x=>x.act==="TOP UP").sort((a,b)=>b.s.scores.total-a.s.scores.total).forEach(x=>buy(x.h.s,x.s.price,x.q*x.s.price,"top up",x.s.sector));
- const ideas=D.stocks.map(s=>{const q=quote(s.symbol);return q.p>0?{...s,price:q.p,src:q.src}:s}).filter(s=>!B.lots[s.symbol]&&s.price>0&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,6);
+ const ideas=D.stocks.map(s=>{const q=quote(s.symbol);return q.p>0?{...s,price:q.p,src:q.src}:s}).filter(s=>!B.lots[s.symbol]&&s.price>0&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&good(s)&&(!window.DLProof||/pass|caution|nodata/.test(window.DLProof.gate(s.symbol).state))).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,6);
  ideas.forEach(s=>buy(s.symbol,s.price,base*Math.min(4*MODES[S.mode][1],CAP)/100,"new",s.sector));
  return{sales,out,left,ideas};
 }

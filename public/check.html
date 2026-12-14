@@ -51,6 +51,8 @@
   const n=await get("/api/nifty");
   const nok=n.json&&Array.isArray(n.json.t)&&Array.isArray(n.json.c)&&n.json.t.length===n.json.c.length&&n.json.t.length>100;
   add("Market","Nifty history has matching dates and closes",nok?"PASS":"FAIL",nok?n.json.t.length+" days":(n.status?"HTTP "+n.status:"shape not as expected"));
+  const h10=await get("/api/series/RELIANCE");
+  add("Data","10 years of history for the proof check",h10.json&&Array.isArray(h10.json.c)&&h10.json.c.length>1000?"PASS":"FAIL",h10.json&&h10.json.c?h10.json.c.length+" days":(h10.status?"HTTP "+h10.status:h10.err));
   const m=await get("/api/macro");
   add("Market","Macro (gold, dollar, yield, crude)",m.json&&Object.keys(m.json).length>=3?"PASS":"WARN",m.json?Object.keys(m.json).slice(0,6).join(", "):(m.status?"HTTP "+m.status:m.err));
   const s=await get("/api/stock/RELIANCE");

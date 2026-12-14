@@ -445,7 +445,7 @@ function extras(secs, m) {
   const prev = visit(now);
   const hist = history(now);
   const calls = load("dl_calls", []), next = journalStep(calls, B, today());
-  if (next.length !== calls.length) save("dl_calls", next);
+  if (!B.pending && next.length !== calls.length) save("dl_calls", next);   // not while history checks are still running
 
   const alerts = alertsFor(B, calMap(), today());
   const gcfg = { target: 10, ladder: [5, 10, 15], halve: true, ...load("dl_gold_cfg", {}) };

@@ -2078,7 +2078,11 @@ function ideasView() {
   const cfg = setup0(), rg = regime(), P = H.length ? ltPlan() : null, h = ID.h, cand = candidates().filter((c) => h !== "long" || c.f);
   const res = cand.map((c) => score(c, h, rg));
   const waiting = res.filter((r) => r.wait).length;
-  const picks = res.filter((r) => r.conv >= 50).sort((a, b) => b.conv - a.conv);
+  const ranked = res.filter((r) => r.conv >= 50).sort((a, b) => b.conv - a.conv);
+  // History check: a stock whose own price history does not support buying is removed from the buy lists and listed under "Held back".
+  const hstate = (r) => (window.DLProof ? DLProof.gate(r.c.s).state : "pass");
+  const held = ranked.filter((r) => hstate(r) === "block");
+  const picks = ranked.filter((r) => hstate(r) !== "block");
   const out = res.filter((r) => r.out);
   ID.last = picks;
   const ready = picks.filter((r) => r.L.state === "now"), later = picks.filter((r) => r.L.state !== "now");
@@ -2092,6 +2096,7 @@ function ideasView() {
   ${actionCenter(P, picks, cfg, rg)}
   <h3>Buy zone now (${ready.length})</h3>${list(ready) || '<div class="card"><p class="d">Nothing is in a buy zone for this horizon right now. That is a normal answer.</p></div>'}
   <h3>Good, but wait for the price (${later.length})</h3>${list(later) || '<div class="card"><p class="d">None.</p></div>'}
+  <details class="card"><summary><b>Held back by the history check (${held.length})</b></summary>${held.map((r) => `<div class="mv" data-s="${esc(r.c.s)}" onclick="openStock(this.dataset.s)"><b>${esc(r.c.s)}</b><span class="k">${esc(DLProof.gate(r.c.s).why)}</span></div>`).join("") || '<p class="d">None.</p>'}<p class="d">Removed from the buy lists because the stock's own price history does not support buying now. This is not a sell signal. Open the stock for the checks.</p></details>
   ${picks.length > ID.n ? '<button class="chip" onclick="dlIdeaMore()">Show more</button>' : ""}
   ${ledgerView()}${reality()}
   <details class="card"><summary><b>Not now (${out.length})</b></summary>${out.map((r) => `<div class="mv" data-s="${esc(r.c.s)}" onclick="openStock(this.dataset.s)"><b>${esc(r.c.s)}</b><span class="k">${esc(r.out)}</span></div>`).join("") || '<p class="d">None.</p>'}<p class="d">Stocks left out of the ranking for the chosen horizon, and why. Scores under 50 are not listed.</p></details>
@@ -2215,7 +2220,7 @@ window.nseLive=async(sym,force)=>{
  if(!force&&LV[sym]&&!LV[sym].loading&&Date.now()-LV[sym].at<60000)return;
  LV[sym]={loading:1};
  try{const x=await(await fetch("/api/nse/equity/"+encodeURIComponent(sym))).json();
-  if(x.error)LV[sym]={err:x.error};else LV[sym]={q:x.q,at:x.at,t:Date.now()};
+  if(x.error||!x.q)LV[sym]={err:x.error||"NSE did not return a quote."};else LV[sym]={q:x.q,at:x.at,t:Date.now()};
  }catch(e){LV[sym]={err:"Could not reach the portal server. Check your connection and try again."}}
  const el=$("nsecard");if(el&&SP&&SP.sym===sym)el.outerHTML=card(sym);
 };
@@ -2267,7 +2272,7 @@ const tbl=(head,rows)=>`<div class="tw"><table><tr>${head.map((h,i)=>`<th style=
 const kv=(rows)=>tbl(["Measure","Value"],rows);
 const sec=(t,body)=>`<h4>${t}</h4>${body}`;
 const sub=(t,body)=>body?`<h5>${t}</h5>${body}`:"";
-if(typeof document!=="undefined"&&document.head&&!document.getElementById("detcss")){const st=document.createElement("style");st.id="detcss";st.textContent="#detcard h5{margin:12px 0 4px;font-size:13px;font-weight:600;color:var(--mu)}";document.head.appendChild(st)}
+if(typeof document!=="undefined"&&document.head&&!document.getElementById("detcss")){const st=document.createElement("style");st.id="detcss";st.textContent="#detcard h5{margin:12px 0 4px;font-size:13px;font-weight:600;color:var(--mu)}#detcard div{min-width:0}";document.head.appendChild(st)}
 window.DETAILS=DT;   // shared with v47 so it knows when the newer results table is available
 
 // ---------- compressed files ----------
@@ -2730,7 +2735,7 @@ spDraw = function () {
 };
 
 // ---------- Research tab ----------
-const RS = { q: "", sec: "", ver: "", cap: "", liq: "1", pre: "all", sort: "sc", dir: -1, n: 50 };
+const RS = { q: "", sec: "", ver: "", cap: "", liq: "1", pre: "all", sort: "sc", dir: -1, n: 50, hist: "" };
 const PRE = {
   all: ["All scored", () => true],
   quality: ["Quality compounders", (x) => x.q >= 75 && x.g >= 55 && (x.s == null || x.s >= 55)],
@@ -2750,6 +2755,10 @@ function filtered() {
     if (RS.ver && x.ver !== RS.ver) return false;
     if (cp && !((x.mc || 0) >= cp[0] && (x.mc || 0) < cp[1])) return false;
     if (liq && (x.tov || 0) < liq) return false;
+    if (RS.hist && window.DLProof) {                       // filters only stocks already checked, so the list does not fetch every stock
+      const p = DLProof.peek(x.sym);
+      if (p && p.ok) { if (RS.hist === "hide" && p.verdict.verdict === "block") return false; if (RS.hist === "pass" && p.verdict.verdict !== "pass") return false; }
+    }
     return pre(x);
   });
   const k = RS.sort, d = RS.dir;
@@ -2757,6 +2766,7 @@ function filtered() {
   return out;
 }
 const th = (k, t, left) => `<th style="cursor:pointer;${left ? "text-align:left" : ""}" onclick="rsSort('${k}')">${t}${RS.sort === k ? (RS.dir < 0 ? " ▼" : " ▲") : ""}</th>`;
+const hcell = (sym) => { const h = window.DLProof ? DLProof.label(sym) : { text: "–", tone: "k" }; return `<td style="text-align:left" class="${h.tone}">${h.text}</td>`; };
 function view() {
   if (ST === 3) return `<div class="card"><h3>Research</h3><p class="d">The research table (fs.bin) is not built yet. Run <b>Actions → Backfill company details</b> (or the nightly update). It is created right after company details are loaded.</p></div>`;
   if (ST < 2) { load().then(() => { if (tab === "Research") render(); }); return `<div class="card"><h3>Research</h3><p class="d">Loading the research table…</p></div>`; }
@@ -2772,10 +2782,11 @@ function view() {
     <label>Verdict<select onchange="rsSet('ver',this.value)">${opt("", "All verdicts", RS.ver)}${["BUY", "ACC", "WATCH", "HOLD", "WEAK", "AVOID"].map((k) => opt(k, `${VL[k][0]} (${V[k] || 0})`, RS.ver)).join("")}</select></label>
     <label>Size<select onchange="rsSet('cap',this.value)">${opt("", "Any size", RS.cap)}${opt("large", "Large (over ₹20,000 cr)", RS.cap)}${opt("mid", "Mid (₹5,000 to 20,000 cr)", RS.cap)}${opt("small", "Small (₹500 to 5,000 cr)", RS.cap)}${opt("micro", "Micro (under ₹500 cr)", RS.cap)}</select></label>
     <label>Traded a day<select onchange="rsSet('liq',this.value)">${opt("0", "Any", RS.liq)}${opt("1", "₹1 cr or more", RS.liq)}${opt("5", "₹5 cr or more", RS.liq)}${opt("25", "₹25 cr or more", RS.liq)}</select></label>
+    <label>History check<select onchange="rsSet('hist',this.value)">${opt("", "Any", RS.hist)}${opt("hide", "Hide held back (checked stocks)", RS.hist)}${opt("pass", "Supports buying only (checked stocks)", RS.hist)}</select></label>
    </div>
    <p class="k" style="margin:8px 0 0">${nf(L.length, 0)} stocks match.${L.length > RS.n ? ` Showing the top ${RS.n}.` : ""} Tap a heading to sort, tap a stock to open it.</p></div>
-  <div class="card tw"><table><tr>${th("sym", "Stock", 1)}${th("ver", "Verdict", 1)}${th("sc", "Score")}${th("q", "Quality")}${th("g", "Growth")}${th("s", "Safety")}${th("v", "Value")}${th("m", "Momentum")}${th("pe", "P/E")}${th("roe", "ROE %")}${th("r6m", "6M %")}${th("mc", "Mkt cap ₹cr")}</tr>
-   ${shown.map((x) => { const [vt, vc] = VL[x.ver] || VL.NA; return `<tr class="r" data-s="${esc(x.sym)}" onclick="openStock(this.dataset.s)"><td style="text-align:left"><b>${esc(x.sym)}</b><br><span class="k">${esc((x.nm || "").slice(0, 28))}</span></td><td style="text-align:left" class="${vc}">${vt}</td><td><b class="${tone(x.sc)}">${nf(x.sc, 0)}</b></td><td>${nf(x.q, 0)}</td><td>${nf(x.g, 0)}</td><td>${nf(x.s, 0)}</td><td>${nf(x.v, 0)}</td><td>${nf(x.m, 0)}</td><td>${nf(x.pe)}</td><td>${nf(x.roe)}</td><td class="${x.r6m >= 0 ? "up" : "dn"}">${nf(x.r6m)}</td><td>${nf(x.mc, 0)}</td></tr>`; }).join("") || `<tr><td colspan="12" class="k">No stocks match these filters.</td></tr>`}</table>
+  <div class="card tw"><table><tr>${th("sym", "Stock", 1)}${th("ver", "Verdict", 1)}<th style="text-align:left">History check</th>${th("sc", "Score")}${th("q", "Quality")}${th("g", "Growth")}${th("s", "Safety")}${th("v", "Value")}${th("m", "Momentum")}${th("pe", "P/E")}${th("roe", "ROE %")}${th("r6m", "6M %")}${th("mc", "Mkt cap ₹cr")}</tr>
+   ${shown.map((x) => { const [vt, vc] = VL[x.ver] || VL.NA; return `<tr class="r" data-s="${esc(x.sym)}" onclick="openStock(this.dataset.s)"><td style="text-align:left"><b>${esc(x.sym)}</b><br><span class="k">${esc((x.nm || "").slice(0, 28))}</span></td><td style="text-align:left" class="${vc}">${vt}</td>${hcell(x.sym)}<td><b class="${tone(x.sc)}">${nf(x.sc, 0)}</b></td><td>${nf(x.q, 0)}</td><td>${nf(x.g, 0)}</td><td>${nf(x.s, 0)}</td><td>${nf(x.v, 0)}</td><td>${nf(x.m, 0)}</td><td>${nf(x.pe)}</td><td>${nf(x.roe)}</td><td class="${x.r6m >= 0 ? "up" : "dn"}">${nf(x.r6m)}</td><td>${nf(x.mc, 0)}</td></tr>`; }).join("") || `<tr><td colspan="12" class="k">No stocks match these filters.</td></tr>`}</table>
    ${L.length > RS.n ? `<button class="chip" style="margin-top:8px" onclick="rsMore()">Show 50 more</button>` : ""}</div>`;
 }
 window.rsSet = (k, v, keepFocus) => {
@@ -3615,6 +3626,8 @@ render();
 })();
 render();
 </script>
+<script src="proof-core.js"></script>
+<script src="proof.js"></script>
 <script src="myx.js"></script>
 <script src="bt.js"></script>
 <script src="batchc.js"></script>
