@@ -3,6 +3,8 @@
 const S={cash:0,view:"all",q:"",open:new Set(),mode:"bal"};
 const MODES={con:["Cautious",0.7,20],bal:["Balanced",1,25],agg:["Aggressive",1.3,30]};
 const SC=()=>MODES[S.mode][2];
+// Per-stock ceiling: flag a holding only above HOLD_HI% of the portfolio, and trim back to HOLD_TRIM%. Long-held winners stay.
+const HOLD_HI=10,HOLD_TRIM=9;
 try{const m=localStorage.getItem("dl_mx_mode");if(MODES[m])S.mode=m}catch(e){}
 try{S.cash=+localStorage.getItem("dl_mx_cash")||0}catch(e){}
 const css=document.createElement("style");css.textContent=`
@@ -102,7 +104,7 @@ function build(){
   const p=x.s.price,wk=x.a.ctx.dirs.W,bear=x.a.rev.bear.grade,set=(a,q,why)=>{x.act=a;x.q=q;x.why=why};
   x.tg=Math.min(x.max,x.raw/sum*100);set("HOLD",0,"Within range. Review after the next result.");
   if(!x.max)wk<0?set("EXIT",x.h.q,"Results warning and weekly downtrend."):set("REVIEW",0,"Results warning, but the weekly trend has not broken. Read the latest result before deciding.");
-  else if(x.w>x.max*1.15&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-x.max)/100*total/p)),`Above the ${x.max}% limit for a ${x.tier} holding.`);
+  else if(x.w>HOLD_HI&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-HOLD_TRIM)/100*total/p)),`Above the ${HOLD_HI}% per-stock ceiling. Trim back toward ${HOLD_TRIM}%.`);
   else if(wk<0&&(bear==="A"||bear==="B"))x.h.q>=3?set("REDUCE",Math.floor(x.h.q/3),"Weekly trend down and a topping setup. Trim a third."):set("REVIEW",0,"Weekly trend down and a topping setup. Too few shares to trim a third.");
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
@@ -125,7 +127,7 @@ function planner(B){
 function health(B){
  const{L,sec}=B,sumW=c=>L.filter(c).reduce((t,x)=>t+x.w,0),eff=1e4/L.reduce((t,x)=>t+x.w*x.w,0);
  const top=Math.max(0,...Object.entries(sec).filter(e=>e[0]!=="Other").map(e=>e[1]));
- const parts=[["Diversification",Math.min(100,eff/15*100)],["Sector balance",Math.max(0,100-Math.max(0,top-SC())*3)],["Company scores",L.reduce((t,x)=>t+x.w*x.s.scores.total,0)/100],["Weekly trend",sumW(x=>x.a.ctx.dirs.W>=0)],["Within limits",sumW(x=>x.w<=x.max*1.15)]];
+ const parts=[["Diversification",Math.min(100,eff/15*100)],["Sector balance",Math.max(0,100-Math.max(0,top-SC())*3)],["Company scores",L.reduce((t,x)=>t+x.w*x.s.scores.total,0)/100],["Weekly trend",sumW(x=>x.a.ctx.dirs.W>=0)],["Within limits",sumW(x=>x.w<=HOLD_HI)]];
  return{parts,eff,score:Math.round(parts.reduce((t,p)=>t+p[1],0)/parts.length)};
 }
 // Risk of the current mix, from the daily closes of each holding (today's weights held constant).

@@ -469,7 +469,7 @@ for(const x of L){x.w=x.val/total*100;[x.tier,x.max]=tier(x.s,x.a);x.raw=x.max?x
 const sum=L.reduce((t,x)=>t+x.raw,0)||1;
 for(const x of L){x.tg=Math.min(x.max,x.raw/sum*100);const wk=x.a.ctx.dirs.W,bear=x.a.rev.bear.grade,p=x.s.price;x.act="HOLD";x.q=0;x.why="Within range. Review after the next result.";
 if(!x.max&&wk<0){x.act="EXIT";x.q=x.h.q;x.why="Results warning and weekly downtrend."}
-else if(x.w>x.max*1.15){x.act="REDUCE";x.q=Math.min(x.h.q,Math.ceil((x.w-x.max)/100*total/p));x.why=`Above the ${x.max}% limit for a ${x.tier} holding.`}
+else if(x.w>10){x.act="REDUCE";x.q=Math.min(x.h.q,Math.ceil((x.w-9)/100*total/p));x.why="Above the 10% per-stock ceiling. Trim back toward 9%."}
 else if(wk<0&&(bear=="A"||bear=="B")){x.act="REDUCE";x.q=Math.floor(x.h.q/3);x.why="Weekly trend down and a topping setup. Trim a third."}
 else if(wk<0){x.why="Weekly trend is down. Do not add yet."}
 else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector=="Other"||sec[x.s.sector]<25)){x.q=Math.floor((x.tg-x.w)/100*total/p);if(x.q){x.act="TOP UP";x.why="Below target weight with a healthy weekly trend. Buy in 3 parts."}}
