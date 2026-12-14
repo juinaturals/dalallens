@@ -1,7 +1,8 @@
 """Shared helpers for the compressed company-data store.
 
 Layout (all under public/):
-  dq/SYMBOL.bin   quarterly tier. One gzip-compressed JSON file per stock: results, balance sheet, cash flow,
+  dq/S/SYMBOL.bin quarterly tier, in folders by first letter (0-9 and _ for others, so no folder nears GitHub's
+                  1,000-entry listing cap). One gzip-compressed JSON file per stock: results, balance sheet, cash flow,
                   dividends, splits, holders, profile. Fetched once per quarter, when the company reports.
   dd.bin          daily tier. One gzip-compressed JSON table for every stock: price, returns, RSI, volume,
                   PE, PB, market cap, dividend yield, analyst targets, next results date, data status.
@@ -100,12 +101,26 @@ def load_gz(path):
         return None
 
 
+def shard(sym):
+    """Folder for a stock's quarterly file: its first letter, '0-9' for digits, '_' for anything else.
+    Identical rule in public/index.html (dqPath)."""
+    c = fname(sym)[:1].upper()
+    if c.isascii() and c.isalpha():
+        return c
+    return "0-9" if c.isdigit() else "_"
+
+
 def qpath(sym):
-    return QDIR / (fname(sym) + ".bin")
+    return QDIR / shard(sym) / (fname(sym) + ".bin")
 
 
 def load_static(sym):
-    return load_gz(qpath(sym))
+    p = qpath(sym)
+    if not p.exists():                      # not yet moved into its folder (old flat layout)
+        flat = QDIR / (fname(sym) + ".bin")
+        if flat.exists():
+            p = flat
+    return load_gz(p)
 
 
 def load_daily():
