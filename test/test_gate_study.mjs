@@ -106,5 +106,21 @@ ok(P.resultsSeason(T, []).n === 0 && P.resultsSeason(T, ["bad"]).n === 0, "no qu
   ok(full.frozen && full.frozen.aggregate.frozenSharePct > 0 && full.frozen.worstStocks[0].sym === "FROZEN2", "run output reports frozen shares and worst stocks");
 }
 
+// 10. Liquidity filter: illiquid samples are flagged and can be dropped.
+{
+  const L = make(21, 0.0002, 600);
+  for (let k = 380; k < 560; k++) L.v[k] = 0;      // a long zero-volume stretch
+  const lr = studySeries("LIQ", L, null).rows;
+  ok(lr.some((x) => x.illiquid) && lr.some((x) => !x.illiquid), "samples after a zero-volume stretch are flagged illiquid, others are not");
+  const mixed = [];
+  for (let i = 0; i < 40; i++) mixed.push({ v: "block", r: -4, d: "2019-06-01", stale: false, illiquid: true, ex: null });
+  for (let i = 0; i < 40; i++) mixed.push({ v: "block", r: 9, d: "2019-06-01", stale: false, illiquid: false, ex: null });
+  for (let i = 0; i < 40; i++) mixed.push({ v: "pass", r: 5, d: "2019-06-01", stale: false, illiquid: false, ex: null });
+  const kept = judge(mixed, { dropIlliquid: true }), all = judge(mixed);
+  ok(kept.verdicts.block.n === 40 && all.verdicts.block.n === 80, "dropping illiquid samples removes only the illiquid ones");
+  const res2 = runStudy([studySeries("LIQ", L, null)]);
+  ok(res2.liquid && res2.liquid.illiquid && typeof res2.liquid.verdict === "string" && res2.liquid.illiquid.rule.includes("zero volume"), "run output includes the liquid-only result and the rule used");
+}
+
 console.log(fails ? `${fails} FAILED` : "All gate study checks passed.");
 process.exit(fails ? 1 : 0);
