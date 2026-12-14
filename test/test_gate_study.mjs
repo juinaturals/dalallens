@@ -71,6 +71,13 @@ ok(/Too few/.test(judge([mk("block", -5, "2020-01-01"), mk("pass", 5, "2020-01-0
 const res = runStudy([st], { failed: [{ sym: "XYZ", why: "HTTP 404" }] });
 ok(res.skipped.counts.fetchFailed === 1 && res.skipped.fetchFailedExamples[0].sym === "XYZ", "fetch failures are reported with their reason");
 ok(res.period && res.halves && res.stale && res.note.includes("stale"), "run output has period, halves, stale shares and caveat");
+ok(res.withStale && res.withStale.worse && res.withStale.verdicts && typeof res.withStale.verdict === "string", "run output includes the with-stale comparison");
+const stalePile = [];
+for (let i = 0; i < 40; i++) stalePile.push(mk("block", -4 + (i % 3), "2019-06-01"), mk("pass", 6 + (i % 4), "2019-06-01"));
+for (let i = 0; i < 40; i++) stalePile.push(mk("block", -4 + (i % 3), "2024-06-01"), mk("pass", 6 + (i % 4), "2024-06-01"));
+for (let i = 0; i < 30; i++) stalePile.push({ v: "block", r: 0, d: "2024-07-01", stale: true, ex: null });
+const jm = judge(stalePile), jk = judge(stalePile, { keepStale: true });
+ok(jm.verdicts.block.n === 80 && jk.verdicts.block.n === 110, "main result drops stale samples and the with-stale result keeps them");
 
 // 8. Results seasons: windows of 10 to 60 days after each quarter end, only finished ones, measured by hand.
 const T = make(3, 0.0002, 1700), qs = ["2023-03-31", "2023-06-30", "2024-03-31", "2026-12-01"];
