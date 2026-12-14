@@ -88,7 +88,7 @@
  const valSet=()=>{const v=(()=>{try{return JSON.parse(localStorage.getItem("dl_val"))||{}}catch(e){return{}}})();return{r:+v.r||12,gT:+v.gT||5}};
  async function loadCo(sym){
   if(VAL[sym]!==undefined)return;VAL[sym]=null;
-  try{const rec=window.DLDetails?await DLDetails.unpack("/dq/"+encodeURIComponent(sym)+".bin"):null;VAL[sym]=rec||{none:1}}catch(e){VAL[sym]={err:1}}
+  try{const rec=window.DLDetails?await DLDetails.unpack(DLDetails.path(sym)):null;VAL[sym]=rec||{none:1}}catch(e){VAL[sym]={err:1}}
   if(typeof render==="function"&&typeof tab!=="undefined"&&tab==="My Analysis")render();
  }
  function valueRow(h,price){

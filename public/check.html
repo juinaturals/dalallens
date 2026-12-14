@@ -59,8 +59,8 @@
   add("Stocks","Single stock (RELIANCE) price",s.json&&s.json.price>0?"PASS":"FAIL",s.json?"price "+s.json.price:"HTTP "+s.status);
   const nw=await get("/api/news?q=NSE%20stocks");
   add("News","News service",nw.ok?"PASS":"WARN",nw.ok?"answered":"HTTP "+nw.status+" (news service may be blocked from the server; not a portal fault)");
-  const d=await get("/dq/RELIANCE.bin");
-  add("Data files","Company file (dq/RELIANCE.bin)",d.ok&&d.len>100?"PASS":"FAIL",d.ok?d.len+" bytes":"HTTP "+d.status);
+  const d=await get("/dq/R/RELIANCE.bin");
+  add("Data files","Company file (dq/R/RELIANCE.bin)",d.ok&&d.len>100?"PASS":"FAIL",d.ok?d.len+" bytes":"HTTP "+d.status);
   for(const f of["/dd.bin","/fs.bin","/data.json"]){const x=await get(f);add("Data files",f,x.ok&&x.len>100?"PASS":"FAIL",x.ok?x.len+" bytes":(x.status?"HTTP "+x.status:x.err))}
   const b=await get("/portfolio-backtest.json");
   add("Batch B","Portfolio backtest results",b.ok?"PASS":"WARN",b.ok?"present":"not run yet (the nightly update writes it)");

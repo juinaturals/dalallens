@@ -129,7 +129,7 @@ const RES = {};
 function resultsOf(k) {
   if (k in RES) return RES[k];
   RES[k] = null;
-  Promise.resolve(window.DLDetails ? DLDetails.unpack("/dq/" + DLDetails.fn(k) + ".bin") : null)
+  Promise.resolve(window.DLDetails ? DLDetails.unpack(DLDetails.path(k)) : null)
     .then((d) => { RES[k] = d && Array.isArray(d.quarterly) ? { qs: d.quarterly.map((x) => x.quarterEnd).filter(Boolean) } : { none: true }; })
     .catch(() => { RES[k] = { none: true }; setTimeout(() => delete RES[k], 60000); });
   return null;

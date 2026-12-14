@@ -2254,7 +2254,7 @@ render();
 // v46 (store v2): company details on every stock page, as tables, for every listed stock.
 // Data is read from compressed files and unpacked in the browser (DecompressionStream, no library):
 //   /dd.bin          daily table, all stocks: price, returns, RSI, volume, PE, PB, market cap, yield, analyst targets, status
-//   /dq/SYMBOL.bin   quarterly tier, one stock: results, statements, dividends, splits, holders (refreshed when the company reports)
+//   /dq/<first letter>/SYMBOL.bin   quarterly tier, one stock: results, statements, dividends, splits, holders (refreshed when the company reports)
 // Written by scripts/fetch_daily.py and scripts/fetch_details.py. Missing values show "n/a" and are never estimated.
 (()=>{
 const DT={}, N3=(x,d=2)=>x==null||!isFinite(x)?null:Number(x).toLocaleString("en-IN",{maximumFractionDigits:d});
@@ -2277,6 +2277,8 @@ window.DETAILS=DT;   // shared with v47 so it knows when the newer results table
 
 // ---------- compressed files ----------
 const fn=s=>String(s).toUpperCase().replace(/[^A-Za-z0-9-]/g,c=>"_"+c.charCodeAt(0).toString(16).padStart(2,"0")); // same rule as scripts/dlstore.py
+// Quarterly file for a stock, in its first-letter folder (same rule as dlstore.shard). Keeps every folder under GitHub's 1,000-entry cap.
+const dqPath=s=>{const f=fn(s),c=f[0];return "/dq/"+(/[A-Z]/.test(c)?c:/[0-9]/.test(c)?"0-9":"_")+"/"+f+".bin"};
 async function unpack(url){
  const r=await fetch(url);
  if(!r.ok)return null;
@@ -2490,7 +2492,7 @@ window.detLoad=async sym=>{
  if(DT[sym]&&!DT[sym].loading)return;
  DT[sym]={loading:1};
  let rec=null, dd=null;
- try{[dd,rec]=await Promise.all([ddLoad(),unpack("/dq/"+fn(sym)+".bin").catch(e=>e&&e.message==="nodecomp"?{status:"nodecomp"}:null)])}catch(e){}
+ try{[dd,rec]=await Promise.all([ddLoad(),unpack(dqPath(sym)).catch(e=>e&&e.message==="nodecomp"?{status:"nodecomp"}:null)])}catch(e){}
  if(rec&&rec.status==="nodecomp"){dd={err:"nodecomp"};rec=null}
  const r=dd&&dd.get?dd.get(sym):null;
  DT[sym]=rec&&rec.status==="ok"?Object.assign({},rec,{rec,dd,daily:r}):{none:1,rec,dd,daily:r};
@@ -2502,7 +2504,7 @@ spDraw=function(){dr1();const k=SP.sym,e=$("spc");
  if(e&&!$("detcard"))e.insertAdjacentHTML("afterend",card(k));
  detLoad(k);
 };
-window.DLDetails={card,fn,unpack};
+window.DLDetails={card,fn,unpack,path:dqPath};
 })();
 </script>
 <script data-file="v47.js">
@@ -2938,7 +2940,7 @@ async function load(key){
  if(busy)return;busy=true;
  try{NIF=NIF||await json("/api/nifty")}catch(e){}
  for(const s of [...new Set(H.map(h=>h.s))]){
-  if(!(s in DIV))try{const d=await DLDetails.unpack("/dq/"+DLDetails.fn(s)+".bin");DIV[s]=d&&d.corporate?d.corporate.dividends||[]:null}catch(e){DIV[s]=null}
+  if(!(s in DIV))try{const d=await DLDetails.unpack(DLDetails.path(s));DIV[s]=d&&d.corporate?d.corporate.dividends||[]:null}catch(e){DIV[s]=null}
   if(!PX[s])try{const x=await json("/api/stock/"+encodeURIComponent(s)),h=x.hist;PX[s]={p:x.price||h.c.at(-1),m:new Map(h.t.map((t,i)=>[iso(t),h.c[i]]))}}catch(e){}
  }
  busy=false;done=key;if(tab==="Performance")render();
@@ -3122,7 +3124,7 @@ const dr0=spDraw;
 spDraw=function(){
  dr0();const k=SP.sym,e=$("spc");if(!e||$("dcfcard"))return;
  e.insertAdjacentHTML("afterend",`<div class="card" id="dcfcard"><h3>Valuation (discounted cash flow) and quality</h3><div id="qbox"></div><div id="dcfbox"><p class="d">Loading…</p></div></div><div class="card" id="rdcard"><h3>Read an earnings call or annual report</h3><p class="d">Upload a PDF or text file from the company or the exchange, or paste the text. It stays in your browser.</p><input type="file" accept=".pdf,.txt" onchange="v53File(this)"><textarea id="rdtext" rows="4" style="width:100%"></textarea><button class="chip" onclick="v53Text()">Analyse text</button><div id="rdout"></div></div>`);
- (FSP[k]||(FSP[k]=DLDetails.unpack("/dq/"+DLDetails.fn(k)+".bin"))).then(d=>{if(!SP||SP.sym!==k||!$("dcfbox"))return;if(!d||!d.annual){$("dcfbox").innerHTML='<p class="d">Company statements are not saved yet.</p>';return}REC[k]=d;delete A.g;const rg=window.dlFS&&dlFS(k)?.rg;A.g=Math.round(Math.min(18,Math.max(0,rg??10)));$("qbox").innerHTML=quality(d);$("dcfbox").innerHTML=dcf(k)}).catch(()=>{delete FSP[k]});
+ (FSP[k]||(FSP[k]=DLDetails.unpack(DLDetails.path(k)))).then(d=>{if(!SP||SP.sym!==k||!$("dcfbox"))return;if(!d||!d.annual){$("dcfbox").innerHTML='<p class="d">Company statements are not saved yet.</p>';return}REC[k]=d;delete A.g;const rg=window.dlFS&&dlFS(k)?.rg;A.g=Math.round(Math.min(18,Math.max(0,rg??10)));$("qbox").innerHTML=quality(d);$("dcfbox").innerHTML=dcf(k)}).catch(()=>{delete FSP[k]});
 };
 // ---- track record ----
 const med=a=>{const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(s[(n-1)>>1]+s[n>>1])/2:null};
@@ -3367,7 +3369,7 @@ render();
  }
  async function loadSaved(sym){
   try{
-   const rec=window.DLDetails?await DLDetails.unpack("/dq/"+encodeURIComponent(sym)+".bin"):null;
+   const rec=window.DLDetails?await DLDetails.unpack(DLDetails.path(sym)):null;
    const info=(rec&&(rec.info||rec))||null;
    let out={s:"Unclassified",src:"not found"};
    if(info){
