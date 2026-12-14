@@ -2,30 +2,50 @@
 // Walks each stock through its own past, records the verdict the check would have given on each day,
 // and compares the following 3 months with the same buy made regardless of the verdict.
 // Every verdict uses only prices up to its own day (proof-core.js), so there is no look-ahead.
+// Samples with stale prices (the same close repeated for FLAT_RUN days or more) are left out of every
+// statistic and counted separately, so flat or frozen price feeds cannot dilute the result.
 import "../public/engine.js";
 import "../public/proof-core.js";
 const P = globalThis.ProofCore;
 
+export const MIN_BLOCKED = 30;   // fewer blocked buys than this cannot show anything, in total or in a half
+export const FLAT_RUN = 10;      // this many identical closes in a row mark the prices as stale
+const LOOKBACK = 60;             // bars before the check that are also checked for stale prices
+const VERDICTS = ["pass", "caution", "block"];
+
 const pct = (a, b) => (a / b - 1) * 100;
 const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const iso = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
-const MIN_BLOCKED = 30;   // fewer blocked buys than this cannot show anything
+
+// Longest run of identical consecutive closes within c[from..to].
+export function longestFlat(c, from, to) {
+  let best = 0, run = 0;
+  for (let k = Math.max(1, from); k <= to && k < c.length; k++) {
+    run = c[k] === c[k - 1] ? run + 1 : 0;
+    if (run > best) best = run;
+  }
+  return best;
+}
 
 // Verdict on each day from `start`, every `step` bars, with the 3-month outcome after the next day's close.
+// Returns { sym, rows, skipped } where skipped is null, "short history" or "analysis error".
 export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 300 } = {}) {
   const rows = [];
-  if (!S || !S.c || S.c.length < start + horizon + 2) return { sym, rows, skipped: true };
+  if (!S || !S.c || S.c.length < start + horizon + 2) return { sym, rows, skipped: "short history" };
   const bm = P.benchMap(bench);
   const cutOf = (i) => Object.fromEntries(Object.entries(S).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, i + 1) : v]));
   for (let i = start; i + 1 + horizon < S.c.length; i += step) {
-    const a = P.analyse(cutOf(i), bench, { now: S.t[i] });
+    let a;
+    try { a = P.analyse(cutOf(i), bench, { now: S.t[i] }); }
+    catch (e) { return { sym, rows, skipped: "analysis error" }; }
     if (!a.ok) continue;
     const buy = i + 1, sell = i + 1 + horizon, r = pct(S.c[sell], S.c[buy]);
     let ex = null;
     if (bm) { const x = bm(iso(S.t[buy])), y = bm(iso(S.t[sell])); if (x && y) ex = r - pct(y, x); }
-    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex });
+    const stale = longestFlat(S.c, i - LOOKBACK, sell) >= FLAT_RUN;
+    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale });
   }
-  return { sym, rows, skipped: false };
+  return { sym, rows, skipped: null };
 }
 
 const stat = (list) => {
@@ -41,37 +61,62 @@ const stat = (list) => {
   };
 };
 
+// Statistics for one set of samples. Stale samples are dropped; their share is reported per verdict.
 export function summarise(rows) {
+  const clean = rows.filter((x) => !x.stale);
   const by = { pass: [], caution: [], block: [] };
-  for (const x of rows) (by[x.v] ||= []).push(x);
-  const out = { all: stat(rows) };
-  for (const k of Object.keys(by)) out[k] = stat(by[k]);
-  const b = out.block, a = out.all;
+  for (const x of clean) (by[x.v] ||= []).push(x);
+  const verdicts = { all: stat(clean) };
+  for (const k of VERDICTS) verdicts[k] = stat(by[k] || []);
+  const share = (k) => { const tot = rows.filter((x) => k === "all" || x.v === k).length; return tot ? ((tot - (k === "all" ? clean.length : (by[k] || []).length)) / tot) * 100 : null; };
+  const stale = { all: share("all"), pass: share("pass"), caution: share("caution"), block: share("block") };
+  return { verdicts, stale, passMinusBlockMedian: verdicts.pass.n && verdicts.block.n ? verdicts.pass.median - verdicts.block.median : null };
+}
+
+// The verdict. "Did worse" means the blocked buys have a lower median AND a lower win rate than buying on any day,
+// with at least MIN_BLOCKED blocked samples. It must hold overall AND in both halves of the period to count.
+export function judge(rows) {
+  const whole = summarise(rows);
+  const dates = rows.map((x) => x.d).filter(Boolean).sort();
+  const mid = dates.length ? dates[dates.length >> 1] : null;
+  const early = mid ? summarise(rows.filter((x) => x.d < mid)) : null;
+  const late = mid ? summarise(rows.filter((x) => x.d >= mid)) : null;
+  const enough = (s) => !!s && s.verdicts.block.n >= MIN_BLOCKED;
+  const worse = (s) => enough(s) && s.verdicts.block.median < s.verdicts.all.median && s.verdicts.block.win < s.verdicts.all.win;
+  const w = worse(whole), e = worse(early), l = worse(late);
   let verdict;
-  if (!b.n || b.n < MIN_BLOCKED) verdict = `Too few blocked buys to judge (${b.n || 0}, need ${MIN_BLOCKED}).`;
-  else if (b.median < a.median && b.win < a.win) verdict = "Blocked buys did worse than buying on any day. The check is picking weaker setups on this sample.";
+  if (!enough(whole)) verdict = `Too few blocked buys to judge (${whole.verdicts.block.n}, need ${MIN_BLOCKED}).`;
+  else if (!enough(early) || !enough(late)) verdict = "Too few blocked buys in one half of the period to judge.";
+  else if (w && e && l) verdict = "Blocked buys did worse than buying on any day, in both halves of the period. The check is picking weaker setups on this sample.";
+  else if (w) verdict = "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.";
   else verdict = "Blocked buys did not do worse than buying on any day. The check is not adding value on this sample.";
-  return { verdicts: out, passMinusBlockMedian: out.pass.n && b.n ? out.pass.median - b.median : null, verdict };
+  return {
+    verdict,
+    worse: { overall: w, early: e, late: l },
+    verdicts: whole.verdicts,
+    stale: whole.stale,
+    passMinusBlockMedian: whole.passMinusBlockMedian,
+    halves: mid ? { split: mid, early: early.verdicts, late: late.verdicts, stale: { early: early.stale, late: late.stale } } : null,
+  };
 }
 
-// Same test on the early and late halves of the period, to see whether the result holds in both.
-export function halves(rows) {
-  if (rows.length < 2) return null;
-  const dates = rows.map((x) => x.d).sort(), mid = dates[dates.length >> 1];
-  return { split: mid, early: summarise(rows.filter((x) => x.d < mid)).verdicts, late: summarise(rows.filter((x) => x.d >= mid)).verdicts };
-}
-
-export function runStudy(series, opts = {}) {
+// Full run. `series` holds studySeries results; `failed` holds stocks whose prices could not be fetched.
+export function runStudy(series, { step = 21, horizon = 63, failed = [] } = {}) {
   const rows = series.flatMap((s) => s.rows);
   const dates = rows.map((x) => x.d).sort();
-  const skipped = series.filter((s) => s.skipped).map((s) => s.sym);
+  const shortHistory = series.filter((s) => s.skipped === "short history").map((s) => s.sym);
+  const analysisError = series.filter((s) => s.skipped === "analysis error").map((s) => s.sym);
   return {
     period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
-    step: opts.step ?? 21, horizon: opts.horizon ?? 63,
-    stocks: series.length - skipped.length, skipped: skipped.length,
+    step, horizon,
+    stocks: series.length - shortHistory.length - analysisError.length,
+    skipped: {
+      counts: { shortHistory: shortHistory.length, analysisError: analysisError.length, fetchFailed: failed.length },
+      shortHistoryExamples: shortHistory.slice(0, 25),
+      fetchFailedExamples: failed.slice(0, 25),
+    },
     samples: rows.length,
-    ...summarise(rows),
-    halves: halves(rows),
-    note: "Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
+    ...judge(rows),
+    note: "Samples with stale prices (the same close for 10 or more days in a row) are left out and counted under stale. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included.",
   };
 }

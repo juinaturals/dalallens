@@ -6,7 +6,10 @@ import { studySeries, runStudy } from "./gate_study.mjs";
 const fetchYahoo = async (sym) => {
   const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=10y&interval=1d`,
     { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(20000) });
-  const x = (await res.json()).chart.result[0], q = x.indicators.quote[0];
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const x = (await res.json()).chart?.result?.[0];
+  if (!x || !x.timestamp) throw new Error("no data");
+  const q = x.indicators.quote[0];
   const keep = x.timestamp.map((_, i) => i).filter((i) => q.close[i] > 0), pick = (a) => keep.map((i) => a[i]);
   return { t: pick(x.timestamp), o: pick(q.open), h: pick(q.high), l: pick(q.low), c: pick(q.close), v: pick(q.volume).map((x) => x || 0) };
 };
@@ -19,12 +22,13 @@ try {
 } catch {}
 
 const bench = await fetchYahoo("^NSEI");
-const series = [];
+const series = [], failed = [];
 for (const s of syms) {
-  try { series.push(studySeries(s, await fetchYahoo(s + ".NS"), bench)); } catch {}
+  try { series.push(studySeries(s, await fetchYahoo(s + ".NS"), bench)); }
+  catch (e) { failed.push({ sym: s, why: String(e.message || e).slice(0, 80) }); }
 }
 if (!series.length) throw new Error("no price data");
 
-const out = { at: new Date().toISOString().slice(0, 10), ...runStudy(series) };
+const out = { at: new Date().toISOString().slice(0, 10), ...runStudy(series, { failed }) };
 await writeFile("public/gate-study.json", JSON.stringify(out, null, 1));
-console.log(out.verdict, `(${out.stocks} stocks, ${out.samples} samples)`);
+console.log(out.verdict, `(${out.stocks} stocks, ${out.samples} samples, ${failed.length} fetch failures)`);
