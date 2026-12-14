@@ -233,6 +233,6 @@ if (typeof calls === "function") {
   };
 }
 
-window.DLProof = { gate, get, peek, label, paint };
+window.DLProof = { gate, get, peek, label, paint, resultsView };
 setInterval(paint, 800);
 })();
