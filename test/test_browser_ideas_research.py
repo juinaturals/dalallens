@@ -61,21 +61,34 @@ with sync_playwright() as p:
     codes = pg.evaluate("Promise.all(['/dq/I/ITC.bin','/dq/M/M_26M.bin'].map(u=>fetch(u).then(r=>r.status)))")
     check("sharded company files load (HTTP 200)", codes == [200, 200], codes)
 
-    # 2. Ideas: gate runs on the candidates; blocked buys are not in the buy lists, and appear under 'Held back'.
+    # 2. Ideas: the history check labels blocked ideas, removes none, and keeps them out of "What to do now".
     pg.evaluate("go('Ideas')")
     try:
-        pg.wait_for_function("document.body.innerText.includes('Held back by the history check')", timeout=60000)
-        check("Ideas shows 'Held back by the history check'", True)
+        pg.wait_for_function("document.body.innerText.includes('Buy zone now')", timeout=60000)
+        check("Ideas screen loads", True)
     except Exception:
-        check("Ideas shows 'Held back by the history check'", False, "section not found")
+        check("Ideas screen loads", False, "no Buy zone heading")
     pg.wait_for_timeout(8000)
-    held_n = pg.evaluate("(document.body.innerText.match(/Held back by the history check \\((\\d+)\\)/)||[])[1]")
-    check("Held back count is a number", held_n is not None and held_n.isdigit(), held_n)
-    leaked = pg.evaluate("""[...document.querySelectorAll('[data-s]')]
-        .filter(e => !e.closest('details'))
-        .map(e => e.dataset.s)
-        .filter(s => { const q = DLProof.peek(s); return q && q.ok && q.verdict.verdict === 'block'; })""")
-    check("no blocked stock sits in the buy lists", leaked == [], leaked[:5])
+    body = pg.evaluate("document.body.innerText")
+    check("old 'Held back' section is gone", "Held back by the history check" not in body)
+    stats = pg.evaluate("""(()=>{
+        const out={cards:0,blockedCards:0,labelled:0,heroBlocked:0};
+        for(const c of document.querySelectorAll('.idc')){
+          const b=c.querySelector('[data-s]'); if(!b) continue; out.cards++;
+          const q=DLProof.peek(b.dataset.s);
+          if(q&&q.ok&&q.verdict.verdict==='block'){ out.blockedCards++; if(/History check/.test(c.innerText)) out.labelled++; }
+        }
+        for(const e of document.querySelectorAll('.card.hero [data-s]')){
+          const q=DLProof.peek(e.dataset.s);
+          if(q&&q.ok&&q.verdict.verdict==='block') out.heroBlocked++;
+        }
+        return out;})()""")
+    if stats["cards"] == 0:
+        # Idea cards need the live market-trend data (/api/indices, /api/global), which this offline setup does not serve.
+        print("SKIP idea card checks: no idea cards without live market-trend data; run this on the live site to test them")
+    else:
+        check("every blocked idea card carries a History check warning", stats["blockedCards"] == stats["labelled"], stats)
+    check("'What to do now' never recommends a blocked stock", stats["heroBlocked"] == 0, stats)
 
     # 3. Research: history column fills with verdicts; 'Hide held back' removes blocked rows.
     pg.evaluate("go('Research')")
