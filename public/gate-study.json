@@ -7,16 +7,56 @@
  "step": 21,
  "horizon": 63,
  "stocks": 139,
- "skipped": 36,
+ "skipped": {
+  "counts": {
+   "shortHistory": 36,
+   "analysisError": 0,
+   "fetchFailed": 0
+  },
+  "shortHistoryExamples": [
+   "TMCV",
+   "AEROPLANE",
+   "ANSALBU",
+   "ARIS",
+   "BLEL",
+   "BRIGHTOUTD",
+   "CGVAK",
+   "CSM",
+   "DEVX",
+   "EKI",
+   "FERMENTA",
+   "FOODLINK",
+   "GKENERGY",
+   "GRAVISSHO",
+   "GSPCROP",
+   "HEROMOTORS",
+   "INDTONER",
+   "JENBURPH",
+   "JKSHAH",
+   "MAJESAUT",
+   "MPDL",
+   "MUKESHB",
+   "OMPOWER",
+   "PARNAXLAB",
+   "PINELABS"
+  ],
+  "fetchFailedExamples": []
+ },
  "samples": 12602,
+ "verdict": "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.",
+ "worse": {
+  "overall": true,
+  "early": true,
+  "late": false
+ },
  "verdicts": {
   "all": {
-   "n": 12602,
-   "win": 53.308998571655295,
-   "median": 1.4110091713359862,
-   "avg": 5.992113265108276,
-   "worst": -82.66340200185793,
-   "vsNifty": -1.0048927215010495
+   "n": 12179,
+   "win": 54.364069299614094,
+   "median": 1.8484039514907957,
+   "avg": 5.068017012588703,
+   "worst": -71.42857142857143,
+   "vsNifty": -0.9255476640903426
   },
   "pass": {
    "n": 685,
@@ -27,34 +67,39 @@
    "vsNifty": -1.2442389594427237
   },
   "caution": {
-   "n": 7059,
-   "win": 55.829437597393394,
-   "median": 2.278645742788088,
-   "avg": 6.027489473037258,
-   "worst": -82.66340200185793,
-   "vsNifty": -0.3955561438372168
+   "n": 6928,
+   "win": 56.03348729792148,
+   "median": 2.3104894286676503,
+   "avg": 5.9281776557142605,
+   "worst": -65.92127107438799,
+   "vsNifty": -0.34050573123550754
   },
   "block": {
-   "n": 4858,
-   "win": 49.91766158913133,
-   "median": 0,
-   "avg": 6.311011345780535,
+   "n": 4566,
+   "win": 52.27770477441962,
+   "median": 1.1381980741275388,
+   "avg": 4.018242299300733,
    "worst": -71.42857142857143,
-   "vsNifty": -2.014544469545182
+   "vsNifty": -1.8999897722245362
   }
  },
- "passMinusBlockMedian": 0.6773579583388312,
- "verdict": "Blocked buys did worse than buying on any day. The check is picking weaker setups on this sample.",
+ "stale": {
+  "all": 3.356610061894937,
+  "pass": 0,
+  "caution": 1.8557869386598667,
+  "block": 6.0107039934129265
+ },
+ "passMinusBlockMedian": -0.46084011578870765,
  "halves": {
   "split": "2022-09-23",
   "early": {
    "all": {
-    "n": 6301,
-    "win": 53.03920012696397,
-    "median": 1.2718219709515255,
-    "avg": 5.480808267200272,
-    "worst": -82.66340200185793,
-    "vsNifty": -1.996300858534128
+    "n": 6013,
+    "win": 54.565108930650254,
+    "median": 1.8854287299442163,
+    "avg": 5.240445680350844,
+    "worst": -71.42857142857143,
+    "vsNifty": -1.8910112533419232
    },
    "pass": {
     "n": 17,
@@ -65,30 +110,30 @@
     "vsNifty": 2.100738977572003
    },
    "caution": {
-    "n": 3756,
-    "win": 57.29499467518637,
-    "median": 2.7930801923550908,
-    "avg": 6.652158351735533,
-    "worst": -82.66340200185793,
-    "vsNifty": -0.4955767869920247
+    "n": 3650,
+    "win": 57.80821917808219,
+    "median": 2.9208295551521934,
+    "avg": 6.541065497792499,
+    "worst": -65.92127107438799,
+    "vsNifty": -0.41842485356775594
    },
    "block": {
-    "n": 2528,
-    "win": 46.55854430379747,
-    "median": 0,
-    "avg": 3.717179026501459,
+    "n": 2346,
+    "win": 49.36061381074169,
+    "median": -0.22562814965345068,
+    "avg": 3.1900568054102583,
     "worst": -71.42857142857143,
-    "vsNifty": -4.149262676307957
+    "vsNifty": -4.136136204811009
    }
   },
   "late": {
    "all": {
-    "n": 6301,
-    "win": 53.57879701634661,
-    "median": 1.5305783245951332,
-    "avg": 6.5034182630161945,
+    "n": 6166,
+    "win": 54.168018164125854,
+    "median": 1.8103936118825548,
+    "avg": 4.899866902427524,
     "worst": -65.17653055553446,
-    "vsNifty": -0.12479916656575885
+    "vsNifty": -0.1337452341693024
    },
    "pass": {
     "n": 668,
@@ -99,22 +144,36 @@
     "vsNifty": -1.506101514726349
    },
    "caution": {
-    "n": 3303,
-    "win": 54.16288222827732,
-    "median": 1.7201139426647138,
-    "avg": 5.317148477460358,
+    "n": 3278,
+    "win": 54.05735204392923,
+    "median": 1.675194072117725,
+    "avg": 5.245736952973158,
     "worst": -58.787583985563764,
-    "vsNifty": -0.23003446270779548
+    "vsNifty": -0.2595355382645326
    },
    "block": {
-    "n": 2330,
-    "win": 53.562231759656655,
-    "median": 1.7041186786564189,
-    "avg": 9.125263750560597,
+    "n": 2220,
+    "win": 55.36036036036036,
+    "median": 2.482686913194332,
+    "avg": 4.893432915817451,
     "worst": -58.232335559161875,
-    "vsNifty": 0.34255626974651854
+    "vsNifty": 0.44524968768283024
+   }
+  },
+  "stale": {
+   "early": {
+    "all": 4.5707030630058725,
+    "pass": 0,
+    "caution": 2.8221512247071354,
+    "block": 7.199367088607595
+   },
+   "late": {
+    "all": 2.1425170607840025,
+    "pass": 0,
+    "caution": 0.7568876778686043,
+    "block": 4.721030042918455
    }
   }
  },
- "note": "Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
+ "note": "Samples with stale prices (the same close for 10 or more days in a row) are left out and counted under stale. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
 }
