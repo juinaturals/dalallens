@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/test-tax.mjs && node test/run.mjs",
+    "test": "node scripts/test-tax.mjs && node test/run.mjs && node test/test_batchd.mjs",
     "test:live": "node test/run.mjs live",
     "test:browser": "node test/run.mjs browser",
     "test:batch-a": "node test/run.mjs all",
-    "test:backtest": "node test/test_portfolio_backtest.mjs"
+    "test:backtest": "node test/test_portfolio_backtest.mjs",
+    "test:batchc": "node test/test_batchd.mjs"
   },
   "devDependencies": {
     "playwright": "^1.47.0"

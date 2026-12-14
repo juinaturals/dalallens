@@ -442,3 +442,17 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - `public/batchc.js`: rebalancing cost and FIFO sale check (My Analysis → Actions), data-date line, phone overflow fix.
 - Stock page valuation now shows growth × required return.
 - Not verified here: live NSE/API data, stock pages with price history, the portfolio backtest on real prices (run the "update-data" workflow).
+
+## v102
+- `public/batchd.js` (Batch C): **cash-flow valuation range** in My Analysis → Risk (low, base and high value per share from each company's saved free cash flow, with growth and discount rate you can change). **Sell planner** in My Analysis → Actions: first-in-first-out against the tax-aware choice of lots, using your open lots and tax settings. The planner never does worse than first-in-first-out.
+- Fixed: the trade ledger crashed if `dl_trades` was not a list; it now treats bad saved data as empty, as holdings already do.
+- Tests: `node test/test_batchd.mjs` (valuation, tax rules, 300 random portfolios). Also part of `npm test`.
+- Checked in a browser against the saved company files: valuation for ITC, RELIANCE and TCS, and the planner with dated lots.
+- Not verified here: live NSE and Yahoo data, phone layout of the new cards, and the valuation against a broker or analyst model. Growth from history is noisy: RELIANCE's history implies 242% a year, so the card caps it at 25%.
+
+## v103
+- **Phone check page:** open `https://<your-site>/check.html` on the iPhone (Safari). Tap **Run checks** (about 2 minutes), then **Share report** and send the file. It checks the live data endpoints, opens My Analysis at phone width and checks every section for sideways scrolling, checks the cards, and checks that each holding's action agrees across the Today rules and the research table. It also lists any errors.
+- **One limit rule:** research position size and the risk text now check each holding against its own tier limit from the Today rules. The single "Max % per stock" setting is no longer used as the limit on those cards.
+- **Valuation:** growth is the median of year-to-year changes. If the yearly cash flow changes sign, or moves more than 100% in a year, the card uses an 8% assumption and says the history is too erratic. A column shows the analysts' average target, to compare against.
+- **Repository size (measured):** public/dq is 3.2 MB across 796 files. A full rewrite every week would add about 170 MB a year, so there is no urgent problem. Revisit when the repo reaches about 500 MB, and then move the per-stock files to Cloudflare R2.
+- Tests: `npm test` now includes the valuation tests (robust growth and the planner).
