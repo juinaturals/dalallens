@@ -47,7 +47,7 @@ check(mcx.includes("Every payment") && mcx.includes("Split 1 into 5"), "dividend
 check(balanced(mcx), "HTML balanced");
 check(!/undefined|NaN|\[object/.test(mcx), "no undefined / NaN in output");
 const mm = await show("M&M");
-check(served.includes("/dq/M_26M.bin") && mm.includes("Quarterly results"), "M&M loads from its safe file name");
+check(served.includes("/dq/M/M_26M.bin") && mm.includes("Quarterly results"), "M&M loads from its safe file name");
 const nd = await show("NODATAX");
 check(nd.includes("returned no company statements") && nd.includes("Today's numbers") || nd.includes("returned no company statements"), "no-data stock explains itself");
 const pe = await show("PENDING1");

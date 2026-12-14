@@ -31,7 +31,7 @@ check(S.fname("M&M") == "M_26M" and S.fname("BAJAJ-AUTO") == "BAJAJ-AUTO" and S.
 q = FD.build_queue(S.symbols(), S.today_ist())
 check(len(q) == len(SYMS) and all(x[0] == 0 for x in q), "first run queues every stock")
 FD.main(["5", "--workers", "3"])
-check((tmp / "dq" / "MCX.bin").exists() and (tmp / "dq" / "M_26M.bin").exists(), "MCX and M&M files written")
+check((tmp / "dq" / "M" / "MCX.bin").exists() and (tmp / "dq" / "M" / "M_26M.bin").exists(), "MCX and M&M files written in shard folder M")
 mcx = S.load_static("MCX")
 check(mcx["status"] == "ok" and len(mcx["quarterly"]) == 5 and mcx["latestQ"] == "2026-09-30", "MCX has 5 quarters, latestQ set")
 check(all(k in mcx["quarterly"][0] for k in ("revenue", "netIncome", "epsDiluted", "opm", "revYoY", "profitQoQ")), "quarter row has the table columns")
@@ -45,12 +45,12 @@ check(nd["status"] == "nodata" and nd["misses"] == 1, "no-data stock saved as a 
 check(S.load_static("NOPRICE1")["status"] == "ok", "stock without a price still gets details")
 
 # --- second run: nothing due, and nothing rewritten
-before = {p.name: p.read_bytes() for p in (tmp / "dq").glob("*.bin")}
+before = {p.name: p.read_bytes() for p in (tmp / "dq").rglob("*.bin")}
 q = FD.build_queue(S.symbols(), S.today_ist())
 check(len(q) == 0, "second run: nothing due")
 
 # --- compression
-raw = len(json.dumps(mcx, separators=(",", ":")).encode()); gz = (tmp / "dq" / "MCX.bin").stat().st_size
+raw = len(json.dumps(mcx, separators=(",", ":")).encode()); gz = (tmp / "dq" / "M" / "MCX.bin").stat().st_size
 check(gz < raw * 0.5, f"compressed size {gz} B vs raw {raw} B")
 
 # --- daily table
