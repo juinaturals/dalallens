@@ -6,181 +6,181 @@
  },
  "step": 21,
  "horizon": 63,
- "stocks": 139,
+ "stocks": 149,
  "skipped": {
   "counts": {
-   "shortHistory": 36,
+   "shortHistory": 28,
    "analysisError": 0,
    "fetchFailed": 0
   },
   "shortHistoryExamples": [
    "TMCV",
    "AEROPLANE",
-   "ANSALBU",
-   "ARIS",
-   "BLEL",
-   "BRIGHTOUTD",
-   "CGVAK",
-   "CSM",
-   "DEVX",
-   "EKI",
-   "FERMENTA",
-   "FOODLINK",
-   "GKENERGY",
-   "GRAVISSHO",
-   "GSPCROP",
-   "HEROMOTORS",
-   "INDTONER",
-   "JENBURPH",
-   "JKSHAH",
-   "MAJESAUT",
-   "MPDL",
-   "MUKESHB",
-   "OMPOWER",
-   "PARNAXLAB",
-   "PINELABS"
+   "ANNU",
+   "ASTAR",
+   "AUGMONT",
+   "BIRLAPREC",
+   "BPLPHARMA",
+   "CORDELIA",
+   "CRIZAC",
+   "DAICHI",
+   "GLOBECIVIL",
+   "IIRM",
+   "INNOVISION",
+   "KMCSHIL",
+   "LAHOTIOV",
+   "MEDICAPQ",
+   "MONEYVIEW",
+   "MVELECTRO",
+   "NATIONSTD",
+   "ORKLAINDIA",
+   "PRASOLCHEM",
+   "SAMBHV",
+   "SHILGRAVQ",
+   "TAMBOLIIN",
+   "TECHNVISN"
   ],
   "fetchFailedExamples": []
  },
- "samples": 12602,
- "verdict": "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.",
+ "samples": 12082,
+ "verdict": "Blocked buys did worse than buying on any day, in both halves of the period. The check is picking weaker setups on this sample.",
  "worse": {
   "overall": true,
   "early": true,
-  "late": false
+  "late": true
  },
  "verdicts": {
   "all": {
-   "n": 12179,
-   "win": 54.364069299614094,
-   "median": 1.8484039514907957,
-   "avg": 5.068017012588703,
-   "worst": -71.42857142857143,
-   "vsNifty": -0.9255476640903426
+   "n": 11813,
+   "win": 54.98179971218149,
+   "median": 2.0334012722425188,
+   "avg": 5.468292608720359,
+   "worst": -76.59716802319099,
+   "vsNifty": -0.5345009381842791
   },
   "pass": {
-   "n": 685,
-   "win": 51.386861313868614,
-   "median": 0.6773579583388312,
-   "avg": 3.365941691856956,
-   "worst": -65.17653055553446,
-   "vsNifty": -1.2442389594427237
+   "n": 676,
+   "win": 54.142011834319526,
+   "median": 1.8152278279223277,
+   "avg": 3.356728821741049,
+   "worst": -64.69615543613062,
+   "vsNifty": -0.0007449607134391023
   },
   "caution": {
-   "n": 6928,
-   "win": 56.03348729792148,
-   "median": 2.3104894286676503,
-   "avg": 5.9281776557142605,
-   "worst": -65.92127107438799,
-   "vsNifty": -0.34050573123550754
+   "n": 6754,
+   "win": 57.04767545158425,
+   "median": 2.8660108068590207,
+   "avg": 6.266869098212104,
+   "worst": -76.59716802319099,
+   "vsNifty": 0.13102199304230222
   },
   "block": {
-   "n": 4566,
-   "win": 52.27770477441962,
-   "median": 1.1381980741275388,
-   "avg": 4.018242299300733,
-   "worst": -71.42857142857143,
-   "vsNifty": -1.8999897722245362
+   "n": 4383,
+   "win": 51.927903262605525,
+   "median": 0.7805385716144198,
+   "avg": 4.563394481859853,
+   "worst": -74.01628804114873,
+   "vsNifty": -2.0261347051770406
   }
  },
  "stale": {
-  "all": 3.356610061894937,
+  "all": 2.2264525740771397,
   "pass": 0,
-  "caution": 1.8557869386598667,
-  "block": 6.0107039934129265
+  "caution": 2.0449601160261057,
+  "block": 2.8375083130126355
  },
- "passMinusBlockMedian": -0.46084011578870765,
+ "passMinusBlockMedian": 1.034689256307908,
  "halves": {
-  "split": "2022-09-23",
+  "split": "2022-11-02",
   "early": {
    "all": {
-    "n": 6013,
-    "win": 54.565108930650254,
-    "median": 1.8854287299442163,
-    "avg": 5.240445680350844,
+    "n": 5764,
+    "win": 55.72519083969466,
+    "median": 2.4036903960426126,
+    "avg": 6.479189266329665,
     "worst": -71.42857142857143,
-    "vsNifty": -1.8910112533419232
+    "vsNifty": -0.9767246267287857
    },
    "pass": {
-    "n": 17,
-    "win": 76.47058823529412,
-    "median": 6.070740760858451,
-    "avg": 8.943384912625717,
-    "worst": -9.91950011551278,
-    "vsNifty": 2.100738977572003
+    "n": 45,
+    "win": 66.66666666666666,
+    "median": 4.100458128688755,
+    "avg": 6.375413230471862,
+    "worst": -19.321872232189495,
+    "vsNifty": 1.7113831494447886
    },
    "caution": {
-    "n": 3650,
-    "win": 57.80821917808219,
-    "median": 2.9208295551521934,
-    "avg": 6.541065497792499,
-    "worst": -65.92127107438799,
-    "vsNifty": -0.41842485356775594
+    "n": 3590,
+    "win": 58.6908077994429,
+    "median": 3.475981185989463,
+    "avg": 7.122004144435903,
+    "worst": -69.59624796084829,
+    "vsNifty": 0.21027482856196267
    },
    "block": {
-    "n": 2346,
-    "win": 49.36061381074169,
-    "median": -0.22562814965345068,
-    "avg": 3.1900568054102583,
+    "n": 2129,
+    "win": 50.493189290746834,
+    "median": 0.4046858359957328,
+    "avg": 5.397444085123626,
     "worst": -71.42857142857143,
-    "vsNifty": -4.136136204811009
+    "vsNifty": -3.3533353370167376
    }
   },
   "late": {
    "all": {
-    "n": 6166,
-    "win": 54.168018164125854,
-    "median": 1.8103936118825548,
-    "avg": 4.899866902427524,
-    "worst": -65.17653055553446,
-    "vsNifty": -0.1337452341693024
+    "n": 6049,
+    "win": 54.27343362539263,
+    "median": 1.6705055987593864,
+    "avg": 4.505024575250282,
+    "worst": -76.59716802319099,
+    "vsNifty": -0.2026677906776131
    },
    "pass": {
-    "n": 668,
-    "win": 50.74850299401198,
-    "median": 0.40414005172959566,
-    "avg": 3.2240007715679315,
-    "worst": -65.17653055553446,
-    "vsNifty": -1.506101514726349
+    "n": 631,
+    "win": 53.24881141045958,
+    "median": 1.3770253297643142,
+    "avg": 3.141450218899708,
+    "worst": -64.69615543613062,
+    "vsNifty": -0.3596394718853535
    },
    "caution": {
-    "n": 3278,
-    "win": 54.05735204392923,
-    "median": 1.675194072117725,
-    "avg": 5.245736952973158,
-    "worst": -58.787583985563764,
-    "vsNifty": -0.2595355382645326
+    "n": 3164,
+    "win": 55.18331226295828,
+    "median": 1.9673391753253222,
+    "avg": 5.296598928824155,
+    "worst": -76.59716802319099,
+    "vsNifty": 0.008166357570005278
    },
    "block": {
-    "n": 2220,
-    "win": 55.36036036036036,
-    "median": 2.482686913194332,
-    "avg": 4.893432915817451,
-    "worst": -58.232335559161875,
-    "vsNifty": 0.44524968768283024
+    "n": 2254,
+    "win": 53.28305235137534,
+    "median": 1.3472342264477022,
+    "avg": 3.7755987385818877,
+    "worst": -74.01628804114873,
+    "vsNifty": -0.6583649601860635
    }
   },
   "stale": {
    "early": {
-    "all": 4.5707030630058725,
+    "all": 3.644266131728519,
     "pass": 0,
-    "caution": 2.8221512247071354,
-    "block": 7.199367088607595
+    "caution": 3.468674374831944,
+    "block": 4.012623985572588
    },
    "late": {
-    "all": 2.1425170607840025,
+    "all": 0.8360655737704917,
     "pass": 0,
-    "caution": 0.7568876778686043,
-    "block": 4.721030042918455
+    "caution": 0.3778337531486146,
+    "block": 1.70082860880942
    }
   }
  },
  "withStale": {
-  "verdict": "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.",
+  "verdict": "Blocked buys did worse than buying on any day, in both halves of the period. The check is picking weaker setups on this sample.",
   "worse": {
    "overall": true,
    "early": true,
-   "late": false
+   "late": true
   },
   "stale": {
    "all": 0,
@@ -188,75 +188,75 @@
    "caution": 0,
    "block": 0
   },
-  "passMinusBlockMedian": 0.6773579583388312,
+  "passMinusBlockMedian": 1.1465444972425076,
   "halves": {
-   "split": "2022-09-23",
+   "split": "2022-11-02",
    "early": {
     "all": {
-     "n": 6301,
-     "win": 53.03920012696397,
-     "median": 1.2718219709515255,
-     "avg": 5.480808267200272,
-     "worst": -82.66340200185793,
-     "vsNifty": -1.996300858534128
+     "n": 5982,
+     "win": 54.9983283182882,
+     "median": 2.0819319237898704,
+     "avg": 7.8757310572491726,
+     "worst": -99.63333333333333,
+     "vsNifty": -1.087109410068949
     },
     "pass": {
-     "n": 17,
-     "win": 76.47058823529412,
-     "median": 6.070740760858451,
-     "avg": 8.943384912625717,
-     "worst": -9.91950011551278,
-     "vsNifty": 2.100738977572003
+     "n": 45,
+     "win": 66.66666666666666,
+     "median": 4.100458128688755,
+     "avg": 6.375413230471862,
+     "worst": -19.321872232189495,
+     "vsNifty": 1.7113831494447886
     },
     "caution": {
-     "n": 3756,
-     "win": 57.29499467518637,
-     "median": 2.7930801923550908,
-     "avg": 6.652158351735533,
-     "worst": -82.66340200185793,
-     "vsNifty": -0.4955767869920247
+     "n": 3719,
+     "win": 57.70368378596397,
+     "median": 3.1944247912834234,
+     "avg": 7.5643553440216555,
+     "worst": -69.59624796084829,
+     "vsNifty": 0.03713914926009032
     },
     "block": {
-     "n": 2528,
-     "win": 46.55854430379747,
-     "median": 0,
-     "avg": 3.717179026501459,
-     "worst": -71.42857142857143,
-     "vsNifty": -4.149262676307957
+     "n": 2218,
+     "win": 50.225428313796215,
+     "median": 0.14302683484371803,
+     "avg": 8.428265132857026,
+     "worst": -99.63333333333333,
+     "vsNifty": -3.3828035816570736
     }
    },
    "late": {
     "all": {
-     "n": 6301,
-     "win": 53.57879701634661,
-     "median": 1.5305783245951332,
-     "avg": 6.5034182630161945,
-     "worst": -65.17653055553446,
-     "vsNifty": -0.12479916656575885
+     "n": 6100,
+     "win": 54.01639344262294,
+     "median": 1.6017335610107541,
+     "avg": 4.55188492939557,
+     "worst": -76.59716802319099,
+     "vsNifty": -0.22071946127283915
     },
     "pass": {
-     "n": 668,
-     "win": 50.74850299401198,
-     "median": 0.40414005172959566,
-     "avg": 3.2240007715679315,
-     "worst": -65.17653055553446,
-     "vsNifty": -1.506101514726349
+     "n": 631,
+     "win": 53.24881141045958,
+     "median": 1.3770253297643142,
+     "avg": 3.141450218899708,
+     "worst": -64.69615543613062,
+     "vsNifty": -0.3596394718853535
     },
     "caution": {
-     "n": 3303,
-     "win": 54.16288222827732,
-     "median": 1.7201139426647138,
-     "avg": 5.317148477460358,
-     "worst": -58.787583985563764,
-     "vsNifty": -0.23003446270779548
+     "n": 3176,
+     "win": 55.22670025188917,
+     "median": 1.973834883677661,
+     "avg": 5.381885647252447,
+     "worst": -76.59716802319099,
+     "vsNifty": 0.02084749860851165
     },
     "block": {
-     "n": 2330,
-     "win": 53.562231759656655,
-     "median": 1.7041186786564189,
-     "avg": 9.125263750560597,
-     "worst": -58.232335559161875,
-     "vsNifty": 0.34255626974651854
+     "n": 2293,
+     "win": 52.551242913214125,
+     "median": 0.9334889148191472,
+     "avg": 3.790394315531376,
+     "worst": -74.01628804114873,
+     "vsNifty": -0.7627338615714514
     }
    },
    "stale": {
@@ -276,240 +276,212 @@
   },
   "verdicts": {
    "all": {
-    "n": 12602,
-    "win": 53.308998571655295,
-    "median": 1.4110091713359862,
-    "avg": 5.992113265108276,
-    "worst": -82.66340200185793,
-    "vsNifty": -1.0048927215010495
+    "n": 12082,
+    "win": 54.50256580036418,
+    "median": 1.8494397078919977,
+    "avg": 6.1975766639445595,
+    "worst": -99.63333333333333,
+    "vsNifty": -0.6186708766747262
    },
    "pass": {
-    "n": 685,
-    "win": 51.386861313868614,
-    "median": 0.6773579583388312,
-    "avg": 3.365941691856956,
-    "worst": -65.17653055553446,
-    "vsNifty": -1.2442389594427237
+    "n": 676,
+    "win": 54.142011834319526,
+    "median": 1.8152278279223277,
+    "avg": 3.356728821741049,
+    "worst": -64.69615543613062,
+    "vsNifty": -0.0007449607134391023
    },
    "caution": {
-    "n": 7059,
-    "win": 55.829437597393394,
-    "median": 2.278645742788088,
-    "avg": 6.027489473037258,
-    "worst": -82.66340200185793,
-    "vsNifty": -0.3955561438372168
+    "n": 6895,
+    "win": 56.56272661348803,
+    "median": 2.7088123345634374,
+    "avg": 6.559058207409797,
+    "worst": -76.59716802319099,
+    "vsNifty": 0.024749192894368832
    },
    "block": {
-    "n": 4858,
-    "win": 49.91766158913133,
-    "median": 0,
-    "avg": 6.311011345780535,
-    "worst": -71.42857142857143,
-    "vsNifty": -2.014544469545182
+    "n": 4511,
+    "win": 51.40767013965861,
+    "median": 0.6686833306798201,
+    "avg": 6.070775045486643,
+    "worst": -99.63333333333333,
+    "vsNifty": -2.109378317662036
    }
   }
  },
  "liquid": {
-  "verdict": "Blocked buys did worse overall, but not in both halves. Do not rely on the check yet.",
+  "verdict": "Blocked buys did worse than buying on any day, in both halves of the period. The check is picking weaker setups on this sample.",
   "worse": {
    "overall": true,
    "early": true,
-   "late": false
+   "late": true
   },
   "stale": {
-   "all": 3.927947944770671,
+   "all": 2.822380400595928,
    "pass": 0,
-   "caution": 2.4082731265051707,
-   "block": 6.689995883079456
+   "caution": 2.6976069615663527,
+   "block": 3.436045222788739
   },
-  "passMinusBlockMedian": -0.4631850284793959,
+  "passMinusBlockMedian": 1.0336911760816636,
   "halves": {
-   "split": "2022-09-23",
+   "split": "2022-11-02",
    "early": {
     "all": {
-     "n": 5978,
-     "win": 54.5332887253262,
-     "median": 1.8732151602937508,
-     "avg": 5.209280718346178,
+     "n": 5722,
+     "win": 55.66235581964348,
+     "median": 2.3459804505871817,
+     "avg": 6.22460632748129,
      "worst": -71.42857142857143,
-     "vsNifty": -1.892504571963577
+     "vsNifty": -1.0161893003194709
     },
     "pass": {
-     "n": 17,
-     "win": 76.47058823529412,
-     "median": 6.070740760858451,
-     "avg": 8.943384912625717,
-     "worst": -9.91950011551278,
-     "vsNifty": 2.100738977572003
+     "n": 45,
+     "win": 66.66666666666666,
+     "median": 4.100458128688755,
+     "avg": 6.375413230471862,
+     "worst": -19.321872232189495,
+     "vsNifty": 1.7113831494447886
     },
     "caution": {
-     "n": 3631,
-     "win": 57.75268521068576,
-     "median": 2.898409672209734,
-     "avg": 6.5023145116704635,
-     "worst": -65.92127107438799,
-     "vsNifty": -0.4112224186887392
+     "n": 3566,
+     "win": 58.63712843522154,
+     "median": 3.4419238005518715,
+     "avg": 7.001404536428422,
+     "worst": -69.59624796084829,
+     "vsNifty": 0.16669782016450752
     },
     "block": {
-     "n": 2330,
-     "win": 49.35622317596567,
-     "median": -0.22562814965345068,
-     "avg": 3.167012274198905,
+     "n": 2111,
+     "win": 50.40265277119849,
+     "median": 0.19232824019659311,
+     "avg": 4.909187699466189,
      "worst": -71.42857142857143,
-     "vsNifty": -4.193022905776717
+     "vsNifty": -3.4112945438353526
     }
    },
    "late": {
     "all": {
-     "n": 6129,
-     "win": 54.26660140316528,
-     "median": 1.8350104801462708,
-     "avg": 4.970301121653607,
-     "worst": -65.17653055553446,
-     "vsNifty": -0.10821985062201733
+     "n": 6019,
+     "win": 54.32796145539126,
+     "median": 1.673726624651306,
+     "avg": 4.547110859401863,
+     "worst": -76.59716802319099,
+     "vsNifty": -0.19712636560702546
     },
     "pass": {
-     "n": 668,
-     "win": 50.74850299401198,
-     "median": 0.40414005172959566,
-     "avg": 3.2240007715679315,
-     "worst": -65.17653055553446,
-     "vsNifty": -1.506101514726349
+     "n": 631,
+     "win": 53.24881141045958,
+     "median": 1.3770253297643142,
+     "avg": 3.141450218899708,
+     "worst": -64.69615543613062,
+     "vsNifty": -0.3596394718853535
     },
     "caution": {
-     "n": 3258,
-     "win": 54.20503376304481,
-     "median": 1.7246691052807073,
-     "avg": 5.3743447779622295,
-     "worst": -58.787583985563764,
-     "vsNifty": -0.22446581593154047
+     "n": 3143,
+     "win": 55.20203627107859,
+     "median": 1.9730219448359065,
+     "avg": 5.307353955185531,
+     "worst": -76.59716802319099,
+     "vsNifty": 0.018638687206395943
     },
     "block": {
-     "n": 2203,
-     "win": 55.424421243758516,
-     "median": 2.4829946504305145,
-     "avg": 4.9022822390407015,
-     "worst": -58.232335559161875,
-     "vsNifty": 0.5328366429897979
+     "n": 2245,
+     "win": 53.4075723830735,
+     "median": 1.3642564802182733,
+     "avg": 3.877858215352317,
+     "worst": -63.82412626832018,
+     "vsNifty": -0.6354956083696406
     }
    },
    "stale": {
     "early": {
-     "all": 5.126170449135057,
+     "all": 4.346372450685389,
      "pass": 0,
-     "caution": 3.3280085197018106,
-     "block": 7.832278481012659
+     "caution": 4.114009142242538,
+     "block": 4.824165915238954
     },
     "late": {
-     "all": 2.7297254404062845,
+     "all": 1.3278688524590163,
      "pass": 0,
-     "caution": 1.3623978201634876,
-     "block": 5.450643776824035
+     "caution": 1.0390428211586902,
+     "block": 2.0933275185346707
     }
    }
   },
   "verdicts": {
    "all": {
-    "n": 12107,
-    "win": 54.39828198562815,
-    "median": 1.8543046357615944,
-    "avg": 5.088300628470181,
-    "worst": -71.42857142857143,
-    "vsNifty": -0.9138025828587804
+    "n": 11741,
+    "win": 54.97828123669194,
+    "median": 2.0172910662824117,
+    "avg": 5.3646416547643545,
+    "worst": -76.59716802319099,
+    "vsNifty": -0.5507427653113517
    },
    "pass": {
-    "n": 685,
-    "win": 51.386861313868614,
-    "median": 0.6773579583388312,
-    "avg": 3.365941691856956,
-    "worst": -65.17653055553446,
-    "vsNifty": -1.2442389594427237
+    "n": 676,
+    "win": 54.142011834319526,
+    "median": 1.8152278279223277,
+    "avg": 3.356728821741049,
+    "worst": -64.69615543613062,
+    "vsNifty": -0.0007449607134391023
    },
    "caution": {
-    "n": 6889,
-    "win": 56.07490201770939,
-    "median": 2.3222898755644428,
-    "avg": 5.968866203872284,
-    "worst": -65.92127107438799,
-    "vsNifty": -0.3309826768745694
+    "n": 6709,
+    "win": 57.0278730064093,
+    "median": 2.850733713431164,
+    "avg": 6.2077838810630235,
+    "worst": -76.59716802319099,
+    "vsNifty": 0.11588612169875034
    },
    "block": {
-    "n": 4533,
-    "win": 52.30531656739467,
-    "median": 1.140542986818227,
-    "avg": 4.010338930397102,
+    "n": 4356,
+    "win": 51.95133149678605,
+    "median": 0.7815366518406641,
+    "avg": 4.377659992433202,
     "worst": -71.42857142857143,
-    "vsNifty": -1.9089682911071493
+    "vsNifty": -2.0308266103275683
    }
   },
   "illiquid": {
    "rule": "more than 20% of the 60 bars before the check had zero volume",
-   "droppedSamples": 462,
-   "droppedSharePct": 3.666084748452626,
-   "blockedSharePct": 6.648826677645121
+   "droppedSamples": 306,
+   "droppedSharePct": 2.5326932627048504,
+   "blockedSharePct": 3.1035247173575704
   }
  },
  "frozen": {
   "aggregate": {
-   "frozenSharePct": 2.5103253688087683,
-   "zeroVolumeSharePct": 98.18181818181819,
-   "stocksWithAnyFrozenRun": 18
+   "frozenSharePct": 1.5307039473469215,
+   "zeroVolumeSharePct": 97.54483347566183,
+   "stocksWithAnyFrozenRun": 15
   },
   "worstStocks": [
    {
-    "sym": "VENUSREM",
-    "runs": 3,
-    "frozenDays": 1590,
-    "share": 64.37246963562752,
-    "zeroVolumeShare": 100,
-    "longest": {
-     "from": "2016-12-14",
-     "to": "2019-10-25",
-     "days": 705,
-     "close": 127.8499984741211,
-     "zeroVolumeDays": 705
-    }
-   },
-   {
-    "sym": "POCL",
-    "runs": 1,
-    "frozenDays": 1539,
-    "share": 62.33292831105711,
-    "zeroVolumeShare": 100,
-    "longest": {
-     "from": "2016-12-14",
-     "to": "2023-03-03",
-     "days": 1539,
-     "close": 12.260000228881836,
-     "zeroVolumeDays": 1539
-    }
-   },
-   {
-    "sym": "AMBICAAGAR",
-    "runs": 1,
-    "frozenDays": 1072,
-    "share": 43.43598055105348,
-    "zeroVolumeShare": 100,
-    "longest": {
-     "from": "2016-12-14",
-     "to": "2021-04-20",
-     "days": 1072,
-     "close": 12.600000381469727,
-     "zeroVolumeDays": 1072
-    }
-   },
-   {
-    "sym": "AHLWEST",
+    "sym": "KOVAI",
     "runs": 2,
-    "frozenDays": 946,
-    "share": 38.29959514170041,
-    "zeroVolumeShare": 99.78858350951374,
+    "frozenDays": 1178,
+    "share": 62.295081967213115,
+    "zeroVolumeShare": 99.9151103565365,
     "longest": {
-     "from": "2022-06-27",
-     "to": "2026-04-02",
-     "days": 930,
-     "close": 144.14999389648438,
-     "zeroVolumeDays": 929
+     "from": "2016-12-14",
+     "to": "2021-08-04",
+     "days": 1145,
+     "close": 617.31,
+     "zeroVolumeDays": 1145
+    }
+   },
+   {
+    "sym": "GICL",
+    "runs": 25,
+    "frozenDays": 792,
+    "share": 32.917705735660846,
+    "zeroVolumeShare": 96.08585858585859,
+    "longest": {
+     "from": "2021-05-07",
+     "to": "2021-11-03",
+     "days": 124,
+     "close": 10.61,
+     "zeroVolumeDays": 123
     }
    },
    {
@@ -527,185 +499,171 @@
     }
    },
    {
-    "sym": "IRISDOREME",
-    "runs": 9,
-    "frozenDays": 310,
-    "share": 15.562248995983936,
-    "zeroVolumeShare": 95.80645161290322,
+    "sym": "AHLUCONT",
+    "runs": 5,
+    "frozenDays": 734,
+    "share": 29.704573047349253,
+    "zeroVolumeShare": 99.86376021798365,
     "longest": {
-     "from": "2020-03-20",
-     "to": "2020-08-17",
-     "days": 101,
-     "close": 7.646719932556152,
-     "zeroVolumeDays": 98
+     "from": "2019-10-29",
+     "to": "2020-11-13",
+     "days": 263,
+     "close": 325.36,
+     "zeroVolumeDays": 263
     }
    },
    {
-    "sym": "EASTSILK",
-    "runs": 3,
-    "frozenDays": 383,
-    "share": 15.512353179424867,
-    "zeroVolumeShare": 96.60574412532638,
+    "sym": "NITIRAJ",
+    "runs": 14,
+    "frozenDays": 362,
+    "share": 15.045719035743973,
+    "zeroVolumeShare": 93.92265193370166,
     "longest": {
-     "from": "2024-03-06",
-     "to": "2025-08-14",
-     "days": 356,
-     "close": 1.7999999523162842,
-     "zeroVolumeDays": 355
-    }
-   },
-   {
-    "sym": "NORBTEAEXP",
-    "runs": 15,
-    "frozenDays": 336,
-    "share": 13.608748481166463,
-    "zeroVolumeShare": 81.25,
-    "longest": {
-     "from": "2019-01-11",
-     "to": "2019-03-14",
-     "days": 43,
-     "close": 5.300000190734863,
-     "zeroVolumeDays": 41
-    }
-   },
-   {
-    "sym": "SVLL",
-    "runs": 15,
-    "frozenDays": 256,
-    "share": 12.219570405727923,
-    "zeroVolumeShare": 91.40625,
-    "longest": {
-     "from": "2022-01-19",
-     "to": "2022-03-25",
-     "days": 45,
-     "close": 74.66666412353516,
-     "zeroVolumeDays": 40
-    }
-   },
-   {
-    "sym": "HINDCON",
-    "runs": 15,
-    "frozenDays": 255,
-    "share": 11.800092549745488,
-    "zeroVolumeShare": 92.54901960784314,
-    "longest": {
-     "from": "2020-04-13",
-     "to": "2020-06-09",
-     "days": 39,
-     "close": 2,
-     "zeroVolumeDays": 38
-    }
-   },
-   {
-    "sym": "DIGJAMLMTD",
-    "runs": 1,
-    "frozenDays": 154,
-    "share": 6.239870340356564,
-    "zeroVolumeShare": 99.35064935064936,
-    "longest": {
-     "from": "2021-03-02",
-     "to": "2021-10-14",
-     "days": 154,
-     "close": 145.64564514160156,
-     "zeroVolumeDays": 153
-    }
-   },
-   {
-    "sym": "GALLANTT",
-    "runs": 4,
-    "frozenDays": 100,
-    "share": 4.048582995951417,
-    "zeroVolumeShare": 96,
-    "longest": {
-     "from": "2017-09-04",
-     "to": "2017-11-03",
-     "days": 43,
-     "close": 37.04999923706055,
-     "zeroVolumeDays": 42
-    }
-   },
-   {
-    "sym": "KENNAMET",
-    "runs": 1,
-    "frozenDays": 35,
-    "share": 2.840909090909091,
-    "zeroVolumeShare": 97.14285714285714,
-    "longest": {
-     "from": "2023-10-25",
-     "to": "2026-04-22",
-     "days": 35,
-     "close": 2476.10009765625,
-     "zeroVolumeDays": 34
-    }
-   },
-   {
-    "sym": "J&KBANK",
-    "runs": 1,
-    "frozenDays": 51,
-    "share": 2.063941723998381,
-    "zeroVolumeShare": 100,
-    "longest": {
-     "from": "2016-12-14",
-     "to": "2017-02-23",
+     "from": "2020-04-29",
+     "to": "2020-07-10",
      "days": 51,
-     "close": 157.96499633789062,
-     "zeroVolumeDays": 51
+     "close": 55.27,
+     "zeroVolumeDays": 50
     }
    },
    {
-    "sym": "IFGLEXPOR",
-    "runs": 1,
-    "frozenDays": 42,
-    "share": 1.69971671388102,
-    "zeroVolumeShare": 97.61904761904762,
+    "sym": "SAGARDEEP",
+    "runs": 5,
+    "frozenDays": 288,
+    "share": 12.376450365277181,
+    "zeroVolumeShare": 97.56944444444444,
+    "longest": {
+     "from": "2017-07-13",
+     "to": "2017-11-22",
+     "days": 91,
+     "close": 14,
+     "zeroVolumeDays": 88
+    }
+   },
+   {
+    "sym": "FCL",
+    "runs": 2,
+    "frozenDays": 194,
+    "share": 7.851072440307568,
+    "zeroVolumeShare": 99.48453608247422,
     "longest": {
      "from": "2017-09-13",
-     "to": "2017-11-13",
-     "days": 42,
-     "close": 139.625,
-     "zeroVolumeDays": 41
+     "to": "2018-02-20",
+     "days": 110,
+     "close": 2.7,
+     "zeroVolumeDays": 109
     }
    },
    {
-    "sym": "SPLPETRO",
+    "sym": "SELMC",
     "runs": 1,
-    "frozenDays": 31,
-    "share": 1.2545528126264671,
-    "zeroVolumeShare": 96.7741935483871,
+    "frozenDays": 158,
+    "share": 6.396761133603239,
+    "zeroVolumeShare": 100,
     "longest": {
-     "from": "2022-04-06",
-     "to": "2022-05-23",
-     "days": 31,
-     "close": 460.6499938964844,
-     "zeroVolumeDays": 30
+     "from": "2021-03-08",
+     "to": "2021-10-27",
+     "days": 158,
+     "close": 1350,
+     "zeroVolumeDays": 158
     }
    },
    {
-    "sym": "LOTUSEYE",
+    "sym": "JPOLYINVST",
+    "runs": 6,
+    "frozenDays": 132,
+    "share": 5.34629404617254,
+    "zeroVolumeShare": 78.03030303030303,
+    "longest": {
+     "from": "2021-03-01",
+     "to": "2021-04-09",
+     "days": 27,
+     "close": 32.2,
+     "zeroVolumeDays": 21
+    }
+   },
+   {
+    "sym": "MMP",
     "runs": 1,
-    "frozenDays": 18,
-    "share": 0.728744939271255,
-    "zeroVolumeShare": 94.44444444444444,
+    "frozenDays": 34,
+    "share": 1.5962441314553992,
+    "zeroVolumeShare": 97.05882352941177,
     "longest": {
-     "from": "2017-08-07",
-     "to": "2017-09-01",
-     "days": 18,
-     "close": 34.95000076293945,
-     "zeroVolumeDays": 17
+     "from": "2020-01-08",
+     "to": "2020-02-25",
+     "days": 34,
+     "close": 106.25,
+     "zeroVolumeDays": 33
     }
    },
    {
-    "sym": "IBULLSLTD",
+    "sym": "RTNINDIA",
+    "runs": 2,
+    "frozenDays": 26,
+    "share": 1.0522055847834884,
+    "zeroVolumeShare": 42.30769230769231,
+    "longest": {
+     "from": "2020-02-10",
+     "to": "2020-02-28",
+     "days": 14,
+     "close": 2.95,
+     "zeroVolumeDays": 11
+    }
+   },
+   {
+    "sym": "PAR",
+    "runs": 1,
+    "frozenDays": 15,
+    "share": 0.8047210300429184,
+    "zeroVolumeShare": 86.66666666666667,
+    "longest": {
+     "from": "2020-05-08",
+     "to": "2020-05-29",
+     "days": 15,
+     "close": 16.46,
+     "zeroVolumeDays": 13
+    }
+   },
+   {
+    "sym": "VERTOZ",
+    "runs": 1,
+    "frozenDays": 13,
+    "share": 0.5816554809843401,
+    "zeroVolumeShare": 92.3076923076923,
+    "longest": {
+     "from": "2025-06-24",
+     "to": "2025-07-10",
+     "days": 13,
+     "close": 91.48,
+     "zeroVolumeDays": 12
+    }
+   },
+   {
+    "sym": "SIGIND",
     "runs": 1,
     "frozenDays": 12,
-    "share": 0.48563334682314846,
-    "zeroVolumeShare": 91.66666666666666,
+    "share": 0.4858299595141701,
+    "zeroVolumeShare": 83.33333333333334,
     "longest": {
-     "from": "2018-06-07",
-     "to": "2018-06-22",
+     "from": "2018-08-10",
+     "to": "2018-08-29",
      "days": 12,
-     "close": 416.3869323730469,
-     "zeroVolumeDays": 11
+     "close": 58.1,
+     "zeroVolumeDays": 10
+    }
+   },
+   {
+    "sym": "SUBEXLTD",
+    "runs": 1,
+    "frozenDays": 11,
+    "share": 0.44516390125455285,
+    "zeroVolumeShare": 90.9090909090909,
+    "longest": {
+     "from": "2020-10-21",
+     "to": "2020-11-04",
+     "days": 11,
+     "close": 16.54,
+     "zeroVolumeDays": 10
     }
    },
    {
@@ -763,9 +721,48 @@
     "share": 0,
     "zeroVolumeShare": null,
     "longest": null
+   },
+   {
+    "sym": "SBIN",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "KOTAKBANK",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
+   },
+   {
+    "sym": "AXISBANK",
+    "runs": 0,
+    "frozenDays": 0,
+    "share": 0,
+    "zeroVolumeShare": null,
+    "longest": null
    }
   ],
   "note": "zeroVolumeSharePct is the share of frozen days with zero recorded volume. A high share suggests no trading (real but illiquid). A low share, with the same close repeated while volume is recorded, suggests a data feed fault."
  },
+ "uncertainty": {
+  "resamples": 1000,
+  "stocks": 149,
+  "gapMedianPct": -1.1810542074333852,
+  "low95Pct": -1.9697830935592187,
+  "high95Pct": -0.407567103061357,
+  "probBlockWorsePct": 99.9,
+  "meaning": "Blocked median minus all-days median, resampling whole stocks. A 95% range that includes 0 means no reliable difference."
+ },
+ "limits": [
+  "Survivorship bias: the universe is stocks listed today. Delisted or collapsed stocks are missing, and they would most often be blocked by the check, so the blocked group looks better than it was. Needs a point-in-time list of NSE securities to fix.",
+  "Samples overlap (every 21 days, each outcome 63 days), so the sample counts overstate the independent evidence. See uncertainty for a resampled range.",
+  "Benchmark is the Nifty 50 price index, not a total-return index, so vsNifty is slightly flattering to the index.",
+  "No trading costs, taxes or slippage. Returns are simple 3-month price returns."
+ ],
  "note": "liquid leaves out illiquid samples as well as stale ones, so it tests the check on stocks that trade. Main result leaves out samples with stale prices (the same close for 10 or more days in a row) and counts them under stale. withStale keeps them, so the two can be compared. Checks are taken every 21 trading days and each outcome runs 63, so neighbouring samples overlap. Treat sample counts as roughly a third of the rows. Costs and delisted stocks are not included."
 }
