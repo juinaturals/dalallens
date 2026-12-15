@@ -1,0 +1,30 @@
+{
+  "url": "http://localhost:8900",
+  "at": "2026-12-15T08:22:41.188450+00:00",
+  "checks": {
+    "phone_check_page": {
+      "status": "app",
+      "passed": true,
+      "not_verified": false,
+      "detail": "the app loaded on this address"
+    },
+    "trim_rule": {
+      "status": "not verified",
+      "exit_code": 2,
+      "passed": false,
+      "not_verified": true,
+      "output": "NOT VERIFIED: no holdings were priced, so the trim rule had nothing to test\n"
+    },
+    "action_consistency": {
+      "status": "not verified",
+      "exit_code": 2,
+      "passed": false,
+      "not_verified": true,
+      "output": "checked 0 holdings: none\nNOT VERIFIED: no holdings were priced, so nothing was compared\n"
+    }
+  },
+  "verified_on_live_data": [
+    "phone_check_page"
+  ],
+  "all_passed": false
+}
