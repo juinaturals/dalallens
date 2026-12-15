@@ -21,7 +21,11 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install playwright && python -m playwright install --with-deps chromium
       - name: Run the live checks
-        run: python test/live_check.py "${{ inputs.url }}"
+        env:
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          LIVE_CHECK_TOKEN: ${{ secrets.LIVE_CHECK_TOKEN }}
+        run: python -u test/live_check.py "${{ inputs.url }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
