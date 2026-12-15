@@ -8,10 +8,10 @@ from playwright.sync_api import sync_playwright
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-from live_guard import wait_for_app, live_headers
+from live_guard import wait_for_app, live_headers, credential_status
 
 base = sys.argv[1].rstrip("/")
-report = {"url": base, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "checks": {}}
+report = {"url": base, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "checks": {}, "credentials_in_this_run": credential_status()}
 
 
 def show(name, result):
@@ -58,6 +58,9 @@ report["verified_on_live_data"] = [k for k, v in report["checks"].items() if v.g
 report["all_passed"] = all(v.get("passed") for v in report["checks"].values())
 json.dump(report, open("live-report.json", "w"), indent=2)
 
+print("\n===== credentials in this run (names only) =====", flush=True)
+for k, v in report["credentials_in_this_run"].items():
+    print(f"{k}: {v}", flush=True)
 print("\n===== summary =====", flush=True)
 for k, v in report["checks"].items():
     print(("PASS " if v.get("passed") else "NOT VERIFIED " if v.get("not_verified") else "FAIL ") + k, flush=True)
