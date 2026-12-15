@@ -1,0 +1,44 @@
+name: "Bhavcopy universe (stage 2: delisted stocks included)"
+
+# Manual run. Downloads NSE's daily bhavcopy files for a date range and writes the point-in-time universe
+# (history/bhav/ and history/bhav_index.json). Includes stocks that were later delisted.
+# Needs internet access to nseindia.com. Re-run for any days listed as failed.
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "First date, YYYY-MM-DD"
+        required: true
+        default: "2016-01-01"
+      end:
+        description: "Last date, YYYY-MM-DD"
+        required: true
+        default: "2026-12-14"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  bhav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install requests
+      - name: Download and build the universe
+        run: python -u scripts/bhav_universe.py "${{ inputs.start }}" "${{ inputs.end }}"
+      - name: Commit and push
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add history
+          git diff --cached --quiet && exit 0
+          git commit -m "bhavcopy universe ${{ inputs.start }} to ${{ inputs.end }}"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

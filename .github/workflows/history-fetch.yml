@@ -1,0 +1,41 @@
+name: "History fetch (stage 1: every listed stock)"
+
+# Manual run, repeat until the progress shows nothing left. Each run fetches the next batch of listed NSE stocks
+# (10 years of adjusted daily prices), saves them to history/, and commits. Resumable: nothing is fetched twice.
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "Stocks per run (default 150)"
+        required: false
+        default: "150"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - name: Fetch the next batch
+        env:
+          BATCH: ${{ inputs.batch }}
+          TIME_BUDGET_MIN: "300"
+        run: node scripts/fetch_history.mjs
+      - name: Commit and push the batch
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add history
+          git diff --cached --quiet && exit 0
+          git commit -m "history batch $(date -u +%F-%H%M)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

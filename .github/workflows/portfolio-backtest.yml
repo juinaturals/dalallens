@@ -1,0 +1,34 @@
+name: Portfolio rules backtest
+
+# Manual run: tests the Buy, Hold, Trim and Exit rules on about 10 years of real history, charging costs,
+# and reports the last 40% of the period separately (out of sample). Writes public/portfolio-backtest.json and commits it.
+# Needs internet access (Yahoo Finance). Shares the market-data lock, so it never commits while the daily update runs.
+on:
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - name: Run the backtest
+        run: node scripts/portfolio-backtest.mjs
+      - name: Commit and push the result
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/portfolio-backtest.json
+          git diff --cached --quiet && exit 0
+          git commit -m "portfolio backtest $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

@@ -29,3 +29,4 @@ jobs:
           python test/test_scores.py
           python test/test_valuation_snapshot.py
           python test/test_rate_limit_pause.py
+          python test/test_bhav_parse.py
