@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-from live_guard import wait_for_app
+from live_guard import wait_for_app, live_headers
 
 base = sys.argv[1].rstrip("/")
 report = {"url": base, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "checks": {}}
@@ -24,13 +24,14 @@ def show(name, result):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); pg = b.new_page(viewport={"width": 390, "height": 844})
+    b = p.chromium.launch(); pg = b.new_context(viewport={"width": 390, "height": 844}, extra_http_headers=live_headers()).new_page()
     try:
         pg.goto(base + "/", timeout=60000)
         st = wait_for_app(pg)
         result = {"status": st, "passed": st == "app", "not_verified": st != "app",
                   "detail": {"app": "the app loaded on this address",
-                             "challenge": "NOT VERIFIED: bot protection answered instead of the app",
+                             "login": "NOT VERIFIED: Cloudflare Access login page answered instead of the app. Add the Access service token secrets",
+                             "challenge": "NOT VERIFIED: bot protection answered instead of the app. Add the LIVE_CHECK_TOKEN secret",
                              "no-app": "NOT VERIFIED: the address answered but the app did not load"}[st]}
         if st != "app":
             # Record what the address actually served, so the report shows the cause.
