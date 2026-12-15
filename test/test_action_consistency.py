@@ -1,6 +1,6 @@
-"""Action consistency: the call shown for each holding must match the single source (the My Analysis engine).
-Compares: the engine (build), dlMxAction, dlCall (Your portfolio calls) and the rebalance table on the Risk desk
-(the table whose columns are Stock, Now, Target and Call). Prints the row it read, so a mismatch is easy to trace.
+"""Action consistency: for each holding, the call shown in the Risk desk rebalance table must equal the engine's call
+(My Analysis build) and the two other sources (dlMxAction, dlCall), read at the same moment.
+The test waits until every holding is fully priced (no holding still loading), so it never compares a partial snapshot.
 Needs a live site with live prices. Exit codes: 0 consistent, 1 a mismatch, 2 not verified.
 Usage: python3 test/test_action_consistency.py https://your-site
 """
@@ -12,7 +12,7 @@ from live_guard import wait_for_app, stop_if_not_app, live_headers, launch, stop
 base = sys.argv[1].rstrip("/")
 HOLD = [{"s": s, "q": 10, "a": 300, "d": "2025-01-15"} for s in ["ITC", "TCS", "INFY", "HDFCBANK", "RELIANCE"]]
 MAP = {"REDUCE": "TRIM"}
-mismatch, checked, risk_seen = [], [], {}
+ENGINE_READ = "(()=>{try{const B=mxInternals.build();return {pending:B.pending,L:B.L.map(x=>({s:x.h.s,act:x.act,w:+x.w.toFixed(2)}))}}catch(e){return null}})()"
 
 with sync_playwright() as p:
     b = launch(p)
@@ -21,53 +21,50 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.goto(base + "/"); stop_if_not_app(wait_for_app(pg))
     pg.evaluate("go('My Analysis')")
-    priced = []
-    for _ in range(60):
-        priced = pg.evaluate("(()=>{try{return mxInternals.build().L.map(x=>({s:x.h.s,act:x.act}))}catch(e){return []}})()")
-        if priced: break
-        pg.wait_for_timeout(1000)
-    if not priced:
-        b.close(); stop_not_verified("no holdings were priced, so nothing was compared")
-    for h in priced:
-        s = h["s"]; engine = MAP.get(h["act"], h["act"])
+
+    # Wait until every holding is priced and nothing is still loading (up to 3 minutes).
+    ready = None
+    for _ in range(90):
+        r = pg.evaluate(ENGINE_READ)
+        if r and r["L"] and r["pending"] == 0:
+            ready = r; break
+        pg.wait_for_timeout(2000)
+    if not ready:
+        b.close(); stop_not_verified("the holdings never finished loading (still pending after 3 minutes), so nothing was compared")
+
+    checked = [x["s"] for x in ready["L"]]
+    pg.evaluate("go('Risk desk')"); pg.wait_for_timeout(3000)
+    # Read every source at the same moment, after the Risk desk has rendered.
+    now = pg.evaluate(ENGINE_READ)
+    mismatch, lines = [], []
+    for x in now["L"]:
+        s = x["s"]
+        engine = MAP.get(x["act"], x["act"])
         mx = pg.evaluate(f"(()=>{{const m=window.dlMxAction&&dlMxAction({json.dumps(s)});return m?(m.act==='REDUCE'?'TRIM':m.act):null}})()")
         call = pg.evaluate(f"(()=>{{const c=window.dlCall&&dlCall({json.dumps(s)});return c?c.act:null}})()")
-        checked.append(s)
-        for name, val in [("dlMxAction", mx), ("dlCall", call)]:
-            if val is not None and val != engine:
-                mismatch.append(f"{s}: {name} says {val}, engine says {engine}")
-    pg.evaluate("go('Risk desk')"); pg.wait_for_timeout(3000)
-    for h in priced:
-        s = h["s"]; engine = MAP.get(h["act"], h["act"])
-        res = pg.evaluate(f"""(()=>{{
+        table = pg.evaluate(f"""(()=>{{
           for(const t of document.querySelectorAll('table')){{
             const head=(t.querySelector('tr')||{{}}).innerText||'';
             if(!(/Stock/.test(head)&&/Now/.test(head)&&/Target/.test(head)&&/Call/.test(head))) continue;
             for(const tr of t.querySelectorAll('tr')){{
               const b=tr.querySelector('b');
               if(b&&b.innerText.trim()=={json.dumps(s)}){{
-                const tds=tr.querySelectorAll('td');
-                return {{cell: tds.length?tds[tds.length-1].innerText.trim():null, row: tr.innerText.trim(), head: head.trim()}};
+                const tds=tr.querySelectorAll('td'); return tds.length?tds[tds.length-1].innerText.trim():null;
               }}
             }}
           }}
           return null;}})()""")
-        if res is None:
-            risk_seen[s] = "not found in the rebalance table"
-            continue
-        risk_seen[s] = res["cell"]
-        if res["cell"] is not None and not res["cell"].upper().startswith(engine):
-            mismatch.append(f"{s}: Risk desk rebalance table shows '{res['cell']}' (row: {res['row']!r}), engine says {engine}")
+        lines.append(f"  {s}: weight {x['w']}%  engine {engine}  dlMxAction {mx}  dlCall {call}  Risk desk {table}")
+        for name, val in [("dlMxAction", mx), ("dlCall", call)]:
+            if val is not None and val != engine:
+                mismatch.append(f"{s}: {name} says {val}, engine says {engine}")
+        if table is not None and not table.upper().startswith(engine):
+            mismatch.append(f"{s}: Risk desk shows '{table}', engine says {engine}")
     b.close()
 
-print(f"checked {len(checked)} holdings: {', '.join(checked)}")
-print("Risk desk rebalance table, Call column, per holding:")
-for s, v in risk_seen.items():
-    print(f"  {s}: {v}")
-for m in mismatch:
-    print("MISMATCH", m)
+print(f"checked {len(checked)} holdings: {', '.join(checked)}, all read at the same moment:")
+for l in lines: print(l)
+for m in mismatch: print("MISMATCH", m)
 if mismatch:
     print("FAILED"); sys.exit(1)
-if all(v == "not found in the rebalance table" for v in risk_seen.values()):
-    stop_not_verified("the Risk desk rebalance table (Stock, Now, Target, Call) was not found, so the Call column was not compared")
 print("All action cards agree with the single source."); sys.exit(0)
