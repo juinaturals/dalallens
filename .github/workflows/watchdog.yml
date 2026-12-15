@@ -1,0 +1,31 @@
+name: Watchdog (starts the daily update if it was missed)
+# GitHub sometimes delays or skips a scheduled run. This runs later in the day and starts the
+# daily update only if the last "data update" commit is more than 20 hours old. Nothing runs otherwise.
+on:
+  schedule: [{cron: "0 14 * * 1-5"}]
+  workflow_dispatch:
+permissions: {contents: read, actions: write}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the daily update if it was missed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          LAST=$(gh api "repos/$REPO/commits?per_page=50" --jq '[.[] | select(.commit.message | test("data update"))][0].commit.committer.date' 2>/dev/null || true)
+          if [ -z "$LAST" ] || [ "$LAST" = "null" ]; then
+            echo "No data update commit found; starting the update."
+            gh workflow run update-data.yml --repo "$REPO" --ref main
+            exit 0
+          fi
+          LAST_S=$(date -d "$LAST" +%s); NOW_S=$(date -u +%s); AGE_H=$(( (NOW_S - LAST_S) / 3600 ))
+          echo "Last data update: $LAST ($AGE_H hours ago)."
+          if [ "$AGE_H" -ge 20 ]; then
+            echo "Missed: starting the daily update now."
+            gh workflow run update-data.yml --repo "$REPO" --ref main
+          else
+            echo "Up to date. Nothing to do."
+          fi
