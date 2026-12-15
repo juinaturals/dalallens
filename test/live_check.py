@@ -17,6 +17,8 @@ report = {"url": base, "at": datetime.datetime.now(datetime.timezone.utc).isofor
 def show(name, result):
     print(f"\n===== {name}: {result['status']} =====", flush=True)
     text = result.get("output") or result.get("detail") or ""
+    if result.get("page_text"):
+        text += "\n--- page text the address served (first 600 characters) ---\n" + result["page_text"]
     if text:
         print(text.rstrip()[-3000:], flush=True)
 
@@ -30,6 +32,13 @@ with sync_playwright() as p:
                   "detail": {"app": "the app loaded on this address",
                              "challenge": "NOT VERIFIED: bot protection answered instead of the app",
                              "no-app": "NOT VERIFIED: the address answered but the app did not load"}[st]}
+        if st != "app":
+            # Record what the address actually served, so the report shows the cause.
+            result["page_title"] = pg.title()[:200]
+            result["page_text"] = (pg.evaluate("document.body ? document.body.innerText : ''") or "")[:600]
+            result["page_has_go"] = pg.evaluate("typeof go")
+            result["page_has_upd"] = pg.evaluate("!!document.getElementById('upd')")
+            result["detail"] += f" | page title: {result['page_title']!r} | go is {result['page_has_go']} | header element present: {result['page_has_upd']}"
     except Exception as e:
         result = {"status": "error", "passed": False, "not_verified": False, "detail": f"error: {str(e)[:300]}"}
     report["checks"]["phone_check_page"] = result
