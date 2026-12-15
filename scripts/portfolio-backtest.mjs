@@ -14,6 +14,9 @@
 // Timing: decisions are taken every `rebalanceEvery` trading days using only data up to that day. Each decision is
 // carried out at the close of the NEXT decision day. Costs are charged on every buy and sell.
 import { readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { fileFor, loadProgress } from "./fetch_history.mjs";
 import { pathToFileURL } from "node:url";
 import "../public/engine.js";
 
@@ -226,16 +229,35 @@ async function bars(sym) {
   }
   return null;
 }
-async function main() {
-  const uni = (await readFile("universe.csv", "utf8")).trim().split("\n").slice(1).map((l) => l.split(",")[0]);
-  const nifty = await bars("^NSEI");
-  if (!nifty) throw new Error("could not fetch the Nifty history; keeping the old result");
+// Reads the history saved by scripts/fetch_history.mjs (Stage 1). Nothing is fetched live here.
+async function loadBars(sym) {
+  const f = fileFor(sym, "history");
+  if (!existsSync(f)) return null;
+  return JSON.parse(gunzipSync(await readFile(f)).toString()).bars;
+}
+async function loadAll() {
+  const prog = await loadProgress("history");
   const stocks = {};
-  for (const s of uni) { const b = await bars(s + ".NS"); if (b && b.t.length > DEFAULTS.warmup + 50) stocks[s] = b; await new Promise((z) => setTimeout(z, 300)); }
-  if (Object.keys(stocks).length < 20) throw new Error("too few stocks fetched (" + Object.keys(stocks).length + "); keeping the old result");
+  for (const sym of prog.done || []) {
+    if (sym === "^NSEI") continue;
+    const b = await loadBars(sym);
+    if (b && b.t.length > DEFAULTS.warmup + 50) stocks[sym] = b;
+  }
+  return stocks;
+}
+async function main() {
+  const nifty = await loadBars("^NSEI");
+  if (!nifty) throw new Error("no Nifty history in history/. Run the history fetch first.");
+  const stocks = await loadAll();
+  if (Object.keys(stocks).length < 20) throw new Error("too few stocks in history/ (" + Object.keys(stocks).length + "). Run the history fetch first.");
   const result = analyse({ stocks, bench: { t: nifty.t, c: nifty.c } });
   result.generated = new Date().toISOString();
   result.stockCount = Object.keys(stocks).length;
+  result.universe = {
+    source: "history/ folder, filled by the Stage 1 fetch (every listed NSE stock that returned at least 10 years of prices)",
+    stocksTested: Object.keys(stocks).length,
+    caveat: "Today's listings only. Delisted and collapsed stocks are missing, which biases results upward. Stage 2 (bhav_universe.py) provides the delisted stocks.",
+  };
   await writeFile("public/portfolio-backtest.json", JSON.stringify(result));
   console.log("Portfolio backtest written:", result.stockCount, "stocks,", result.period.from, "to", result.period.to);
 }
