@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Live site address, for example https://your-site.workers.dev"
+        description: "Live site address, for example https://dalallens.juinaturals.com"
         required: true
 
 permissions: {contents: read}
@@ -20,12 +20,25 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Virtual display for a visible browser
+        run: sudo apt-get update -y && sudo apt-get install -y xvfb
+      - name: Check the bypass rule from curl (the token is never printed)
+        env:
+          LIVE_CHECK_TOKEN: ${{ secrets.LIVE_CHECK_TOKEN }}
+        run: |
+          echo "Without the token (expect cf-mitigated: challenge while protected):"
+          curl -sI "${{ inputs.url }}/" | grep -i "cf-mitigated" || echo "  no cf-mitigated header"
+          echo "With the token (expect no cf-mitigated header if the rule skips the challenge):"
+          if [ -z "$LIVE_CHECK_TOKEN" ]; then echo "  LIVE_CHECK_TOKEN is not set"; else
+            curl -sI -H "X-Live-Check: $LIVE_CHECK_TOKEN" "${{ inputs.url }}/" | grep -i "cf-mitigated" || echo "  no cf-mitigated header (challenge skipped)"
+          fi
       - name: Run the live checks
         env:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           LIVE_CHECK_TOKEN: ${{ secrets.LIVE_CHECK_TOKEN }}
-        run: python -u test/live_check.py "${{ inputs.url }}"
+          LIVE_CHECK_HEADED: "1"
+        run: xvfb-run -a python -u test/live_check.py "${{ inputs.url }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
