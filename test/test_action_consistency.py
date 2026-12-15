@@ -36,8 +36,10 @@ with sync_playwright() as p:
     pg.evaluate("go('Risk desk')"); pg.wait_for_timeout(3000)
     for h in priced:
         s = h["s"]; engine = MAP.get(h["act"], h["act"])
-        cell = pg.evaluate(f"""(()=>{{for(const tr of document.querySelectorAll('tr')){{
-            const b=tr.querySelector('b'); if(b&&b.innerText.trim()=={json.dumps(s)}){{const tds=tr.querySelectorAll('td');return tds.length?tds[tds.length-1].innerText.trim():null}}}}return null}})()""")
+        cell = pg.evaluate(f"""(()=>{{for(const t of document.querySelectorAll('table')){{
+            const head=(t.querySelector('tr')||{{}}).innerText||''; if(!/Call/.test(head)) continue;
+            for(const tr of t.querySelectorAll('tr')){{const b=tr.querySelector('b');
+              if(b&&b.innerText.trim()=={json.dumps(s)}){{const tds=tr.querySelectorAll('td');return tds.length?tds[tds.length-1].innerText.trim():null}}}}}}return null}})()""")
         if cell is not None and not cell.upper().startswith(engine):
             mismatch.append(f"{s}: Risk desk shows '{cell}', engine says {engine}")
     b.close()
