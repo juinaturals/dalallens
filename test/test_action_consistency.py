@@ -5,6 +5,9 @@ Usage: python3 test/test_action_consistency.py https://your-site
 """
 import json, sys
 from playwright.sync_api import sync_playwright
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from live_guard import wait_for_app, stop_if_not_app
 
 base = sys.argv[1].rstrip("/")
 HOLD = [{"s": s, "q": 10, "a": 300, "d": "2025-01-15"} for s in ["ITC", "TCS", "INFY", "HDFCBANK", "RELIANCE"]]
@@ -14,7 +17,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={"width": 390, "height": 844})
     pg = ctx.new_page()
     pg.add_init_script("if(!sessionStorage.getItem('s')){localStorage.setItem('dl_holds', JSON.stringify(%s));sessionStorage.setItem('s','1')}" % json.dumps(HOLD))
-    pg.goto(base + "/"); pg.wait_for_timeout(3000)
+    pg.goto(base + "/"); stop_if_not_app(wait_for_app(pg))
     pg.evaluate("go('My Analysis')")
     priced = []
     for _ in range(60):
