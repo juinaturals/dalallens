@@ -478,3 +478,11 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - **Watchdog:** `.github/workflows/watchdog.yml` runs at 14:00 UTC on weekdays. If the last "data update" commit is more than 20 hours old, it starts the daily update. Nothing runs if today's update already happened.
 - **Harmless warnings in the log:** the three delisted symbols (MILEGEARS, MEHTAHITEC, TANFACIND) and the BSE 403 do not stop the NSE data from updating.
 - Test: `test/test_rate_limit_pause.py` (run in a scratch copy, see the file's note).
+
+## v106: trim rule and missing prices
+- **One trim rule everywhere:** a holding is trimmed or reduced only when it is above your ceiling (default 10%, the setting "Max % per stock" or `dl_ceil`), and it is trimmed back to one point below. The same rule applies in My Analysis, the Plan, the legacy My Analysis view and the scorecard.
+- **Signals are Watch, not Trim:** a weekly topping setup, an overheated RSI, a weak company score or a deep loss below the 200-day average now sets a stop and a reason, with no sale, unless the holding is above the ceiling.
+- **Exit stays for broken cases:** a results warning with both long-term trends down is still an Exit.
+- **Holdings no longer vanish:** a holding whose saved price is empty used to drop out of My Analysis and the Plan. The price now comes from the live quote, then the saved price, then the analysed price.
+- **Test:** `python3 test/test_trim_rule.py http://localhost:PORT` runs against a running server. It fails if anything under the ceiling is trimmed or sold, or if an oversized holding is not trimmed.
+- Not verified here: live prices, and how the trims look on an iPhone.
