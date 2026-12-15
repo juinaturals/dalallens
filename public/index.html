@@ -1769,6 +1769,7 @@ window.deepAnalysis=s=>{
  const sm=med(s.sector,"pe");
  if(s.pe>0&&sm){const r=s.pe/sm;add("Valuation","PE vs sector median",f(s.pe,1)+" vs "+f(sm,1),r<0.8?"Cheaper than peers":r<=1.2?"In line with peers":"Premium to peers",r<0.8?1:r<=1.2?0:-1)}
  else add("Valuation","PE ratio",s.pe>0?f(s.pe,1):"–","Not enough peers to compare",0);
+ add("Valuation","Source and date",window.DLStatus?DLStatus.ageText(D&&D.updated):"date unknown","Yahoo fundamentals, saved in the daily data (estimates are not shown here)",0);
  if(s.roe!=null){const bank=/bank/i.test(s.sector||"");add("Quality","Return on equity",f(s.roe,1)+"%",(s.roe>=18?"Strong":s.roe>=12?"Adequate":"Weak")+(s.roe<12&&bank?" (banks run lower, judge vs peers)":""),s.roe>=18?1:s.roe>=12?0:-1)}
  if(s.de==null)add("Balance sheet","Debt/Equity","n/a","Debt-free or bank, not measured",0);
  else add("Balance sheet","Debt/Equity",f(s.de,2),s.de<=0.5?"Low debt":s.de<=1?"Moderate debt":"High debt",s.de<=0.5?1:s.de<=1?0:-1);
