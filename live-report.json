@@ -1,30 +1,32 @@
 {
-  "url": "http://localhost:8900",
-  "at": "2026-12-15T08:22:41.188450+00:00",
+  "url": "http://localhost:8933",
+  "at": "2026-12-15T09:02:19.304300+00:00",
   "checks": {
     "phone_check_page": {
-      "status": "app",
-      "passed": true,
-      "not_verified": false,
-      "detail": "the app loaded on this address"
+      "status": "login",
+      "passed": false,
+      "not_verified": true,
+      "detail": "NOT VERIFIED: Cloudflare Access login page answered instead of the app. Add the Access service token secrets | page title: 'Sign in \u00c2\u00b7 Cloudflare Access' | go is undefined | header element present: False",
+      "page_title": "Sign in \u00c2\u00b7 Cloudflare Access",
+      "page_text": "Log in to dalallens - Cloudflare Workers",
+      "page_has_go": "undefined",
+      "page_has_upd": false
     },
     "trim_rule": {
       "status": "not verified",
       "exit_code": 2,
       "passed": false,
       "not_verified": true,
-      "output": "NOT VERIFIED: no holdings were priced, so the trim rule had nothing to test\n"
+      "output": "NOT VERIFIED: behind Cloudflare Access (a login page answered), so the app was not reached. Add the Access service token secrets, see the README\n"
     },
     "action_consistency": {
       "status": "not verified",
       "exit_code": 2,
       "passed": false,
       "not_verified": true,
-      "output": "checked 0 holdings: none\nNOT VERIFIED: no holdings were priced, so nothing was compared\n"
+      "output": "NOT VERIFIED: behind Cloudflare Access (a login page answered), so the app was not reached. Add the Access service token secrets, see the README\n"
     }
   },
-  "verified_on_live_data": [
-    "phone_check_page"
-  ],
+  "verified_on_live_data": [],
   "all_passed": false
 }
