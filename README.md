@@ -471,3 +471,10 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - Also fixed: the Live from NSE card crashed when NSE returned no quote; Company details overflowed sideways on a phone.
 - Checked in a browser with made-up price data at phone width, not with live Yahoo or NSE data. Open `/check.html` after deploying.
 
+
+## v105: daily update reliability
+- **Rate limits pause, they don't stop:** when Yahoo rate-limits, the details step waits a short cooldown and carries on. Stocks not reached stay queued for the next run. Before this, the step ended after 12 rate limits, which is why a run could finish with only a few hundred stocks done.
+- **Shorter retries:** a rate-limited stock no longer waits about 100 seconds per attempt. The shared pause does the waiting.
+- **Watchdog:** `.github/workflows/watchdog.yml` runs at 14:00 UTC on weekdays. If the last "data update" commit is more than 20 hours old, it starts the daily update. Nothing runs if today's update already happened.
+- **Harmless warnings in the log:** the three delisted symbols (MILEGEARS, MEHTAHITEC, TANFACIND) and the BSE 403 do not stop the NSE data from updating.
+- Test: `test/test_rate_limit_pause.py` (run in a scratch copy, see the file's note).
