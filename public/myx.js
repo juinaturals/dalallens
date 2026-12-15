@@ -117,7 +117,12 @@ function build(){
  for(const x of L){
   const p=x.s.price,wk=x.a.ctx.dirs.W,bear=x.a.rev.bear.grade,set=(a,q,why)=>{x.act=a;x.q=q;x.why=why};
   x.tg=Math.min(x.max,x.raw/sum*100);set("HOLD",0,"Within range. Review after the next result.");
-  if(!x.max)wk<0?set("EXIT",x.h.q,"Results warning and weekly downtrend."):set("REVIEW",0,"Results warning, but the weekly trend has not broken. Read the latest result before deciding.");
+  if(!x.max){
+    // A results warning blocks buying, but it does not excuse an oversized position.
+    if(wk<0)set("EXIT",x.h.q,"Results warning and weekly downtrend.");
+    else if(x.w>trimCeil()&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-trimTarget())/100*total/p)),`Above the ${trimCeil()}% per-stock ceiling, and a results warning is open. Trim back toward ${trimTarget()}%, then read the latest result before adding.`);
+    else set("REVIEW",0,"Results warning, but the weekly trend has not broken. Read the latest result before deciding.");
+  }
   else if(x.w>trimCeil()&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-trimTarget())/100*total/p)),`Above the ${trimCeil()}% per-stock ceiling. Trim back toward ${trimTarget()}%.`);
   else if(wk<0&&(bear==="A"||bear==="B"))set("WATCH",0,`Weekly trend down and a topping setup. You are under the ${trimCeil()}% ceiling, so no sale is needed. Set a stop near the recent low.`);
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
