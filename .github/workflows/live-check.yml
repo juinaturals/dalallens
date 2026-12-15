@@ -1,0 +1,29 @@
+name: Live check (phone check, trim rule, action consistency)
+
+# Manual run against the live site. Writes live-report.json and uploads it as an artifact.
+# A result counts as "verified on live data" only if the check passed here.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Live site address, for example https://your-site.workers.dev"
+        required: true
+
+permissions: {contents: read}
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Run the live checks
+        run: python test/live_check.py "${{ inputs.url }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-report
+          path: live-report.json

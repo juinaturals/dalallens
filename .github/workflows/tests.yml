@@ -1,0 +1,31 @@
+name: Tests
+
+# Runs the offline test suite on every push to main and on every pull request.
+# Browser and live checks are not run here: they need a running site (see live-check.yml).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {contents: read}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Node tests
+        run: npm test
+      - name: Python tests
+        run: |
+          python test/test_store.py
+          python test/test_scores.py
+          python test/test_valuation_snapshot.py
+          python test/test_rate_limit_pause.py
