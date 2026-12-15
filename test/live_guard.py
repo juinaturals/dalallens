@@ -27,6 +27,16 @@ def live_headers():
     return h
 
 
+def credential_status():
+    """Whether each credential reached this run. Reports only "set (N characters)" or "not set", never the value."""
+    def s(name):
+        v = os.environ.get(name, "")
+        return f"set ({len(v)} characters)" if v else "not set"
+    return {"CF_ACCESS_CLIENT_ID": s("CF_ACCESS_CLIENT_ID"),
+            "CF_ACCESS_CLIENT_SECRET": s("CF_ACCESS_CLIENT_SECRET"),
+            "LIVE_CHECK_TOKEN": s("LIVE_CHECK_TOKEN")}
+
+
 def state(pg):
     text = (pg.evaluate("document.body ? document.body.innerText : ''") or "").lower()
     title = (pg.title() or "").lower()
@@ -54,7 +64,7 @@ def stop_not_verified(reason):
 
 REASONS = {
     "login": "behind Cloudflare Access (a login page answered), so the app was not reached. Add the Access service token secrets, see the README",
-    "challenge": "blocked by bot protection (a challenge page answered), so the app was not reached. Add the LIVE_CHECK_TOKEN secret, see the README",
+    "challenge": "blocked by bot protection (a challenge page answered), so the app was not reached. LIVE_CHECK_TOKEN is " + credential_status()["LIVE_CHECK_TOKEN"] + " in this run",
     "no-app": "the app did not load on this address",
 }
 
