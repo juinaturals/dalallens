@@ -395,7 +395,9 @@ def build_queue(syms, today, force=None, everything=False):
 def run(queue, budget_s, workers, limit=None):
     start = time.time()
     lock = threading.Lock()
-    state = {"done": 0, "ok": 0, "nodata": 0, "err": 0, "rl": 0, "abort": False, "bytes": 0, "raw": 0}
+    state = {"done": 0, "ok": 0, "nodata": 0, "err": 0, "rl": 0, "abort": False, "bytes": 0, "raw": 0, "pause_until": 0.0}
+    PAUSE_S = float(os.environ.get("DETAIL_PAUSE_S", "60"))      # cooldown after a rate limit
+    PAUSE_LONG_S = float(os.environ.get("DETAIL_PAUSE_LONG_S", "180"))  # cooldown after repeated limits
     items = queue[:limit] if limit else queue
     it = iter(items)
 
@@ -411,6 +413,13 @@ def run(queue, budget_s, workers, limit=None):
             if job is None:
                 return
             _, _, _, sym, prev = job
+            # Respect a cooldown from an earlier rate limit. The run keeps going; it only ends at its time budget.
+            while True:
+                with lock:
+                    wait = state["pause_until"] - time.time()
+                if wait <= 0 or time.time() - start > budget_s:
+                    break
+                time.sleep(min(wait, 30))
             try:
                 rec = None
                 for attempt in range(3):
@@ -420,12 +429,14 @@ def run(queue, budget_s, workers, limit=None):
                     except RateLimited:
                         with lock:
                             state["rl"] += 1
-                        time.sleep(8 * 3 ** attempt + random.random() * 3)
+                        time.sleep(1.5 + random.random() * 1.5)   # short retry; the shared pause below does the real waiting
                 else:
+                    # Not a failure: the stock stays queued for the next run. Pause everyone and carry on.
                     with lock:
-                        if state["rl"] >= 12:
-                            state["abort"] = True
-                            print("Yahoo is rate-limiting this run; stopping. The rest continue tomorrow.")
+                        cool = PAUSE_LONG_S if state["rl"] >= 12 else PAUSE_S
+                        state["pause_until"] = max(state["pause_until"], time.time() + cool)
+                        if state["rl"] == 12:
+                            print("Yahoo is rate-limiting; pausing for a while between requests. Stocks not reached stay queued.", flush=True)
                     continue
                 if rec["coverage"]["found"] < 5 and not rec["quarterly"]:
                     rec = stub(sym, prev)
