@@ -3,8 +3,10 @@
 const S={cash:0,view:"all",q:"",open:new Set(),mode:"bal"};
 const MODES={con:["Cautious",0.7,20],bal:["Balanced",1,25],agg:["Aggressive",1.3,30]};
 const SC=()=>MODES[S.mode][2];
-// Per-stock ceiling: flag a holding only above HOLD_HI% of the portfolio, and trim back to HOLD_TRIM%. Long-held winners stay.
-const HOLD_HI=10,HOLD_TRIM=9;
+// Per-stock ceiling: only holdings above the ceiling are trimmed, back to one point below it. Long-held winners under it stay.
+// One trim rule for the whole app: a holding is trimmed only when it is above the ceiling, and trimmed back to one point below it.
+const trimCeil=()=>+ls("dl_ceil")||+ls("dl_cap")||10, trimTarget=()=>trimCeil()-1;
+window.trimCeil=trimCeil;
 try{const m=localStorage.getItem("dl_mx_mode");if(MODES[m])S.mode=m}catch(e){}
 try{S.cash=+localStorage.getItem("dl_mx_cash")||0}catch(e){}
 const css=document.createElement("style");css.textContent=`
@@ -84,6 +86,14 @@ function quote(s){
  if(!isOpen()&&!/NSE|Console/.test(src)&&NSE.q[s]>0&&Date.now()-NSE.t<4*864e5)return{p:NSE.q[s],src:"NSE last traded price"};
  return{p:(H.some(h=>h.s===s)?dlPx(s):0)||get(s)?.price||0,src};
 }
+// Holdings that cannot be priced or analysed are named with the reason, so they never disappear silently.
+// Holdings still loading are covered by the "still analysing" line instead.
+function missingBanner(B){
+  const hard=(B.missingWhy||[]).filter(x=>!x.pending);
+  if(!hard.length)return"";
+  return `<div class="card" role="alert" style="border-left:4px solid #c5221f"><h3>${hard.length} holding${hard.length>1?"s":""} not in the totals</h3><p class="d">Left out of the value, health score and plan until their data is available.</p><ul>${hard.map(x=>`<li><b>${esc(x.sym)}</b>${x.name?` (${esc(x.name)})`:""}: ${esc(x.why)}</li>`).join("")}</ul></div>`;
+}
+window.mxMissingBanner=missingBanner;
 function priceNote(B){
  const n=B.L.filter(x=>nsePx(x.h.s)).length;
  const bd=window.mx2Badge?window.mx2Badge(n?NSE.t:0,"Prices"):"";
@@ -94,8 +104,12 @@ setInterval(()=>{if(!document.hidden&&isOpen()&&(tab==="My Analysis"||tab==="Por
 const r0=render;render=function(){r0();if(tab==="Portfolio")nseLoad()};
 function build(){
  const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0,c:0};o.q+=x.q;o.c+=x.q*x.a}
- const all=Object.values(lots).map(h=>({h,s:get(h.s)||need(h.s),a:deep(h.s)})),L=all.filter(x=>x.s&&!x.s.err&&x.s.price>0&&x.a&&!x.a.err);
+ const all=Object.values(lots).map(h=>({h,s:get(h.s)||need(h.s),a:deep(h.s)}));
+  // Price: live quote, then saved price, then analysed price. A holding must not vanish because one field is empty.
+  for(const x of all){if(x.s&&!x.s.err){const p=(window.dlPx&&dlPx(x.h.s))||x.s.price||(x.a&&x.a.price);if(p>0)x.s={...x.s,price:p}}}
+ const L=all.filter(x=>x.s&&!x.s.err&&x.s.price>0&&x.a&&!x.a.err);
  let pending=all.filter(x=>x.a===null||x.s===null).length;const missing=all.filter(x=>!L.includes(x)).map(x=>x.h.s);
+ const missingWhy=all.filter(x=>!L.includes(x)).map(x=>({sym:x.h.s,name:(x.s&&x.s.name)||"",...window.DLStatus.holdReason(x.s,x.a,x.s&&x.s.price)}));
  for(const x of L){const q=quote(x.h.s);x.src=q.p>0?q.src:"Yahoo, saved data";x.s={...x.s,price:q.p||x.s.price}}
  const total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={};
  for(const x of L){x.w=x.val/total*100;[x.tier,x.max]=tier(x.s,x.a);x.max=Math.min(CAP,Math.round(x.max*MODES[S.mode][1]*10)/10);x.raw=x.max?x.s.scores.total/Math.max(15,x.a.ctx.volAnn):0;sec[x.s.sector]=(sec[x.s.sector]||0)+x.w}
@@ -104,8 +118,8 @@ function build(){
   const p=x.s.price,wk=x.a.ctx.dirs.W,bear=x.a.rev.bear.grade,set=(a,q,why)=>{x.act=a;x.q=q;x.why=why};
   x.tg=Math.min(x.max,x.raw/sum*100);set("HOLD",0,"Within range. Review after the next result.");
   if(!x.max)wk<0?set("EXIT",x.h.q,"Results warning and weekly downtrend."):set("REVIEW",0,"Results warning, but the weekly trend has not broken. Read the latest result before deciding.");
-  else if(x.w>HOLD_HI&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-HOLD_TRIM)/100*total/p)),`Above the ${HOLD_HI}% per-stock ceiling. Trim back toward ${HOLD_TRIM}%.`);
-  else if(wk<0&&(bear==="A"||bear==="B"))x.h.q>=3?set("REDUCE",Math.floor(x.h.q/3),"Weekly trend down and a topping setup. Trim a third."):set("REVIEW",0,"Weekly trend down and a topping setup. Too few shares to trim a third.");
+  else if(x.w>trimCeil()&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-trimTarget())/100*total/p)),`Above the ${trimCeil()}% per-stock ceiling. Trim back toward ${trimTarget()}%.`);
+  else if(wk<0&&(bear==="A"||bear==="B"))set("WATCH",0,`Weekly trend down and a topping setup. You are under the ${trimCeil()}% ceiling, so no sale is needed. Set a stop near the recent low.`);
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
   if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";
@@ -114,7 +128,7 @@ function build(){
   if(x.act==="TOP UP"&&window.DLProof){const g=window.DLProof.gate(x.h.s);if(g.state==="wait"||g.state==="block"){if(g.state==="wait")pending++;x.act="HOLD";x.q=0;x.why=g.why}else if(g.state==="caution"){x.q=Math.max(1,Math.floor(x.q/3));x.why="Below target weight with a healthy trend. "+g.why}else x.why+=" "+g.why}
   x.stop=x.a.ctx.stopWide;x.risk=x.stop>0&&x.stop<p?(p-x.stop)*x.h.q:0;
  }
- return{L,total,sec,pending,missing,cost:L.reduce((t,x)=>t+x.h.c,0),lots};
+ return{L,total,sec,pending,missing,missingWhy,cost:L.reduce((t,x)=>t+x.h.c,0),lots};
 }
 // Spend new money plus sale proceeds: top-ups first, then new stocks, at most 4% of the portfolio in each.
 function planner(B){
@@ -129,7 +143,7 @@ function planner(B){
 function health(B){
  const{L,sec}=B,sumW=c=>L.filter(c).reduce((t,x)=>t+x.w,0),eff=1e4/L.reduce((t,x)=>t+x.w*x.w,0);
  const top=Math.max(0,...Object.entries(sec).filter(e=>e[0]!=="Other").map(e=>e[1]));
- const parts=[["Diversification",Math.min(100,eff/15*100)],["Sector balance",Math.max(0,100-Math.max(0,top-SC())*3)],["Company scores",L.reduce((t,x)=>t+x.w*x.s.scores.total,0)/100],["Weekly trend",sumW(x=>x.a.ctx.dirs.W>=0)],["Within limits",sumW(x=>x.w<=HOLD_HI)]];
+ const parts=[["Diversification",Math.min(100,eff/15*100)],["Sector balance",Math.max(0,100-Math.max(0,top-SC())*3)],["Company scores",L.reduce((t,x)=>t+x.w*x.s.scores.total,0)/100],["Weekly trend",sumW(x=>x.a.ctx.dirs.W>=0)],["Within limits",sumW(x=>x.w<=trimCeil())]];
  return{parts,eff,score:Math.round(parts.reduce((t,p)=>t+p[1],0)/parts.length)};
 }
 // Risk of the current mix, from the daily closes of each holding (today's weights held constant).
@@ -222,7 +236,7 @@ myTab=function(){
  <p class="k">${priceNote(B)}</p>
  <div class="mx-hero"><div class="mx-ring" style="background:conic-gradient(${col} ${h.score*3.6}deg,#ffffff22 0)"><div><b>${h.score}</b><small>health</small></div></div>
  <div class="mx-kpi">${kpi("Value",inr(B.total))}${kpi("Profit or loss",(pl>=0?"+":"")+f(pl,1)+"%")}${kpi("Need attention",n+" of "+B.L.length)}${kpi("Loss if all exit levels hit",inr(risk))}${kpi("Effective stocks",f(h.eff,1))}</div></div>
- ${B.pending?`<p class="wn">Still analysing ${B.pending} stock(s). Figures will change.</p>`:""}${B.missing.length?`<p class="wn">Not included yet: ${B.missing.map(esc).join(", ")}</p>`:""}
+ ${B.pending?`<p class="wn">Still analysing ${B.pending} stock(s). Figures will change.</p>`:""}
  <div class="row">${Object.entries(MODES).map(([k,m])=>`<button class="chip ${S.mode===k?"on":""}" onclick="mxSet('mode','${k}')">${m[0]}</button>`).join("")}<span class="k">Sector limit ${SC()}%</span></div>
  <div class="card"><h3>What makes up your health score</h3>${A?`<p>Now <b>${h.score}</b>, after the plan <b class="${A.score>=h.score?"up":"dn"}">${A.score}</b></p>`:""}${h.parts.map(([k,v],i)=>`<div class="mx-part"><span>${k}</span><span class="mx-bar"><i style="width:${v}%"></i>${A?`<u style="left:${A.parts[i][1]}%"></u>`:""}</span><b>${Math.round(v)}</b></div>`).join("")}<p class="k">The line shows the score after the plan.</p></div>
  <div class="card"><h3>Money planner</h3><label>New money to invest (₹) <input type="number" min="0" value="${S.cash||""}" onchange="mxSet('cash',Math.max(0,+this.value||0))"></label>
@@ -403,7 +417,7 @@ function addMonths(ms, m) {
 }
 
 // Ideas and Reversals log their calls in dl_log. Map them onto the journal's action names so one scorecard counts both.
-const IDEA_KIND = { Add: "TOP UP", Possible: "TOP UP", Idea: "TOP UP", Early: "TOP UP", Book: "REDUCE", TRIM: "REDUCE", EXIT: "EXIT" };
+const IDEA_KIND = { Add: "TOP UP", Possible: "TOP UP", Idea: "TOP UP", Early: "TOP UP", Book: "WATCH", TRIM: "REDUCE", EXIT: "EXIT" };
 function combinedCalls(journal, ideasLog, dayOf = (ms) => new Date(ms + 19800000).toISOString().slice(0, 10)) {
   const fromIdeas = (ideasLog || []).filter((c) => IDEA_KIND[c.type] && c.price > 0 && c.at).map((c) => ({
     d: dayOf(c.at), s: c.s, act: IDEA_KIND[c.type], price: c.price, src: "ideas",
@@ -1055,3 +1069,15 @@ render = function () {
 // Pure helpers, exposed for the test harness only.
 window.mx2Pure = { ageLabel, asOfDate, parseNseAt, combinedCalls, goldGap, goldRungAmount, goldLadder, rearm, trendOf, ptsOf, macroReadings, alertsFor, xirrOf, journalStep, changes, costs, switchHurdle, alertsFor, progressSeries, goalPlan, scorecard, addMonths, priceFreshness, ageDays };
 })();
+
+// Portfolio and My Analysis: one banner in its own element above the screen, so the view re-rendering cannot remove it.
+function showHoldBanner(){
+  let el=document.getElementById("dl-banner");
+  if(!el){el=document.createElement("div");el.id="dl-banner";const app=document.getElementById("app");if(app)app.parentNode.insertBefore(el,app)}
+  let html="";
+  if((tab==="Portfolio"||tab==="My Analysis")&&window.mxInternals){try{html=window.mxMissingBanner(mxInternals.build())}catch(e){console.error("Holdings banner:",e)}}
+  el.innerHTML=html;
+}
+{const rPortBanner=render;render=function(){rPortBanner();showHoldBanner()}}
+// Data for a holding can arrive after the tab has rendered, so refresh the banner while the page is visible.
+setInterval(()=>{if(!document.hidden)showHoldBanner()},3000);

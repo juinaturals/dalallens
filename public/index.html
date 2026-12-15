@@ -54,6 +54,7 @@ input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3p
 <nav id="nav"></nav>
 <main id="app"></main>
 <div id="modal"></div>
+<script src="status.js"></script>
 <script>
 window.dlPx=window.dlPx||(()=>null);
 let D={stocks:[]},tab="Screener",sortK="scores.total",sortD=-1;
@@ -203,7 +204,7 @@ const jget=async u=>{if(!u.startsWith("/api/stock/")){const r=await fetch(u);if(
 const k="dl_s:"+u.slice(11),old=ls(k);if(old&&Date.now()-old.at<18e6)return old.x;while(busy>=3)await sleep(200);busy++;
 try{for(let n=0;n<3;n++){try{const r=await fetch(u);if(r.ok){const x=await r.json();if(!x.partial)ls(k,{at:Date.now(),x});return x}if(r.status==404)break}catch(e){}await sleep(2000*(n+1))}if(old)return old.x;throw 0}finally{busy--}};
 let LIVE=false;
-function hdr(){const t=D.loading?D.loading:D.updated?"Fundamentals updated "+new Date(D.updated).toLocaleString("en-IN")+" · Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";$("upd").textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):(D.loading?"":" · Live quotes unavailable, showing the last daily snapshot"))}
+function hdr(){const fr=DLStatus.freshness(D.updated);const t=D.loading?D.loading:D.updated?fr.text+" Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";const el=$("upd");el.textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):(D.loading?"":" · Live quotes unavailable, showing the last daily snapshot"));const stale=!D.loading&&!!D.updated&&!fr.ok;el.style.color=stale?"#c5221f":"";el.style.fontWeight=stale?"700":""}
 async function poll(){try{const syms=D.stocks.map(s=>s.symbol);const q=await jget("/api/quotes?symbols="+encodeURIComponent(syms.join(",")));LIVE=true;
 $("idx").innerHTML=(q.indices||[]).map(i=>`<span style="white-space:nowrap"><b>${esc(i.name)}</b> ${f(i.price,1)} ${pc(i.chg)}</span>`).join("");
 D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x&&(x.t?x.t*1000>=Date.parse(D.updated||0):isOpen())){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
@@ -269,8 +270,8 @@ return{p,atr,d50,d200,sup,resi,stop:Math.max(Math.min(sup,p-2*atr)*0.99,p-3.5*at
 function advise(h,s,total){const t=stat(s),p=t.p,val=h.q*p,gain=(p/h.a-1)*100,w=val/total*100,nw=needNews(h.s,s.name+" share"),mood=(nw||[]).slice(0,6).reduce((a,x)=>a+x.score,0);
 const bad=s.signals.includes("red_flag"),down=t.d200&&p<t.d200;let act="HOLD",q=0,at=p,why="Nothing urgent. Keep it and watch the stop level.";
 if(down&&(bad||p<Math.min(...s.hist.c.slice(-60,-5)))){act="SELL";q=h.q;why="Long-term trend is down and results or price have broken. Exit, in 2 parts over 2–3 days if the quantity is large."}
-else if(down&&(gain<-15||mood<=-2)){act="REDUCE";q=Math.ceil(h.q/2);why="Below the 200-day average with a deep loss or bad news. Sell half; sell the rest if it closes under the stop. Do not average down."}
-else if((s.rsi>=72&&gain>=20)||w>CAP){act="BOOK PROFIT";q=w>CAP?Math.min(h.q,Math.ceil((val-total*CAP/100)/p)):Math.ceil(h.q*0.25);why=w>CAP?"Too large a share of your portfolio. Trim to lower risk.":"Overheated after a good gain. Take a quarter off."}
+else if(down&&(gain<-15||mood<=-2)){const C=window.trimCeil?trimCeil():10;if(w>C){act="REDUCE";q=Math.min(h.q,Math.ceil((val-total*(C-1)/100)/p));why="Above your "+C+"% ceiling, below the 200-day average, with a deep loss or bad news. Trim to the ceiling; do not average down."}else{act="WATCH";q=0;why="Below the 200-day average with a deep loss or bad news, but under your ceiling, so no sale is forced. Set a stop. Do not average down."}}
+else if(w>(window.trimCeil?trimCeil():10)){const C=trimCeil();act="REDUCE";q=Math.min(h.q,Math.ceil((val-total*(C-1)/100)/p));why="Above your "+C+"% ceiling. Trim back to "+(C-1)+"% to lower risk."}else if(s.rsi>=72&&gain>=20){act="WATCH";q=0;why="Overheated after a good gain (RSI "+Math.round(s.rsi)+"), but under your ceiling. No sale is needed; consider a trailing stop."}
 else if(!down&&!bad&&mood>=0&&s.scores.total>=55&&w<CAP){at=Math.min(p,Math.max(t.d50||p,t.sup));q=Math.floor(Math.min(BUD,total*CAP/100-val)/at);if(q>0){act="TOP UP";why="Healthy trend and score. Use a limit order near the buy price; buy half now only if it is already there."}}
 return{t,act,q,at,why,gain,mood,loading:!nw}}
 function today(){let h=`<div class="card"><h3>What to do today</h3><div class="row"><label>Money per buy (₹)<input type="number" value="${BUD}" onchange="BUD=+this.value;ls('dl_bud',BUD);render()"></label><button class="btn" onclick="for(const k in C)delete C[k];for(const k in NW)delete NW[k];render()">Refresh</button></div><p class="d">Rules on trend, results, RSI, position size and headlines. Check before placing any order. Sell cards show estimated tax only when matching dated trade lots are available; this is not filing advice.</p></div>`;
@@ -469,8 +470,8 @@ for(const x of L){x.w=x.val/total*100;[x.tier,x.max]=tier(x.s,x.a);x.raw=x.max?x
 const sum=L.reduce((t,x)=>t+x.raw,0)||1;
 for(const x of L){x.tg=Math.min(x.max,x.raw/sum*100);const wk=x.a.ctx.dirs.W,bear=x.a.rev.bear.grade,p=x.s.price;x.act="HOLD";x.q=0;x.why="Within range. Review after the next result.";
 if(!x.max&&wk<0){x.act="EXIT";x.q=x.h.q;x.why="Results warning and weekly downtrend."}
-else if(x.w>10){x.act="REDUCE";x.q=Math.min(x.h.q,Math.ceil((x.w-9)/100*total/p));x.why="Above the 10% per-stock ceiling. Trim back toward 9%."}
-else if(wk<0&&(bear=="A"||bear=="B")){x.act="REDUCE";x.q=Math.floor(x.h.q/3);x.why="Weekly trend down and a topping setup. Trim a third."}
+else if(x.w>(window.trimCeil?trimCeil():10)){x.act="REDUCE";x.q=Math.min(x.h.q,Math.ceil((x.w-((window.trimCeil?trimCeil():10)-1))/100*total/p));x.why="Above your per-stock ceiling. Trim back to one point below it."}
+else if(wk<0&&(bear=="A"||bear=="B")){x.act="WATCH";x.q=0;x.why="Weekly trend down and a topping setup. Under your ceiling, so no sale is needed. Set a stop."}
 else if(wk<0){x.why="Weekly trend is down. Do not add yet."}
 else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector=="Other"||sec[x.s.sector]<25)){x.q=Math.floor((x.tg-x.w)/100*total/p);if(x.q){x.act="TOP UP";x.why="Below target weight with a healthy weekly trend. Buy in 3 parts."}}
 if(!x.q&&x.act!="HOLD")x.act="HOLD"}
@@ -952,15 +953,16 @@ function dayPivot(a){const s=a.tf.D.series;let i=s.c.length-1;const ist=t=>new D
 function ltPlan(){const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0,c:0};o.q+=x.q;o.c+=x.q*x.a}
  const all=Object.values(lots).map(h=>({h,s:get(h.s)||need(h.s),a:deep(h.s)}));
  if(all.some(x=>x.a===null||x.s===null))return null;
- const L=all.filter(x=>x.s&&!x.s.err&&x.a&&!x.a.err),total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={},hard=Math.max(Math.max(CAP,10)*1.2,150/(all.length||1));
+ for(const x of all){if(x.s&&!x.s.err){const p=(window.dlPx&&dlPx(x.h.s))||x.s.price||(x.a&&x.a.price);if(p>0)x.s={...x.s,price:p}}}
+const L=all.filter(x=>x.s&&!x.s.err&&x.s.price>0&&x.a&&!x.a.err),total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={},hard=(window.trimCeil?trimCeil():10);
  L.forEach(x=>{x.w=x.val/total*100;sec[x.s.sector]=(sec[x.s.sector]||0)+x.w});
  for(const x of L){const{s,a,h}=x,p=a.price,d=a.ctx.dirs,sc=s.partial?null:s.scores.total,red=s.signals?.includes("red_flag"),etf=isFund(h.s),cap=etf?10:tier(s,a)[1]||4,pv=dayPivot(a),w10=a.tf.W.ma[0].v;
   Object.assign(x,{act:"HOLD",q:0,cap,pv,why:[`Monthly: ${a.ctx.labels.M}. Weekly: ${a.ctx.labels.W}. ${sc==null?"No results data.":`Company score ${sc}/100.`} Weight ${f(x.w,1)}%.`],how:`Review if it closes the week below ${rs(a.ctx.stopWide)}.`});
   const trim=(q,why)=>{x.act="TRIM";x.q=Math.min(h.q,q);x.why.push(why);x.at=Math.max(p,pv.R1);x.how=`Sell on a bounce, limit near ${rs(x.at)}. If it closes below ${rs(a.ctx.stopWide)} first, do not wait for the bounce.`};
   if(etf)x.why.push("Fund holding: company rules do not apply. Hold as part of your asset mix.");
   else if(red&&d.M<0&&d.W<0){trim(h.q,"Results warning with monthly and weekly downtrends: the long-term case looks broken.");x.act="EXIT"}
-  else if(x.w>hard)trim(Math.ceil((x.w-hard)/100*total/p),`One stock is over ${f(hard)}% of the portfolio, which is too much risk in one place.`);
-  else if(sc!=null&&sc<40&&d.M<0&&d.W<0)trim(Math.floor(h.q/3),"Weak company score and downtrends on both long charts. Cut a third.");
+  else if(x.w>hard)trim(Math.ceil((x.w-(hard-1))/100*total/p),`One stock is over your ${f(hard)}% ceiling. Trim back to ${f(hard-1)}%.`);
+  else if(sc!=null&&sc<40&&d.M<0&&d.W<0)x.why.push("Weak company score and downtrends on both long charts. Under your ceiling, so review rather than sell by size.");
   else if(d.M<0)x.why.push("Monthly chart is weak. Keep it, but do not average down.");
   else if(x.w>cap)x.why.push(`Already above its ${cap}% size. No need to sell; just do not add.`);
   else if(d.W>=0&&sc>=55&&!red&&(s.sector==="Other"||sec[s.sector]<30)){const q=Math.floor((cap-x.w)/100*total/p);

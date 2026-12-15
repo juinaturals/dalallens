@@ -157,7 +157,7 @@ function addMonths(ms, m) {
 }
 
 // Ideas and Reversals log their calls in dl_log. Map them onto the journal's action names so one scorecard counts both.
-const IDEA_KIND = { Add: "TOP UP", Possible: "TOP UP", Idea: "TOP UP", Early: "TOP UP", Book: "REDUCE", TRIM: "REDUCE", EXIT: "EXIT" };
+const IDEA_KIND = { Add: "TOP UP", Possible: "TOP UP", Idea: "TOP UP", Early: "TOP UP", Book: "WATCH", TRIM: "REDUCE", EXIT: "EXIT" };
 function combinedCalls(journal, ideasLog, dayOf = (ms) => new Date(ms + 19800000).toISOString().slice(0, 10)) {
   const fromIdeas = (ideasLog || []).filter((c) => IDEA_KIND[c.type] && c.price > 0 && c.at).map((c) => ({
     d: dayOf(c.at), s: c.s, act: IDEA_KIND[c.type], price: c.price, src: "ideas",
