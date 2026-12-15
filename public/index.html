@@ -2925,8 +2925,8 @@ function view(){
  ${flags.map(t=>`<p class="d">⚠ ${esc(t)}</p>`).join("")}</div>
  <div class="card tw"><h3>Sector exposure</h3><table><tr><th>Sector</th><th>Weight</th></tr>${Object.entries(sec).sort((a,b)=>b[1]-a[1]).map(([s,w])=>`<tr><td>${esc(s)}</td><td class="${w>SECCAP&&s!=="Unknown"?"dn":""}">${f(w,1)}%</td></tr>`).join("")}</table></div>
  <div class="card tw"><h3>Stress test</h3><p class="d">Estimated loss if the market falls, using each stock’s beta (1 where unknown). Real falls can be worse.</p><table><tr><th>Market fall</th><th>Your estimated loss</th></tr>${[5,10,20,35].map(m=>`<tr><td>${m}%</td><td class="dn">₹${f(R.reduce((t,r)=>t+r.v*Math.min(1,m/100*(r.beta||1)),0),0)}</td></tr>`).join("")}</table></div>
- <div class="card tw"><h3>Rebalance guide</h3><p class="d">Targets favour higher score and lower beta, with ${CAP}% per stock and ${SECCAP}% per sector. Gaps under 1.5 points are ignored. Check tax before selling.</p><table><tr><th>Stock</th><th>Now</th><th>Target</th><th>Action</th></tr>${R.map(r=>{const gap=r.tw-r.w,q=Math.min(gap<0?r.q:1e12,Math.floor(Math.abs(gap)/100*total/r.p)),weakR=/WEAK|AVOID/.test(r.x.ver);
-  const act=Math.abs(gap)<1.5||!q||!r.live?"Keep":gap<0?`Sell ${q}`:weakR||r.d.a200!=1?"Wait (do not add yet)":`Buy ${q}`;
+ <div class="card tw"><h3>Rebalance guide</h3><p class="d">Target shares are for information. The Call column is the same call shown in My Analysis, the only source for buy, trim or exit. Check tax before selling.</p><table><tr><th>Stock</th><th>Now</th><th>Target</th><th>Call (My Analysis)</th></tr>${R.map(r=>{const gap=r.tw-r.w,q=Math.min(gap<0?r.q:1e12,Math.floor(Math.abs(gap)/100*total/r.p)),weakR=/WEAK|AVOID/.test(r.x.ver);
+  const mxA=window.dlMxAction&&dlMxAction(r.s);const act=mxA?(mxA.act==="REDUCE"?"TRIM":mxA.act)+(mxA.q?" "+mxA.q:""):"No call yet";
   return`<tr class="r" onclick="openStock('${esc(r.s)}')"><td><b>${esc(r.s)}</b></td><td>${f(r.w,1)}%</td><td>${f(r.tw,1)}%</td><td>${act}</td></tr>`}).join("")}</table><p class="k">Unallocated by targets: ${f(Math.max(0,100-R.reduce((t,r)=>t+r.tw,0)),0)}% (keep as cash or find new stocks in Research).</p></div>
  <div class="card tw"><h3>Thesis and exit journal</h3><p class="d">Write why you own each stock and the price that proves you wrong. Saved only in this browser.</p><table><tr><th>Stock</th><th>Why I own it</th><th>Warning below ₹</th><th>Status</th></tr>${R.map(r=>{const t=j[r.s]||{},hit=t.stop>0&&r.live&&r.p<t.stop;
   return`<tr><td><b>${esc(r.s)}</b></td><td><input value="${esc(t.why||"")}" onchange="thSave('${esc(r.s)}','why',this.value)"></td><td><input type="number" style="width:90px" value="${esc(String(t.stop||""))}" onchange="thSave('${esc(r.s)}','stop',+this.value)"></td><td class="${hit?"dn":""}">${hit?"Exit level broken: review":!t.why?"No thesis yet":"OK"}</td></tr>`}).join("")}</table></div>`;
@@ -3447,14 +3447,13 @@ render();
    const dsc=sc(r.s), red=flagged(r.s), up=above200(r.s);
    let act="Hold",prio="Low",delta=0,why=[];
    const tgt=r.tgt??0, gapPct=tgt-r.w, gapVal=gapPct/100*A.total, qty=r.price>0?Math.round(Math.abs(gapVal)/r.price):0;
+   // One source for every holding call: the My Analysis engine. No separate rules here.
    const mx=window.dlMxAction&&dlMxAction(r.s);
    if(mx){act=MXMAP[mx.act]||mx.act;prio=(mx.act==="EXIT"||mx.act==="REDUCE")?"High":mx.act==="TOP UP"?"Medium":"Low";delta=mx.q;why.push(mx.why);}
-   else if(red){act="Exit or reduce";prio="High";why.push("Recent results or debt show a warning sign.");delta=-r.q;}
-   else if(r.w>CAPV()){act="Trim";prio="High";delta=-Math.ceil((r.w-CAPV())/100*A.total/r.price);why.push(`Above your ${CAPV()}% limit. Trimming reduces the risk of one stock hurting the whole portfolio.`);}
-   else if(gapPct>1&&dsc!=null&&dsc>=55&&up){act="Add";prio=gapPct>4?"Medium":"Low";delta=qty;why.push(`Below its model share (${f1(r.w)}% vs ${f1(tgt)}%). Research score ${dsc}/100 and above its 200-day average.`);}
-   else if(gapPct<-3&&dsc!=null&&dsc<50){act="Trim";prio="Medium";delta=-qty;why.push(`Above its model share with a weak research score (${dsc}/100).`);}
-   else if(!up){why.push("Below its 200-day average: wait for trend recovery before adding.");}
-   else why.push("Weight and quality are in line. No change needed now.");
+   else{act="No call yet";prio="Low";why.push("The portfolio engine has not priced this holding yet. See My Analysis.");}
+   if(red)why.push("Recent results or debt show a warning sign.");
+   if(up===false)why.push("Below its 200-day average.");
+   if(tgt>0)why.push(`Model share ${f1(tgt)}%, now ${f1(r.w)}%. Information only; the call is in My Analysis.`);
    if(A.sectors[r.sec]>SECCAP&&r.sec!=="ETF / Fund")why.push(`Its sector (${r.sec}) is above the ${SECCAP}% limit.`);
    out.push({s:r.s,sec:r.sec,act,prio,delta,qty,why,dsc,w:r.w,tgt,hasTest:r.hasTest,price:r.price,q:r.q});
   });
@@ -3467,7 +3466,7 @@ render();
   // 1. Sectors over the limit: reduce the largest holding in that sector
   Object.entries(A.sectors).filter(([k,w])=>w>SECCAP&&k!=="ETF / Fund").forEach(([k,w])=>{
    const top=A.rows.filter(r=>r.sec===k).sort((a,b)=>b.w-a.w)[0];
-   if(top)out.push({kind:"Reduce sector",text:`${k} is ${f1(w)}% of the portfolio. Trim ${top.s} (now ${f1(top.w)}%) to bring the sector under ${SECCAP}%.`,test:null});
+   if(top)out.push({kind:"Sector over limit",text:`${k} is ${f1(w)}% of the portfolio, above the ${SECCAP}% limit. Its largest holding is ${top.s} (now ${f1(top.w)}%). The call for each holding is in My Analysis.`,test:null});
   });
   // 2. Missing or light sectors: add the best-scored stock that passes the trend and risk checks
   const KEY=["Banks","IT","FMCG","Pharma","Energy","Auto","Infra","Consumer","Metals","Power"];

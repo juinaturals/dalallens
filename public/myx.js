@@ -81,7 +81,7 @@ async function nseLoad(){
 }
 // Which price is used for a stock, and where it came from.
 function quote(s){
- if(ls("dl_pxsrc")!=="broker"&&nsePx(s))return{p:NSE.q[s],src:"NSE live, 1 to 3 minutes delayed"};
+ if(ls("dl_pxsrc")!=="broker"&&nsePx(s))return{p:NSE.q[s],src:"NSE live, 1 to 3 minutes delayed, "+DLStatus.ageText(NSE.t)};
  const src=window.dlSrc?dlSrc(s):"Yahoo, saved data";
  if(!isOpen()&&!/NSE|Console/.test(src)&&NSE.q[s]>0&&Date.now()-NSE.t<4*864e5)return{p:NSE.q[s],src:"NSE last traded price"};
  return{p:(H.some(h=>h.s===s)?dlPx(s):0)||get(s)?.price||0,src};
@@ -110,7 +110,7 @@ function build(){
  const L=all.filter(x=>x.s&&!x.s.err&&x.s.price>0&&x.a&&!x.a.err);
  let pending=all.filter(x=>x.a===null||x.s===null).length;const missing=all.filter(x=>!L.includes(x)).map(x=>x.h.s);
  const missingWhy=all.filter(x=>!L.includes(x)).map(x=>({sym:x.h.s,name:(x.s&&x.s.name)||"",...window.DLStatus.holdReason(x.s,x.a,x.s&&x.s.price)}));
- for(const x of L){const q=quote(x.h.s);x.src=q.p>0?q.src:"Yahoo, saved data";x.s={...x.s,price:q.p||x.s.price}}
+ for(const x of L){const q=quote(x.h.s);x.src=q.p>0?q.src:"Yahoo, saved data, last built "+DLStatus.ageText(window.D&&D.updated);x.s={...x.s,price:q.p||x.s.price}}
  const total=L.reduce((t,x)=>t+(x.val=x.h.q*x.s.price),0),sec={};
  for(const x of L){x.w=x.val/total*100;[x.tier,x.max]=tier(x.s,x.a);x.max=Math.min(CAP,Math.round(x.max*MODES[S.mode][1]*10)/10);x.raw=x.max?x.s.scores.total/Math.max(15,x.a.ctx.volAnn):0;sec[x.s.sector]=(sec[x.s.sector]||0)+x.w}
  const sum=L.reduce((t,x)=>t+x.raw,0)||1;
