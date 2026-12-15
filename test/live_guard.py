@@ -27,6 +27,13 @@ def live_headers():
     return h
 
 
+def launch(p):
+    """Chromium for the live checks. LIVE_CHECK_HEADED=1 runs a visible browser (under a virtual display in CI),
+    which often gets through JavaScript challenges that block headless browsers."""
+    headed = os.environ.get("LIVE_CHECK_HEADED") == "1"
+    return p.chromium.launch(headless=not headed, args=["--disable-blink-features=AutomationControlled"])
+
+
 def credential_status():
     """Whether each credential reached this run. Reports only "set (N characters)" or "not set", never the value."""
     def s(name):

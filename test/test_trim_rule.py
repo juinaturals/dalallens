@@ -7,13 +7,13 @@ from playwright.sync_api import sync_playwright
 base=sys.argv[1]
 import os
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from live_guard import wait_for_app, stop_if_not_app, stop_not_verified, live_headers
+from live_guard import wait_for_app, stop_if_not_app, stop_not_verified, live_headers, launch
 syms=[l.split(",")[0] for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","universe.csv")).read().strip().split("\n")[1:16]]
 HOLD=[{"s":s,"q":10,"a":300,"d":"2025-01-15"} for s in syms]
 HOLD.append({"s":"ITC","q":4000,"a":300,"d":"2024-03-01"})   # one deliberately oversized position
 bad=[]
 with sync_playwright() as p:
-    b=p.chromium.launch(); pg=b.new_context(viewport={"width":390,"height":844},extra_http_headers=live_headers()).new_page(); errs=[]
+    b=launch(p); pg=b.new_context(viewport={"width":390,"height":844},extra_http_headers=live_headers()).new_page(); errs=[]
     pg.on("pageerror", lambda e: errs.append(str(e)[:160]))
     pg.add_init_script("if(!sessionStorage.getItem('s')){localStorage.setItem('dl_holds', JSON.stringify(%s));sessionStorage.setItem('s','1')}" % json.dumps(HOLD))
     pg.goto(base+"/"); stop_if_not_app(wait_for_app(pg)); pg.evaluate("go('My Analysis')")

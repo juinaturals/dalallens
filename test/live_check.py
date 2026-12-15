@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-from live_guard import wait_for_app, live_headers, credential_status
+from live_guard import wait_for_app, live_headers, credential_status, launch
 
 base = sys.argv[1].rstrip("/")
 report = {"url": base, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "checks": {}, "credentials_in_this_run": credential_status()}
@@ -24,7 +24,7 @@ def show(name, result):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch(); pg = b.new_context(viewport={"width": 390, "height": 844}, extra_http_headers=live_headers()).new_page()
+    b = launch(p); pg = b.new_context(viewport={"width": 390, "height": 844}, extra_http_headers=live_headers()).new_page()
     try:
         pg.goto(base + "/", timeout=60000)
         st = wait_for_app(pg)
