@@ -38,6 +38,9 @@ def main():
         return
     path = S.PUB / "valuation" / (snap["month"] + ".bin")
     b, _ = S.dump_gz(snap, path)
+    scores = S.PUB / "fs.bin"  # company scores as they stood this month, for testing quality filters later
+    if scores.exists():
+        (path.parent / ("quality-" + snap["month"] + ".bin")).write_bytes(scores.read_bytes())
     print(f"{snap['month']}: {len(snap['rows'])} stocks, {b} bytes")
 
 
