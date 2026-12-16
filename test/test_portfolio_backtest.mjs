@@ -1,5 +1,5 @@
 // Tests for the Batch B backtest. Synthetic prices, no internet. Run: node test/test_portfolio_backtest.mjs
-import { runBacktest, analyse, decide, tradable, marketOk, adjustBars, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
+import { runBacktest, analyse, decide, tradable, marketOk, adjustBars, loadDelisted, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
 let fails = 0;
 const ok = (name, cond, extra = "") => { if (!cond) fails++; console.log((cond ? "PASS " : "FAIL ") + name + (cond || !extra ? "" : "  [" + extra + "]")); };
 
@@ -91,6 +91,29 @@ ok("market filter blocks a falling index", !marketOk([110, 105, 90], 2) && marke
   for (const k of "tohlcv") gone[k] = S[k].slice(0, cut);
   const r = runBacktest({ stocks: { GONE: gone }, bench: series(1, N, 0.001, 0.005) });
   ok("a delisted holding is sold, not carried forward", r.tradeLog.every((t) => t.kind !== "OPEN"), JSON.stringify(r.tradeLog.slice(-2)));
+}
+
+{ // delisted loader: renames joined, funds and listed companies left out
+  const fs = await import("node:fs"), zlib = await import("node:zlib"), os = await import("node:os");
+  const root = fs.mkdtempSync(os.tmpdir() + "/bh-"), index = {};
+  const day = (i) => new Date(Date.UTC(2018, 0, 1) + i * 864e5).toISOString().slice(0, 10);
+  const put = (sym, from, to, isin) => {
+    fs.mkdirSync(`${root}/bhav/${sym[0]}`, { recursive: true });
+    const bars = []; for (let i = from; i < to; i++) bars.push([day(i), 100, 101, 99, 100, 1000]);
+    fs.writeFileSync(`${root}/bhav/${sym[0]}/${sym}.json.gz`, zlib.gzipSync(JSON.stringify({ bars })));
+    index[sym] = { delisted: true, last: day(to - 1), isin };
+  };
+  put("OLDNAME", 0, 200, "INE111A01011"); put("NEWNAME", 200, 400, "INE111A01029"); put("GOLDFUND", 0, 400, "INF222B01011");
+  put("WAS", 0, 400, "INE333C01011");
+  fs.writeFileSync(`${root}/bhav_index.json`, JSON.stringify({ index }));
+  const stocks = { WAS: {} }, info = await loadDelisted(stocks, root);
+  ok("a rename is joined into one history", stocks.NEWNAME?.c.length === 400 && !stocks.OLDNAME, JSON.stringify(info));
+  ok("funds and still-listed symbols are left out", !stocks.GOLDFUND && info.added === 1 && info.funds === 1);
+  const up = adjustBars([["2020-01-01", 1, 1, 1, 1, 100], ["2020-01-02", 10, 10, 10, 10, 10]]);
+  ok("an unexplained tenfold jump earns nothing", up.c[0] === up.c[1], JSON.stringify(up.c));
+  for (const x of Object.values(index)) delete x.isin;
+  fs.writeFileSync(`${root}/bhav_index.json`, JSON.stringify({ index }));
+  ok("old files without company IDs are not used", (await loadDelisted({}, root)).needsRefetch);
 }
 
 console.log(fails ? `\n${fails} failure(s)` : "\nAll Batch B backtest checks passed.");
