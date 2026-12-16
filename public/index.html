@@ -2848,7 +2848,8 @@ function plan(sym){
   else if(weak){act="DO NOT BUY";cls="dn";why="Weak numbers or risk flags."}
   else{act="WAIT";why=good?"Already at your size limit or budget too small for one share.":"Nothing strong enough to buy now."}
  }
- return{sym,x,h,p,w,gain,bucket,act,why,cls,up};
+ const own={sym,x,h,p,w,gain,bucket,act,why,cls,up};
+ return window.dlShared?window.dlShared(own):own;
 }
 const rd=v=>v==null?"n/a":v>=68?"Favourable":v>=50?"Neutral":"Unfavourable";
 function card(sym){

@@ -25,5 +25,16 @@
    if(c.length)seen[k]={off:(1-c[c.length-1]/Math.max(...c))*100};else delete seen[k]}).catch(()=>{delete seen[k]})}
   return seen[k];
  };
+ // "Your next step" and "My plan" take their action from the shared portfolio call, so they cannot disagree.
+ window.dlShared=r=>{
+  if(r.h){
+   const c=window.dlCall&&dlCall(r.sym);
+   if(!c)return{...r,act:"HOLD: call not ready",cls:"wn",why:"The portfolio call for this holding is still being worked out."};
+   const act={"TOP UP":"ADD"+(c.q?" "+c.q:""),TRIM:"TRIM"+(c.q?": sell "+c.q:""),EXIT:"EXIT"+(c.q?": sell "+c.q:"")}[c.act]||c.act;
+   return{...r,act,why:c.why,cls:c.act==="TOP UP"?"up":c.act==="EXIT"?"dn":c.act==="HOLD"?"":"wn"};
+  }
+  const g=r.act.startsWith("BUY")&&dlGuard(r.sym,r.p);
+  return g?{...r,act:"WAIT",cls:"wn",why:"Not a buy now: "+g+"."}:r;
+ };
  load();
 })();
