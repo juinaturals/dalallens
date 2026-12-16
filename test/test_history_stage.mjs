@@ -69,5 +69,21 @@ ok(DEFAULTS.batch === 150 && DEFAULTS.minBars === 300, "defaults match the plan"
   ok(eff("NOTTHERE", flatDir) === null, "a missing stock gives null");
 }
 
+// 7. A file in the wrong folder is still found (this is what broke the portfolio backtest: the Nifty was in 0-9, not I).
+{
+  const { existingFileFor: eff, findMisplaced: fm } = await import("../scripts/fetch_history.mjs");
+  const d = await mkdtemp(join(tmpdir(), "misplaced-"));
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(join(d, "0-9"), { recursive: true });
+  await mkdir(join(d, "bhav", "I"), { recursive: true });
+  await writeFile(join(d, "bhav", "I", "IDX_NSEI.json.gz"), gzipSync("{}"));        // another dataset must not be picked up
+  ok(eff("^NSEI", d) === null && fm("^NSEI", d) === null, "the bhav folder is never searched as a price folder");
+  await writeFile(join(d, "0-9", "IDX_NSEI.json.gz"), gzipSync("{}"));
+  ok(eff("^NSEI", d) === `${d}/0-9/IDX_NSEI.json.gz`, "the Nifty saved in the wrong folder (0-9) is still found");
+  await mkdir(join(d, "I"), { recursive: true });
+  await writeFile(join(d, "I", "IDX_NSEI.json.gz"), gzipSync("{}"));
+  ok(eff("^NSEI", d) === `${d}/I/IDX_NSEI.json.gz`, "the correct folder wins over a stray copy");
+}
+
 console.log(fails ? `${fails} FAILED` : "All history stage checks passed.");
 process.exit(fails ? 1 : 0);

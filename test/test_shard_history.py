@@ -30,5 +30,21 @@ with tempfile.TemporaryDirectory() as d:
     again, _ = S.move_flat(root)
     check(again == 0, "running the move again changes nothing")
 
+# a file already inside a letter folder, but the wrong one, is moved to the right one
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d) / "history"
+    (root / "0-9").mkdir(parents=True); (root / "I").mkdir()
+    (root / "0-9" / "IDX_NSEI.json.gz").write_bytes(b"x")       # the real case: the Nifty in 0-9
+    (root / "0-9" / "3MINDIA.json.gz").write_bytes(b"x")        # correctly placed, must stay
+    (root / "I" / "ITC.json.gz").write_bytes(b"x")              # correctly placed, must stay
+    (root / "I" / "3PLAND.json.gz").write_bytes(b"x"); (root / "0-9" / "3PLAND.json.gz").write_bytes(b"y")   # stray duplicate
+    (root / "bhav").mkdir()
+    mv, dup = S.fix_misplaced(root)
+    check(mv == 1 and (root / "I" / "IDX_NSEI.json.gz").exists() and not (root / "0-9" / "IDX_NSEI.json.gz").exists(), "a file in the wrong letter folder is moved to the right one")
+    check(dup == 1 and (root / "0-9" / "3PLAND.json.gz").exists() and not (root / "I" / "3PLAND.json.gz").exists(), "a stray duplicate is dropped, the right copy stays")
+    check((root / "0-9" / "3MINDIA.json.gz").exists() and (root / "I" / "ITC.json.gz").exists(), "correctly placed files are not touched")
+    check((root / "bhav").is_dir(), "the bhav folder is not treated as a letter folder")
+    check(S.fix_misplaced(root) == (0, 0), "running the fix again changes nothing")
+
 print("0 failure(s)" if not fails else f"{fails} failure(s)")
 sys.exit(1 if fails else 0)
