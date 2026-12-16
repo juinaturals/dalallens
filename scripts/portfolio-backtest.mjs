@@ -21,18 +21,24 @@ import { pathToFileURL } from "node:url";
 import "../public/engine.js";
 
 export const DEFAULTS = {
-  maxPositions: 10,
+  maxPositions: 20,
   rebalanceEvery: 5,      // trading days between decisions (about one week)
   warmup: 260,            // bars needed before the first decision (about one year: the monthly trend needs it)
   costs: { buyBps: 20, sellBps: 30 },   // assumptions: brokerage, STT, exchange fees, slippage. Set your own.
   costMultiplier: 1,
   riskFree: 0.065,
   trimFraction: 1 / 3,
+  // Guards. 0 or false switches one off.
+  minTradedValue: 5e7,    // buy only if the median daily traded value over 60 days is at least Rs 5 crore
+  minPrice: 20,           // buy only at Rs 20 or more
+  marketFilter: true,     // no new buys while the Nifty is below its 200-day average
+  stopPct: 25,            // sell all when the close is this far below the highest close since buying
 };
 
 // Pure rule. dirs: { W, M } trend directions from -2 (strong down) to +2 (strong up). bear: top-reversal grade or "".
-export function decide({ held, dirs, bear }) {
+export function decide({ held, dirs, bear, offPeak = 0, stopPct = 0 }) {
   if (held) {
+    if (stopPct > 0 && offPeak * 100 >= stopPct) return "SELL_ALL";
     if (dirs.W <= -1 && dirs.M <= -1) return "SELL_ALL";
     if (dirs.W <= -1 && (bear === "A" || bear === "B")) return "TRIM";
     return "HOLD";
@@ -58,6 +64,21 @@ export function metrics(eq, dates, rf) {
     maxDrawdownPct: +(dd * 100).toFixed(1),
     years: +years.toFixed(2),
   };
+}
+
+// Can a stock be bought on bar b? Uses only bars up to b.
+export function tradable(S, b, o) {
+  if (o.minPrice && S.c[b] < o.minPrice) return false;
+  if (!o.minTradedValue) return true;
+  const v = []; for (let i = Math.max(0, b - 59); i <= b; i++) v.push(S.c[i] * S.v[i]);
+  v.sort((x, y) => x - y);
+  return v[v.length >> 1] >= o.minTradedValue;
+}
+// True when the Nifty's close on day d is at or above its 200-day average.
+export function marketOk(closes, d) {
+  const from = Math.max(0, d - 199); let sum = 0;
+  for (let i = from; i <= d; i++) sum += closes[i];
+  return closes[d] >= sum / (d - from + 1);
 }
 
 // The chart reading of a stock on a given bar does not depend on costs or on what the book holds, so it is worked out once
@@ -133,6 +154,9 @@ export function runBacktest(input, options = {}) {
       const b = barOf[s][d]; if (b == null) continue;
       const prefix = (k) => ({ t: input.stocks[s].t.slice(0, k), o: input.stocks[s].o.slice(0, k), h: input.stocks[s].h.slice(0, k), l: input.stocks[s].l.slice(0, k), c: input.stocks[s].c.slice(0, k), v: input.stocks[s].v.slice(0, k) });
       if (b + 1 < o.warmup) continue;
+      const isHeld = pos.has(s);
+      // A stock that is not held and cannot be bought needs no chart reading.
+      if (!isHeld && !tradable(input.stocks[s], b, o)) continue;
       let memo = READINGS.get(input); if (!memo) READINGS.set(input, (memo = new Map()));
       const key = s + ":" + b;
       let rd = memo.get(key);
@@ -143,15 +167,16 @@ export function runBacktest(input, options = {}) {
       }
       if (!rd) continue;
       const dirs = rd.dirs, bear = rd.bear;
-      const isHeld = pos.has(s);
-      const k = decide({ held: isHeld, dirs, bear });
+      let offPeak = 0;
+      if (isHeld) { const p = pos.get(s), c = input.stocks[s].c[b]; p.peak = Math.max(p.peak, c); offPeak = 1 - c / p.peak; }
+      const k = decide({ held: isHeld, dirs, bear, offPeak, stopPct: o.stopPct });
       counts[k]++;
       if (k === "SELL_ALL" || k === "TRIM") pending.push({ kind: k, sym: s });
       if (k === "BUY") cands.push({ sym: s, ret6m: rd.ret6m });
-      if (isHeld) { const p = pos.get(s); p.peak = Math.max(p.peak, input.stocks[s].c[b]); }
     }
     cands.sort((x, y) => y.ret6m - x.ret6m || (x.sym < y.sym ? -1 : 1));
-    const slots = Math.max(0, o.maxPositions - pos.size);
+    const open = !o.marketFilter || marketOk(benchFwd, d);
+    const slots = open ? Math.max(0, o.maxPositions - pos.size) : 0;
     for (const c of cands.slice(0, slots)) pending.push({ kind: "BUY", sym: c.sym });
     }
     // mark the book at the end of this day, using the positions held on this day only
@@ -220,12 +245,12 @@ export function analyse(input, options = {}) {
   const sens = [0, 1, 2].map((m) => { const r = runBacktest(input, { ...o, costMultiplier: m }); return { costMultiplier: m, cagrPct: r.summary?.cagrPct ?? null, sharpe: r.summary?.sharpe ?? null, maxDrawdownPct: r.summary?.maxDrawdownPct ?? null }; });
   return {
     period: { from: full.dates[0], to: full.dates.at(-1), years: full.summary?.years ?? null },
-    assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
+    assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, guards: { minTradedValue: o.minTradedValue, minPrice: o.minPrice, marketFilter: o.marketFilter, stopPct: o.stopPct }, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
     strategy: { ...full.summary, ...full.trades, exposurePct: full.exposurePct, maxConcurrent: full.maxConcurrent, turnoverXEquityPerYear: full.turnoverXEquityPerYear, costs: full.costs },
     ruleCounts: full.ruleCounts,
     nifty: bench(input, full.startDay, o.riskFree),
     equalWeightHold: equalWeight(input, full.startDay, o.riskFree),
-    outOfSampleSplit: { note: "Nothing was tuned. The later 40% is shown separately to test whether the result holds.", first60: metrics(full.equity.slice(0, cut), full.dates.slice(0, cut), o.riskFree), last40: metrics(full.equity.slice(cut), full.dates.slice(cut), o.riskFree) },
+    outOfSampleSplit: { note: "The guards were chosen after seeing this history, so the later 40% is not an untouched test. Both parts are shown to check that the result does not rest on one period.", first60: metrics(full.equity.slice(0, cut), full.dates.slice(0, cut), o.riskFree), last40: metrics(full.equity.slice(cut), full.dates.slice(cut), o.riskFree) },
     costSensitivity: sens,
     costSensitivityNote: "Each row reruns the whole strategy at that cost level. A cost changes which buys are possible (cash runs out sooner), so each row is a different path and the rows need not be in order. Use strategy.costs.dragPts for the cost effect within one run.",
     recentTrades: full.tradeLog.slice(-20),
@@ -234,6 +259,8 @@ export function analyse(input, options = {}) {
       "Survivorship bias: the stock list is today's list. Companies that failed or left the index are missing, which flatters the results.",
       "Decisions are weekly (every five trading days) and trades are carried out at the next decision day's close, so results will differ from daily trading.",
       "Trims and sells follow the rules, not a judgement of news or results. Real costs, taxes and slippage vary.",
+      "The guards (liquidity, price floor, market filter, stop) were added after seeing the earlier result on this same history, so treat the improvement as optimistic.",
+      "Results can change a lot with the day the weekly decisions fall on. Treat the yearly return as a rough range, not one number.",
       "Past results do not predict future results. Use this to see how the rules behaved, not as a forecast.",
     ],
   };
