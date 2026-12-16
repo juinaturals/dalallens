@@ -77,6 +77,14 @@ def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5):
     return series, failed
 
 
+def shard_of(name: str) -> str:
+    """Folder for a file: first letter, "0-9" for digits, "_" for anything else. Same rule as fetch_history.mjs."""
+    c = name[:1].upper()
+    if c.isascii() and c.isalpha():
+        return c
+    return "0-9" if c.isdigit() else "_"
+
+
 def write_outputs(series: dict, end: dt.date, out_dir: Path):
     (out_dir / "bhav").mkdir(parents=True, exist_ok=True)
     index = {}
@@ -86,7 +94,9 @@ def write_outputs(series: dict, end: dt.date, out_dir: Path):
         flags = [b for a, b in zip(ds, ds[1:]) if closes[a] > 0 and abs(closes[b] / closes[a] - 1) > SPLIT_MOVE]
         rows = [[d, closes[d]] for d in ds]
         safe = "".join(c if c.isalnum() or c in "-_" else f"_{ord(c):x}" for c in sym)
-        with gzip.open(out_dir / "bhav" / f"{safe}.json.gz", "wt", encoding="utf-8") as f:
+        folder = out_dir / "bhav" / shard_of(safe)
+        folder.mkdir(parents=True, exist_ok=True)
+        with gzip.open(folder / f"{safe}.json.gz", "wt", encoding="utf-8") as f:
             json.dump({"symbol": sym, "closes": rows}, f)
         index[sym] = {"first": ds[0], "last": ds[-1], "days": len(ds), "delisted": ds[-1] < cutoff,
                       "possibleCorporateAction": flags}

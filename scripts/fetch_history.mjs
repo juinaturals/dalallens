@@ -1,7 +1,7 @@
 // Stage 1: 10 years of daily prices for every listed NSE stock, fetched in resumable batches.
 // Each run takes the next BATCH stocks not yet done, saves each one as soon as it arrives, and stops at the time budget.
 // Files:
-//   history/<A-Z|0-9>/<name>.json.gz   { sym, bars: { t, o, h, l, c, v } }. c is the ADJUSTED close (the same series the app uses),
+//   history/<name>.json.gz   { sym, bars: { t, o, h, l, c, v } }. c is the ADJUSTED close (the same series the app uses),
 //                            and o, h, l are scaled by the same factor, so splits and bonus issues do not look like crashes.
 //   history/progress.json    done list, no-data reasons, last run summary. Stocks that fail with an error stay queued.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -21,11 +21,34 @@ export function planBatch(symbols, done, n) {
 export const yahooOf = (sym) => (sym.startsWith("^") ? sym : sym + ".NS");
 
 // File name for a symbol, safe on every file system (^ and & and other characters are escaped).
+export function safeName(sym) {
+  return sym.replace(/\^/g, "IDX_").replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
+}
+
+// Folder for a file: its first letter, "0-9" for digits, "_" for anything else. Same rule as the company files (dq).
+// Keeps every folder under GitHub's 1,000-entry listing limit.
+export function shardOf(name) {
+  const c = name[0].toUpperCase();
+  return /[A-Z]/.test(c) ? c : /[0-9]/.test(c) ? "0-9" : "_";
+}
+
+// Where a symbol's file is written: history/<shard>/<name>.json.gz
 export function fileFor(sym, dir = DIR) {
-  const name = sym.replace(/\^/g, "IDX_").replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
-  const first = sym[0]?.toUpperCase();
-  const bucket = /^[A-Z]$/.test(first) ? first : "0-9";
-  return `${dir}/${bucket}/${name}.json.gz`;
+  const name = safeName(sym);
+  return `${dir}/${shardOf(name)}/${name}.json.gz`;
+}
+
+// Where older flat files were written: history/<name>.json.gz (read only, until shard_history.py moves them)
+export function legacyFileFor(sym, dir = DIR) {
+  return `${dir}/${safeName(sym)}.json.gz`;
+}
+
+// The file that exists for a symbol (sharded first, then the older flat location), or null.
+export function existingFileFor(sym, dir = DIR) {
+  const a = fileFor(sym, dir);
+  if (existsSync(a)) return a;
+  const b = legacyFileFor(sym, dir);
+  return existsSync(b) ? b : null;
 }
 
 // Yahoo chart response -> bars, with the adjusted close and the open, high and low scaled by the same factor.
@@ -103,9 +126,9 @@ export async function run({ symbols, batch = DEFAULTS.batch, timeBudgetMin = DEF
     }
     consecutiveRL = 0;
     if (r.status === "ok") {
-      const file = fileFor(sym, dir);
-      await mkdir(file.slice(0, file.lastIndexOf("/")), { recursive: true });
-      await writeFile(file, gzipSync(JSON.stringify({ sym, bars: r.bars })));
+      const f = fileFor(sym, dir);
+      await mkdir(f.slice(0, f.lastIndexOf("/")), { recursive: true });
+      await writeFile(f, gzipSync(JSON.stringify({ sym, bars: r.bars })));
       done.add(sym); summary.saved++;
     } else if (r.status === "nodata") {
       prog.nodata[sym] = r.why; done.add(sym); summary.nodata++;
