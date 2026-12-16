@@ -1,0 +1,13 @@
+import { readFileSync } from "node:fs";
+globalThis.window = globalThis;
+globalThis.fetch = async () => { throw new Error("offline"); };
+console.error = () => {};
+(0, eval)(readFileSync("public/guards.js", "utf8"));
+let fails = 0; const ok = (n, c) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
+window.dlCall = (s) => ({ A: { act: "HOLD", q: 0, why: "shared" }, B: { act: "TRIM", q: 5, why: "shared" } }[s] || null);
+ok("a held stock shows the shared Hold, not its own Add", dlShared({ sym: "A", h: {}, act: "ADD up to 9" }).act === "HOLD");
+ok("a shared Trim carries its quantity", dlShared({ sym: "B", h: {}, act: "HOLD" }).act === "TRIM: sell 5");
+ok("a call not ready never shows its own Add", dlShared({ sym: "C", h: {}, act: "ADD up to 9" }).act === "HOLD: call not ready");
+ok("a blocked new buy becomes Wait", dlShared({ sym: "D", p: 5, act: "BUY in parts: up to 9" }).act === "WAIT");
+ok("an allowed new buy is unchanged", dlShared({ sym: "D", p: 500, act: "BUY in parts: up to 9" }).act.startsWith("BUY"));
+process.exit(fails ? 1 : 0);
