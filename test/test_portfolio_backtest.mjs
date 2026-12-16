@@ -1,5 +1,5 @@
 // Tests for the Batch B backtest. Synthetic prices, no internet. Run: node test/test_portfolio_backtest.mjs
-import { runBacktest, analyse, decide, tradable, marketOk, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
+import { runBacktest, analyse, decide, tradable, marketOk, adjustBars, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
 let fails = 0;
 const ok = (name, cond, extra = "") => { if (!cond) fails++; console.log((cond ? "PASS " : "FAIL ") + name + (cond || !extra ? "" : "  [" + extra + "]")); };
 
@@ -83,6 +83,15 @@ ok("a smaller fall is held", decide({ held: true, dirs: { W: 2, M: 2 }, bear: ""
 ok("cheap stock is not tradable", !tradable({ c: [5], v: [1e9] }, 0, DEFAULTS));
 ok("thin stock is not tradable", !tradable({ c: [100], v: [10] }, 0, DEFAULTS));
 ok("market filter blocks a falling index", !marketOk([110, 105, 90], 2) && marketOk([90, 100, 120], 2));
+
+{ // split adjustment and delisting
+  const a = adjustBars([["2020-01-01", 100, 100, 100, 100, 10], ["2020-01-02", 50, 50, 50, 50, 20], ["2020-01-03", 51, 51, 51, 51, 20]]);
+  ok("a 1:2 split is adjusted", a.c[0] === 50 && a.v[0] === 20 && a.c[2] === 51, JSON.stringify(a.c));
+  const S = series(2, N, 0.0012, 0.012), cut = 700, gone = { delisted: true };
+  for (const k of "tohlcv") gone[k] = S[k].slice(0, cut);
+  const r = runBacktest({ stocks: { GONE: gone }, bench: series(1, N, 0.001, 0.005) });
+  ok("a delisted holding is sold, not carried forward", r.tradeLog.every((t) => t.kind !== "OPEN"), JSON.stringify(r.tradeLog.slice(-2)));
+}
 
 console.log(fails ? `\n${fails} failure(s)` : "\nAll Batch B backtest checks passed.");
 process.exitCode = fails ? 1 : 0;
