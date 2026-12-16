@@ -1,0 +1,12 @@
+import { step, qualityOnly } from "../scripts/call-tracker.mjs";
+let fails = 0; const ok = (n, c) => { console.log((c ? "PASS " : "FAIL ") + n); if (!c) fails++; };
+const mk = (n, g) => { const b = { t: [], o: [], h: [], l: [], c: [], v: [] }; for (let i = 0; i < n; i++) { const c = 100 * (1 + g) ** i * (1 + 0.004 * Math.sin(i)); b.t.push(1.6e9 + i * 86400); b.o.push(c); b.h.push(c * 1.01); b.l.push(c * 0.99); b.c.push(c); b.v.push(2e6); } return b; };
+const nifty = mk(1600, 0.001), up = mk(1600, 0.002);
+const a = await step({}, { nifty, candidates: ["UP"], getBars: async () => up });
+ok("an uptrend is recorded once", a.open.length === 1 && a.open[0].sym === "UP");
+ok("a second run the same week changes nothing", (await step(a, { nifty, candidates: ["UP"], getBars: async () => up })) === a);
+const later = mk(1610, 0.001), fall = mk(1610, 0.002); for (let i = 1600; i < 1610; i++) for (const k of "ohlc") fall[k][i] *= 0.6;
+const b = await step(a, { nifty: later, candidates: [], getBars: async () => fall });
+ok("a 40% fall closes the call", b.open.length === 0 && b.closed.length === 1 && b.closed[0].ret < -20);
+ok("quality filter keeps only scores of 60 or more", qualityOnly(["A","B","C"], { cols: ["sc"], rows: { A: [66], B: [40] } }).join() === "A");
+process.exit(fails ? 1 : 0);
