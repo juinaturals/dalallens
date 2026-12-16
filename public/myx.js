@@ -139,9 +139,9 @@ function build(){
 function planner(B){
  const sales=B.L.filter(x=>x.act==="EXIT"||x.act==="REDUCE").reduce((t,x)=>t+x.q*x.s.price,0);
  let left=S.cash+sales;const out=[],sec={...B.sec},base=B.total+S.cash;
- const buy=(sym,price,amt,tag,sector)=>{if(sector!=="Other")amt=Math.min(amt,Math.max(0,SC()-(sec[sector]||0))/100*base);const q=Math.floor(Math.min(amt,left)/price);if(q<1)return;left-=q*price;sec[sector]=(sec[sector]||0)+q*price/base*100;out.push({sym,q,amt:q*price,tag})};
+ const buy=(sym,price,amt,tag,sector)=>{if(window.dlGuard&&dlGuard(sym,price))return;if(sector!=="Other")amt=Math.min(amt,Math.max(0,SC()-(sec[sector]||0))/100*base);const q=Math.floor(Math.min(amt,left)/price);if(q<1)return;left-=q*price;sec[sector]=(sec[sector]||0)+q*price/base*100;out.push({sym,q,amt:q*price,tag})};
  B.L.filter(x=>x.act==="TOP UP").sort((a,b)=>b.s.scores.total-a.s.scores.total).forEach(x=>buy(x.h.s,x.s.price,x.q*x.s.price,"top up",x.s.sector));
- const ideas=D.stocks.map(s=>{const q=quote(s.symbol);return q.p>0?{...s,price:q.p,src:q.src}:s}).filter(s=>!B.lots[s.symbol]&&s.price>0&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&good(s)&&(!window.DLProof||/pass|caution|nodata/.test(window.DLProof.gate(s.symbol).state))).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,6);
+ const ideas=D.stocks.map(s=>{const q=quote(s.symbol);return q.p>0?{...s,price:q.p,src:q.src}:s}).filter(s=>!B.lots[s.symbol]&&s.price>0&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&good(s)&&(!window.DLProof||/pass|caution|nodata/.test(window.DLProof.gate(s.symbol).state))).sort((a,b)=>(window.dlSteady?dlSteady(b.symbol)-dlSteady(a.symbol):0)||b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,6);
  ideas.forEach(s=>buy(s.symbol,s.price,base*Math.min(4*MODES[S.mode][1],CAP)/100,"new",s.sector));
  return{sales,out,left,ideas};
 }

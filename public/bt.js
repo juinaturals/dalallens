@@ -26,7 +26,7 @@
   return`<div class="card" id="btcard">
    <h3>Portfolio backtest: Buy, Hold, Trim and Exit rules</h3>
    <p class="d">${esc(String(d.stockCount||""))} stocks, ${esc(d.period?.from||"")} to ${esc(d.period?.to||"")} (${f1(d.period?.years)} years). Costs assumed: ${c.buyBps??"–"} basis points to buy, ${c.sellBps??"–"} to sell. Decisions are weekly and use only past prices. Each trade is carried out at the next decision day's close.</p>
-   ${a.guards?`<p class="d">Holds up to ${a.maxPositions} stocks. Guards: buys need ₹${f1(a.guards.minTradedValue/1e7)} crore traded a day (60-day median) and a price of ₹${a.guards.minPrice} or more${a.guards.marketFilter?"; no new buys while the Nifty is below its 200-day average":""}${a.guards.stopPct?`; sell all after a ${a.guards.stopPct}% fall from the highest close since buying`:""}.</p>`:""}
+   ${a.guards?`<p class="d">Holds up to ${a.maxPositions} stocks. Guards: buys need ₹${f1(a.guards.minTradedValue/1e7)} crore traded a day (60-day median) and a price of ₹${a.guards.minPrice} or more${a.guards.marketFilter?"; no new buys while the Nifty is below its 200-day average":""}${a.guards.stopPct?`; sell all after a ${a.guards.stopPct}% fall from the highest close since buying`:""}${a.guards.rankBy==="smooth"?"; steadiest risers are bought first":""}.</p>`:""}
    <div class="callout ${(s.cagrPct??0)>(n.cagrPct??0)?"":"warn"}" style="margin:8px 0">${esc(verdict(d))}</div>
    <div class="tw"><table><tr><th style="text-align:left">Measure</th><th>Rules</th><th>Nifty</th><th>Equal-weight hold</th></tr>
     ${row("Yearly return (CAGR)",s.cagrPct,n.cagrPct,e.cagrPct)}
