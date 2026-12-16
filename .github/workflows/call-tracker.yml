@@ -1,0 +1,27 @@
+name: Call tracker
+
+# Every Saturday: records what the backtested rules call, into public/tracker.json. Can also be run by hand.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 3 * * 6"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - run: node scripts/call-tracker.mjs
+      - name: Commit and push the record
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/tracker.json
+          git diff --cached --quiet && exit 0
+          git commit -m "call tracker $(date -u +%F)"
+          git pull --rebase --autostash && git push
