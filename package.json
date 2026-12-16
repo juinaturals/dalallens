@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/test-tax.mjs && node test/run.mjs && node test/test_batchd.mjs && node test/test_proof.mjs && node test/test_gate_study.mjs && node test/test_status.mjs && node test/test_portfolio_backtest.mjs && node test/test_call_tracker.mjs && node test/test_shared_call.mjs && node test/test_history_stage.mjs",
+    "test": "node scripts/test-tax.mjs && node test/run.mjs && node test/test_batchd.mjs && node test/test_proof.mjs && node test/test_gate_study.mjs && node test/test_status.mjs && node test/test_portfolio_backtest.mjs && node test/test_call_tracker.mjs && node test/test_shared_call.mjs && node test/test_history_stage.mjs && node test/test_chart_pro.mjs",
     "test:live": "node test/run.mjs live",
     "test:browser": "node test/run.mjs browser",
     "test:batch-a": "node test/run.mjs all",
