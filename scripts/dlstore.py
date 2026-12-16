@@ -31,6 +31,7 @@ SCHEMA = 3
 
 # Column order of the daily table. The browser reads the names from the file itself, so this can grow.
 DAILY_COLS = [
+    "sm",    # steadiness rank: 6-month return / daily volatility
     "px",    # last close, rupees
     "chg",   # 1-day change, %
     "hi52", "lo52",

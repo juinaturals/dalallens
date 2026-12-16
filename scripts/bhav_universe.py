@@ -36,9 +36,28 @@ def parse_csv(text: str) -> dict:
     return out
 
 
-def parse_day(data: bytes) -> dict:
+def parse_bars(text: str) -> dict:
+    """{symbol: [open, high, low, close, volume]} for EQ rows, both layouts."""
+    out = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        new = "TckrSymb" in r
+        if (r.get("SctySrs" if new else "SERIES") or "").strip() != "EQ":
+            continue
+        keys = ("OpnPric", "HghPric", "LwPric", "ClsPric", "TtlTradgVol") if new else ("OPEN", "HIGH", "LOW", "CLOSE", "TOTTRDQTY")
+        try:
+            out[r["TckrSymb" if new else "SYMBOL"].strip()] = [float(r[k]) for k in keys]
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
+
+
+def day_text(data: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        return parse_csv(z.read(z.namelist()[0]).decode("utf-8", "replace"))
+        return z.read(z.namelist()[0]).decode("utf-8", "replace")
+
+
+def parse_day(data: bytes) -> dict:
+    return parse_csv(day_text(data))
 
 
 def make_session():
@@ -58,7 +77,7 @@ def fetch_day(session, d: dt.date):
     return r.content
 
 
-def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5):
+def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5, bars: dict = None):
     """Returns ({symbol: {date: close}}, [failed days])."""
     series, failed = {}, []
     d = start
@@ -67,6 +86,9 @@ def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5):
             try:
                 data = fetch(d)
                 if data:
+                    if bars is not None:
+                        for sym, row in parse_bars(day_text(data)).items():
+                            bars.setdefault(sym, {})[d.isoformat()] = row
                     for sym, close in parse_day(data).items():
                         series.setdefault(sym, {})[d.isoformat()] = close
             except Exception as e:
@@ -85,7 +107,7 @@ def shard_of(name: str) -> str:
     return "0-9" if c.isdigit() else "_"
 
 
-def write_outputs(series: dict, end: dt.date, out_dir: Path):
+def write_outputs(series: dict, end: dt.date, out_dir: Path, bars: dict = None):
     (out_dir / "bhav").mkdir(parents=True, exist_ok=True)
     index = {}
     cutoff = (end - dt.timedelta(days=DELIST_GAP_DAYS)).isoformat()
@@ -97,7 +119,10 @@ def write_outputs(series: dict, end: dt.date, out_dir: Path):
         folder = out_dir / "bhav" / shard_of(safe)
         folder.mkdir(parents=True, exist_ok=True)
         with gzip.open(folder / f"{safe}.json.gz", "wt", encoding="utf-8") as f:
-            json.dump({"symbol": sym, "closes": rows}, f)
+            rec = {"symbol": sym, "closes": rows}
+            if bars and sym in bars:
+                rec["bars"] = [[d] + bars[sym][d] for d in ds if d in bars[sym]]
+            json.dump(rec, f)
         index[sym] = {"first": ds[0], "last": ds[-1], "days": len(ds), "delisted": ds[-1] < cutoff,
                       "possibleCorporateAction": flags}
     (out_dir / "bhav_index.json").write_text(json.dumps({
@@ -112,7 +137,8 @@ if __name__ == "__main__":
     start = dt.date.fromisoformat(sys.argv[1]); end = dt.date.fromisoformat(sys.argv[2])
     out = Path("history")
     session = make_session()
-    series, failed = build(start, end, lambda d: fetch_day(session, d))
-    index = write_outputs(series, end, out)
+    bars = {}
+    series, failed = build(start, end, lambda d: fetch_day(session, d), bars=bars)
+    index = write_outputs(series, end, out, bars)
     print(f"{len(index)} symbols, {sum(1 for v in index.values() if v['delisted'])} delisted, "
           f"{len(failed)} days failed: {failed[:20]}")

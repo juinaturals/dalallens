@@ -85,6 +85,10 @@ def price_stats(c, h, l, v):
         "rsi": num(rsi14(c).iloc[-1], 0) if n >= 30 else None,
         "pd": c.index[-1].strftime("%Y-%m-%d"),
     }
+    if n > 127:
+        sd = float(c.iloc[-121:].pct_change().iloc[1:].std(ddof=0))
+        if sd > 0:
+            out["sm"] = num((px / float(c.iloc[-127]) - 1) / sd, 2)
     if v is not None and len(v) >= 20:
         v = v.reindex(c.index).fillna(0)
         out["vol"] = int(v.iloc[-20:].mean())

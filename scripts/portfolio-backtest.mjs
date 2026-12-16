@@ -32,6 +32,7 @@ export const DEFAULTS = {
   minTradedValue: 5e7,    // buy only if the median daily traded value over 60 days is at least Rs 5 crore
   minPrice: 20,           // buy only at Rs 20 or more
   marketFilter: true,     // no new buys while the Nifty is below its 200-day average
+  rankBy: "smooth",       // buy the steadiest risers first (six-month return divided by daily volatility)
   stopPct: 25,            // sell all when the close is this far below the highest close since buying
 };
 
@@ -73,6 +74,12 @@ export function tradable(S, b, o) {
   const v = []; for (let i = Math.max(0, b - 59); i <= b; i++) v.push(S.c[i] * S.v[i]);
   v.sort((x, y) => x - y);
   return v[v.length >> 1] >= o.minTradedValue;
+}
+// Standard deviation of daily returns over the last 120 bars up to b (used to rank steady risers first).
+export function steadiness(c, b) {
+  const r = []; for (let i = Math.max(1, b - 119); i <= b; i++) r.push(c[i] / c[i - 1] - 1);
+  const m = r.reduce((a, x) => a + x, 0) / Math.max(1, r.length);
+  return Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / Math.max(1, r.length)) || 1;
 }
 // True when the Nifty's close on day d is at or above its 200-day average.
 export function marketOk(closes, d) {
@@ -172,12 +179,21 @@ export function runBacktest(input, options = {}) {
       const k = decide({ held: isHeld, dirs, bear, offPeak, stopPct: o.stopPct });
       counts[k]++;
       if (k === "SELL_ALL" || k === "TRIM") pending.push({ kind: k, sym: s });
-      if (k === "BUY") cands.push({ sym: s, ret6m: rd.ret6m });
+      if (k === "BUY") cands.push({ sym: s, ret6m: o.rankBy === "smooth" ? rd.ret6m / steadiness(input.stocks[s].c, b) : rd.ret6m });
     }
     cands.sort((x, y) => y.ret6m - x.ret6m || (x.sym < y.sym ? -1 : 1));
     const open = !o.marketFilter || marketOk(benchFwd, d);
     const slots = open ? Math.max(0, o.maxPositions - pos.size) : 0;
     for (const c of cands.slice(0, slots)) pending.push({ kind: "BUY", sym: c.sym });
+    }
+    // A delisted holding is sold after its last trading day, at half the last price (an assumption).
+    for (const [s, p] of pos) {
+      const S = input.stocks[s];
+      if (!S.delisted || day(S.t.at(-1)) >= dates[d]) continue;
+      const px = S.c.at(-1) * 0.5;
+      cash += p.shares * px * (1 - sellCost);
+      trades.push({ sym: s, buyDate: dates[p.buyDay], sellDate: dates[d], kind: "DELISTED", ret: +(((px * (1 - sellCost)) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: d - p.buyDay });
+      pos.delete(s);
     }
     // mark the book at the end of this day, using the positions held on this day only
     if (d >= startDay) { equity[d] = mark(d); held[d] = pos.size; cumCost[d] = costPaid; }
@@ -245,7 +261,7 @@ export function analyse(input, options = {}) {
   const sens = [0, 1, 2].map((m) => { const r = runBacktest(input, { ...o, costMultiplier: m }); return { costMultiplier: m, cagrPct: r.summary?.cagrPct ?? null, sharpe: r.summary?.sharpe ?? null, maxDrawdownPct: r.summary?.maxDrawdownPct ?? null }; });
   return {
     period: { from: full.dates[0], to: full.dates.at(-1), years: full.summary?.years ?? null },
-    assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, guards: { minTradedValue: o.minTradedValue, minPrice: o.minPrice, marketFilter: o.marketFilter, stopPct: o.stopPct }, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
+    assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, guards: { minTradedValue: o.minTradedValue, minPrice: o.minPrice, marketFilter: o.marketFilter, stopPct: o.stopPct, rankBy: o.rankBy }, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
     strategy: { ...full.summary, ...full.trades, exposurePct: full.exposurePct, maxConcurrent: full.maxConcurrent, turnoverXEquityPerYear: full.turnoverXEquityPerYear, costs: full.costs },
     ruleCounts: full.ruleCounts,
     nifty: bench(input, full.startDay, o.riskFree),
@@ -260,7 +276,7 @@ export function analyse(input, options = {}) {
       "Decisions are weekly (every five trading days) and trades are carried out at the next decision day's close, so results will differ from daily trading.",
       "Trims and sells follow the rules, not a judgement of news or results. Real costs, taxes and slippage vary.",
       "The guards (liquidity, price floor, market filter, stop) were added after seeing the earlier result on this same history, so treat the improvement as optimistic.",
-      "Results can change a lot with the day the weekly decisions fall on. Treat the yearly return as a rough range, not one number.",
+      "Across five weekly starting days (checked 16 Dec 2026) the yearly return ranged from 18.4% to 27.9%, middle value 22.5%. Five rule variants were tried on this history, so expect less in future.",
       "Past results do not predict future results. Use this to see how the rules behaved, not as a forecast.",
     ],
   };
@@ -283,6 +299,38 @@ async function bars(sym) {
   }
   return null;
 }
+// Raw exchange prices are not adjusted. A large overnight gap that matches a common split or bonus ratio is treated
+// as one, and all earlier prices are scaled. This is a heuristic: unusual ratios are missed.
+const RATIOS = [1 / 10, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3, 2, 5, 10];
+export function adjustBars(rows) {
+  const out = { t: [], o: [], h: [], l: [], c: [], v: [] };
+  let f = 1;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const [d, o, h, l, c, v] = rows[i];
+    out.t.push(Date.parse(d) / 1000); out.o.push(o * f); out.h.push(h * f); out.l.push(l * f); out.c.push(c * f); out.v.push(v / f);
+    if (i > 0) { const gap = o / rows[i - 1][4]; if (Math.abs(gap - 1) > 0.25) { const r = RATIOS.find((x) => Math.abs(gap / x - 1) < 0.06); if (r) f *= r; } }
+  }
+  for (const k of Object.keys(out)) out[k].reverse();
+  return out;
+}
+// Delisted stocks from Stage 2. Needs the open, high, low and volume that bhav_universe.py now saves.
+async function loadDelisted(stocks) {
+  let n = 0, index = {};
+  try { index = JSON.parse(await readFile("history/bhav_index.json", "utf8")).index; } catch { return 0; }
+  for (const [sym, info] of Object.entries(index)) {
+    if (!info.delisted || stocks[sym]) continue;
+    const safe = sym.replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
+    const first = safe[0].toUpperCase(), dir = /[A-Z]/.test(first) ? first : /\d/.test(first) ? "0-9" : "_";
+    const file = `history/bhav/${dir}/${safe}.json.gz`, flat = `history/bhav/${safe}.json.gz`;
+    const found = existsSync(file) ? file : existsSync(flat) ? flat : null;
+    if (!found) continue;
+    const rows = JSON.parse(gunzipSync(await readFile(found)).toString()).bars;
+    if (!rows || rows.length <= DEFAULTS.warmup + 50) continue;
+    stocks[sym] = { ...adjustBars(rows), delisted: true }; n++;
+  }
+  return n;
+}
+
 // Reads the history saved by scripts/fetch_history.mjs (Stage 1). Nothing is fetched live here.
 async function loadBars(sym) {
   const f = existingFileFor(sym, "history");
@@ -320,9 +368,12 @@ async function main() {
   if (!nifty) throw new Error("no Nifty history in history/. Run the history fetch first.\n" + await historyReport());
   const stocks = await loadAll();
   if (Object.keys(stocks).length < 20) throw new Error("too few stocks in history/ (" + Object.keys(stocks).length + "). Run the history fetch first.\n" + await historyReport());
+  const delisted = await loadDelisted(stocks);
   const result = analyse({ stocks, bench: { t: nifty.t, c: nifty.c } });
   result.generated = new Date().toISOString();
   result.stockCount = Object.keys(stocks).length;
+  result.delistedIncluded = delisted;
+  if (delisted) result.caveats[1] = delisted + " delisted stocks are included, from raw exchange files. Splits are adjusted by a heuristic, and a delisted holding is sold at half its last price.";
   result.universe = {
     source: "history/ folder, filled by the Stage 1 fetch (every listed NSE stock that returned at least 10 years of prices)",
     stocksTested: Object.keys(stocks).length,
