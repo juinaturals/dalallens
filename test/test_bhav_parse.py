@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as d:
     check(idx["GONE"]["delisted"] is True and idx["GONE"]["last"] == "2024-01-04", "a stock with no trade for 30 days is marked delisted")
     check(idx["KEEP"]["delisted"] is False and idx["KEEP"]["first"] == "2024-01-01", "a stock still trading is not marked delisted")
     check(idx["KEEP"]["possibleCorporateAction"] == ["2024-01-04"], "a 50% one-day move is flagged, not removed")
-    with gzip.open(Path(d) / "bhav" / "KEEP.json.gz", "rt") as f:
+    with gzip.open(Path(d) / "bhav" / "K" / "KEEP.json.gz", "rt") as f:
         check(json.load(f)["closes"][0] == ["2024-01-01", 100.0], "per-stock file keeps the raw closes")
 
 print("0 failure(s)" if not fails else f"{fails} failure(s)")

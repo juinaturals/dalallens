@@ -1,8 +1,8 @@
 // Stage 1 tests: batch planning, adjusted bars, no-data and rate-limit handling, and resuming. Offline, with fake responses.
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { existsSync } from "node:fs";
 import { planBatch, barsFromChart, fetchOne, run, fileFor, DEFAULTS } from "../scripts/fetch_history.mjs";
 let fails = 0; const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
@@ -36,7 +36,6 @@ ok((await fetchOne("DOWN", async () => { throw new Error("network down"); })).st
 // 4. A run: saves good stocks, records no data, keeps errors queued, and resumes next time.
 const dir = await mkdtemp(join(tmpdir(), "hist-"));
 const symbols = ["^NSEI", "GOOD", "NONE", "DOWN", "LATER"];
-ok(fileFor("GOOD", dir) === join(dir, "G", "GOOD.json.gz") && fileFor("7UP", dir) === join(dir, "0-9", "7UP.json.gz") && fileFor("^NSEI", dir) === join(dir, "0-9", "IDX_NSEI.json.gz"), "history files are bucketed by their first letter or 0-9");
 const script = { "^NSEI": async () => resp(200, chart(400)), GOOD: async () => resp(200, chart(400)), NONE: async () => resp(404, {}), DOWN: async () => { throw new Error("x"); }, LATER: async () => resp(200, chart(400)) };
 const fakeFetch = (url) => {
   const key = decodeURIComponent(url.split("/chart/")[1].split("?")[0]).replace(".NS", "");
@@ -57,6 +56,18 @@ const dir2 = await mkdtemp(join(tmpdir(), "hist2-"));
 const sum3 = await run({ symbols: ["R1", "R2", "R3", "R4"], batch: 4, fetchFn: async () => resp(429, {}), dir: dir2, sleep: async () => {}, pauseMs: 0, maxRateLimits: 2, log: () => {} });
 ok(sum3.stoppedBy === "rate limits" && sum3.saved === 0 && sum3.remaining === 4, "repeated rate limits stop the run and leave the stocks queued");
 ok(DEFAULTS.batch === 150 && DEFAULTS.minBars === 300, "defaults match the plan");
+
+// 6. Folders by first letter, and the old flat files are still found until they are moved.
+{
+  const { fileFor: ff, existingFileFor: eff, legacyFileFor: lff } = await import("../scripts/fetch_history.mjs");
+  ok(ff("ITC", "history") === "history/I/ITC.json.gz", "ITC is written to folder I");
+  ok(ff("3MINDIA", "history") === "history/0-9/3MINDIA.json.gz", "digits are written to folder 0-9");
+  ok(ff("^NSEI", "history") === "history/I/IDX_NSEI.json.gz", "the Nifty index is written to folder I under its safe name");
+  const flatDir = await mkdtemp(join(tmpdir(), "flat-"));
+  await writeFile(lff("OLDONE", flatDir), gzipSync("{}"));
+  ok(eff("OLDONE", flatDir) === lff("OLDONE", flatDir), "an older flat file is still found");
+  ok(eff("NOTTHERE", flatDir) === null, "a missing stock gives null");
+}
 
 console.log(fails ? `${fails} FAILED` : "All history stage checks passed.");
 process.exit(fails ? 1 : 0);
