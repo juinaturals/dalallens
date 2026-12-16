@@ -486,3 +486,9 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 - **Holdings no longer vanish:** a holding whose saved price is empty used to drop out of My Analysis and the Plan. The price now comes from the live quote, then the saved price, then the analysed price.
 - **Test:** `python3 test/test_trim_rule.py http://localhost:PORT` runs against a running server. It fails if anything under the ceiling is trimmed or sold, or if an oversized holding is not trimmed.
 - Not verified here: live prices, and how the trims look on an iPhone.
+
+## Backtest guards
+
+The portfolio backtest now holds up to 20 stocks, buys only liquid stocks (median Rs 5 crore a day, price Rs 20 or more), stops new buys while the Nifty is below its 200-day average, and sells after a 25% fall from the highest close. These apply to the backtest only, not yet to the live Buy and Sell advice. They were chosen after seeing the same history, and delisted stocks are missing, so the figures are optimistic.
+
+Results depend heavily on luck of timing: starting the weekly decisions two trading days later changed the yearly return from 20.2% to 14.19% (checked 16 Dec 2026).
