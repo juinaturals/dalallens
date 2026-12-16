@@ -46,6 +46,8 @@
    <div class="tw"><table><tr><th style="text-align:left">Costs</th><th>Yearly return</th><th>Sharpe</th></tr>${(d.costSensitivity||[]).map(x=>`<tr><td style="text-align:left">${x.costMultiplier===0?"None":x.costMultiplier===1?"As assumed":"Double"}</td><td>${pc(x.cagrPct)}</td><td>${f2(x.sharpe)}</td></tr>`).join("")}</table></div>
    <h4>Last 10 trades</h4>
    <div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Bought</th><th>Sold</th><th>Rule</th><th>Return</th><th>Days</th></tr>${(d.recentTrades||[]).slice(-10).reverse().map(t=>`<tr><td style="text-align:left">${esc(t.sym)}</td><td>${esc(t.buyDate)}</td><td>${esc(t.sellDate)}</td><td>${esc(t.kind)}</td><td>${pc(t.ret)}</td><td>${t.days}</td></tr>`).join("")}</table></div>
+   ${(d.dataCheck?.warnings||[]).map(x=>`<p class="wn">${esc(x)}</p>`).join("")}
+   ${d.delistedIncluded?`<p class="d">${d.delistedIncluded} delisted companies are included. Selling them at the last price instead of half gives ${d.delistedAtLastPrice?.cagrPct}% a year.</p>`:""}
    <h4>Limits of this test</h4><ul class="d" style="padding-left:18px">${(d.caveats||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
    <p class="k">Generated ${esc(String(d.generated||"").slice(0,16).replace("T"," "))} UTC. Educational only, not investment advice.</p>
   </div>`;
