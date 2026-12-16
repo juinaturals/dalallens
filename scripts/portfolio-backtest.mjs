@@ -16,7 +16,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { existingFileFor, loadProgress } from "./fetch_history.mjs";
+import { existingFileFor, fileFor, legacyFileFor, loadProgress } from "./fetch_history.mjs";
 import { pathToFileURL } from "node:url";
 import "../public/engine.js";
 
@@ -261,11 +261,26 @@ async function loadAll() {
   }
   return stocks;
 }
+// Lists what is actually in history/, so a missing file shows up in the log instead of a bare message.
+async function historyReport() {
+  const { readdir } = await import("node:fs/promises");
+  const lines = [];
+  lines.push("history/ exists: " + existsSync("history"));
+  lines.push("history/progress.json exists: " + existsSync("history/progress.json"));
+  lines.push("Nifty tried: " + fileFor("^NSEI", "history") + " and " + legacyFileFor("^NSEI", "history"));
+  if (existsSync("history")) {
+    const top = await readdir("history");
+    lines.push("entries directly in history/: " + top.length + " (first: " + top.slice(0, 8).join(", ") + ")");
+    if (existsSync("history/I")) lines.push("entries in history/I/: " + (await readdir("history/I")).length);
+  }
+  return lines.join("\n");
+}
+
 async function main() {
   const nifty = await loadBars("^NSEI");
-  if (!nifty) throw new Error("no Nifty history in history/. Run the history fetch first.");
+  if (!nifty) throw new Error("no Nifty history in history/. Run the history fetch first.\n" + await historyReport());
   const stocks = await loadAll();
-  if (Object.keys(stocks).length < 20) throw new Error("too few stocks in history/ (" + Object.keys(stocks).length + "). Run the history fetch first.");
+  if (Object.keys(stocks).length < 20) throw new Error("too few stocks in history/ (" + Object.keys(stocks).length + "). Run the history fetch first.\n" + await historyReport());
   const result = analyse({ stocks, bench: { t: nifty.t, c: nifty.c } });
   result.generated = new Date().toISOString();
   result.stockCount = Object.keys(stocks).length;
