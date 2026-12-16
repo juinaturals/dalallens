@@ -5,7 +5,7 @@
 //                            and o, h, l are scaled by the same factor, so splits and bonus issues do not look like crashes.
 //   history/progress.json    done list, no-data reasons, last run summary. Stocks that fail with an error stay queued.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 
@@ -43,12 +43,28 @@ export function legacyFileFor(sym, dir = DIR) {
   return `${dir}/${safeName(sym)}.json.gz`;
 }
 
-// The file that exists for a symbol (sharded first, then the older flat location), or null.
+// The file that exists for a symbol, or null. Looks in the right folder first, then the older flat location, and
+// finally in every other letter folder, so a file that was put in the wrong folder (for example the Nifty index,
+// once saved under 0-9 instead of I) is still found instead of silently going missing.
 export function existingFileFor(sym, dir = DIR) {
   const a = fileFor(sym, dir);
   if (existsSync(a)) return a;
   const b = legacyFileFor(sym, dir);
-  return existsSync(b) ? b : null;
+  if (existsSync(b)) return b;
+  return findMisplaced(sym, dir);
+}
+
+// Any other folder directly inside `dir` that holds this symbol's file. Returns its path, or null.
+export function findMisplaced(sym, dir = DIR) {
+  const file = `${safeName(sym)}.json.gz`;
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+  for (const e of entries.sort((x, y) => (x.name < y.name ? -1 : 1))) {
+    if (!e.isDirectory() || e.name === "bhav") continue;
+    const f = `${dir}/${e.name}/${file}`;
+    if (existsSync(f)) return f;
+  }
+  return null;
 }
 
 // Yahoo chart response -> bars, with the adjusted close and the open, high and low scaled by the same factor.

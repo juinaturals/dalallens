@@ -16,7 +16,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { existingFileFor, fileFor, legacyFileFor, loadProgress } from "./fetch_history.mjs";
+import { existingFileFor, fileFor, findMisplaced, legacyFileFor, loadProgress } from "./fetch_history.mjs";
 import { pathToFileURL } from "node:url";
 import "../public/engine.js";
 
@@ -59,6 +59,10 @@ export function metrics(eq, dates, rf) {
     years: +years.toFixed(2),
   };
 }
+
+// The chart reading of a stock on a given bar does not depend on costs or on what the book holds, so it is worked out once
+// per input and reused by the cost-sensitivity reruns (analyse() runs the strategy four times). Same numbers, a quarter of the time.
+const READINGS = new WeakMap();
 
 // stocks: { SYM: { t:[unix seconds], o, h, l, c, v } } (each sorted, own history). bench: { t, c } for the Nifty.
 // Trading days are the Nifty's days. A stock acts only on a day it has a close.
@@ -129,14 +133,21 @@ export function runBacktest(input, options = {}) {
       const b = barOf[s][d]; if (b == null) continue;
       const prefix = (k) => ({ t: input.stocks[s].t.slice(0, k), o: input.stocks[s].o.slice(0, k), h: input.stocks[s].h.slice(0, k), l: input.stocks[s].l.slice(0, k), c: input.stocks[s].c.slice(0, k), v: input.stocks[s].v.slice(0, k) });
       if (b + 1 < o.warmup) continue;
-      const a = globalThis.Engine.analyse(prefix(b + 1));
-      if (!a || !a.ctx) continue;
-      const dirs = { W: a.ctx.dirs.W, M: a.ctx.dirs.M }, bear = (a.rev && a.rev.bear && a.rev.bear.grade) || "";
+      let memo = READINGS.get(input); if (!memo) READINGS.set(input, (memo = new Map()));
+      const key = s + ":" + b;
+      let rd = memo.get(key);
+      if (rd === undefined) {
+        const a = globalThis.Engine.analyse(prefix(b + 1));
+        rd = a && a.ctx ? { dirs: { W: a.ctx.dirs.W, M: a.ctx.dirs.M }, bear: (a.rev && a.rev.bear && a.rev.bear.grade) || "", ret6m: a.ret6m ?? -Infinity } : null;
+        memo.set(key, rd);
+      }
+      if (!rd) continue;
+      const dirs = rd.dirs, bear = rd.bear;
       const isHeld = pos.has(s);
       const k = decide({ held: isHeld, dirs, bear });
       counts[k]++;
       if (k === "SELL_ALL" || k === "TRIM") pending.push({ kind: k, sym: s });
-      if (k === "BUY") cands.push({ sym: s, ret6m: a.ret6m ?? -Infinity });
+      if (k === "BUY") cands.push({ sym: s, ret6m: rd.ret6m });
       if (isHeld) { const p = pos.get(s); p.peak = Math.max(p.peak, input.stocks[s].c[b]); }
     }
     cands.sort((x, y) => y.ret6m - x.ret6m || (x.sym < y.sym ? -1 : 1));
@@ -267,7 +278,8 @@ async function historyReport() {
   const lines = [];
   lines.push("history/ exists: " + existsSync("history"));
   lines.push("history/progress.json exists: " + existsSync("history/progress.json"));
-  lines.push("Nifty tried: " + fileFor("^NSEI", "history") + " and " + legacyFileFor("^NSEI", "history"));
+  lines.push("Nifty tried: " + fileFor("^NSEI", "history") + ", " + legacyFileFor("^NSEI", "history") + " and every other folder in history/");
+  lines.push("Nifty found in another folder: " + (findMisplaced("^NSEI", "history") || "no"));
   if (existsSync("history")) {
     const top = await readdir("history");
     lines.push("entries directly in history/: " + top.length + " (first: " + top.slice(0, 8).join(", ") + ")");
