@@ -3,12 +3,12 @@ import vm from "node:vm";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, "../public/mx2.js"), "utf8");
+const src = readFileSync(join(here, "../public/myx.js"), "utf8"); // My Analysis lives in myx.js (mx2.js was a duplicate, now removed)
 const store = {};
 const el = () => ({ classList: { contains: () => false }, style: {}, appendChild() {}, prepend() {}, append() {}, setAttribute() {}, querySelector: () => null, dataset: {}, click() {}, addEventListener() {}, innerHTML: "", textContent: "", hidden: false });
 const doc = { head: { appendChild() {} }, body: { appendChild() {} }, getElementById: () => null, createElement: () => el(), addEventListener() {} };
 const ctx = {
-  console, JSON, Math, Date, Object, Array, Number, String, Set, Map, isFinite, Promise,
+  setInterval: () => 0, setTimeout: () => 0, clearInterval() {}, clearTimeout() {}, console, JSON, Math, Date, Object, Array, Number, String, Set, Map, isFinite, Promise,
   localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => (store[k] = String(v)) },
   document: doc, window: {}, URL: { createObjectURL: () => "x" }, Blob: class {},
   tab: "Pulse", H: [], render: () => {}, esc: (s) => String(s), f: (v) => v,
@@ -131,7 +131,7 @@ check(P.ageDays(undefined, Date.now()) === null, "missing fundamentals date give
 
 // ---- contract: every engine function mx2.js uses must exist in myx.js ----
 const myx = readFileSync(join(here, "../public/myx.js"), "utf8");
-const mx2src = readFileSync(join(here, "../public/mx2.js"), "utf8");
+const mx2src = readFileSync(join(here, "../public/myx.js"), "utf8").split("/* ---- My Analysis extras (mx2) ---- */")[1] || "";
 const hook = myx.match(/window\.mxInternals=\{([^}]*)\}/);
 const exposed = hook ? hook[1].split(",").map((t) => t.trim().split(":")[0]) : [];
 const used = [...new Set([...mx2src.matchAll(/(?:m|eng\(\))\.([a-zA-Z]+)\(/g)].map((x) => x[1]))];
