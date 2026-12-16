@@ -53,6 +53,8 @@ DAILY_COLS = [
     "lq",    # latest quarter end found in the quarterly tier
     "pd",    # date of the last price bar
     "up",    # upside to the mean analyst target, %, computed from the day's price
+    "vx",    # last day's volume / average of the 20 days before
+    "tr",    # turnaround: 1 higher low after a downtrend, 2 also above the last swing high, 0 neither
 ]
 COL = {c: i for i, c in enumerate(DAILY_COLS)}
 

@@ -65,6 +65,20 @@ def field(df, name, tk):
         return None
 
 
+def turn_stage(c, h, l, span=5):
+    """1 = a higher low after falling highs; 2 = also closing above the last swing high; 0 = neither."""
+    hs, ls = [float(x) for x in h.iloc[-130:]], [float(x) for x in l.iloc[-130:]]
+    def pivots(a, pick):
+        return [a[i] for i in range(span, len(a) - span) if a[i] == pick(a[i - span:i + span + 1]) and a[i] != a[i - 1]]
+    top, low = pivots(hs, max), pivots(ls, min)
+    if len(top) < 2 or len(low) < 2:
+        return 0
+    fell = top[-1] < top[-2] or (len(top) > 2 and top[-2] < top[-3])
+    if not (fell and low[-1] > low[-2] and min(ls[-span:]) > low[-2]):
+        return 0
+    return 2 if float(c.iloc[-1]) > top[-1] else 1
+
+
 def price_stats(c, h, l, v):
     """Everything computable from a price history. c, h, l, v are pandas Series on the same dates."""
     if c is None or len(c) < 2:
@@ -89,6 +103,12 @@ def price_stats(c, h, l, v):
         sd = float(c.iloc[-121:].pct_change().iloc[1:].std(ddof=0))
         if sd > 0:
             out["sm"] = num((px / float(c.iloc[-127]) - 1) / sd, 2)
+    if h is not None and l is not None and n >= 130:
+        out["tr"] = turn_stage(c, h, l)
+    if v is not None and len(v) >= 21:
+        base = float(v.iloc[-21:-1].mean())
+        if base > 0:
+            out["vx"] = num(float(v.iloc[-1]) / base, 1)
     if v is not None and len(v) >= 20:
         v = v.reindex(c.index).fillna(0)
         out["vol"] = int(v.iloc[-20:].mean())
