@@ -492,3 +492,15 @@ Checks each data endpoint the portal uses (prices, Nifty, macro, stock history, 
 The portfolio backtest now holds up to 20 stocks, buys only liquid stocks (median Rs 5 crore a day, price Rs 20 or more), stops new buys while the Nifty is below its 200-day average, and sells after a 25% fall from the highest close. These apply to the backtest only, not yet to the live Buy and Sell advice. They were chosen after seeing the same history, and delisted stocks are missing, so the figures are optimistic.
 
 Results depend heavily on luck of timing: starting the weekly decisions two trading days later changed the yearly return from 20.2% to 14.19% (checked 16 Dec 2026).
+
+## Live buy guards and ranking (16 Dec 2026)
+
+`public/guards.js` blocks live Top up and new-money buys when the Nifty is below its 200-day average, the price is under Rs 20, or average traded value is under Rs 5 crore (20-day average live, 60-day median in the backtest). The 25% stop and the steadiest-first ranking are in the backtest only.
+
+Backtest, five weekly starting days: yearly return 18.4% to 27.9%, middle 22.5% (old ranking: 14.2% to 23.3%, middle 20.2%). Still missing: delisted stocks, because history/bhav holds closing prices only.
+
+## Steadiest ranking, fall warnings and delisted stocks (16 Dec 2026)
+
+- Live new-money ideas are ordered steadiest first once the daily update has written the new `sm` column. They still need a company score of 60 or more, which the backtest does not use.
+- The portfolio calls card warns when a holding is 25% or more below its highest close since the oldest share still held was bought. It needs an imported tradebook. It is a warning, not a sell order.
+- Delisted stocks enter the backtest only after **Actions > bhav-universe** has been run again (it now saves open, high, low and volume), followed by the portfolio backtest. Expect the return to change.
