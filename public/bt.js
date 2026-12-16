@@ -48,6 +48,7 @@
    <div class="tw"><table><tr><th style="text-align:left">Stock</th><th>Bought</th><th>Sold</th><th>Rule</th><th>Return</th><th>Days</th></tr>${(d.recentTrades||[]).slice(-10).reverse().map(t=>`<tr><td style="text-align:left">${esc(t.sym)}</td><td>${esc(t.buyDate)}</td><td>${esc(t.sellDate)}</td><td>${esc(t.kind)}</td><td>${pc(t.ret)}</td><td>${t.days}</td></tr>`).join("")}</table></div>
    ${(d.dataCheck?.warnings||[]).map(x=>`<p class="wn">${esc(x)}</p>`).join("")}
    ${d.delistedIncluded?`<p class="d">${d.delistedIncluded} delisted companies are included. Selling them at the last price instead of half gives ${d.delistedAtLastPrice?.cagrPct}% a year.</p>`:""}
+   <p><a href="/tracker.html">Call tracker: how these rules do from now on</a></p>
    <h4>Limits of this test</h4><ul class="d" style="padding-left:18px">${(d.caveats||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
    <p class="k">Generated ${esc(String(d.generated||"").slice(0,16).replace("T"," "))} UTC. Educational only, not investment advice.</p>
   </div>`;

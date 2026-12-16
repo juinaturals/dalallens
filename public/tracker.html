@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DalalLens call tracker</title>
+<style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:820px;margin:auto;padding:16px}table{border-collapse:collapse;width:100%}td,th{padding:5px 8px;border-bottom:1px solid #8884;text-align:right}td:first-child,th:first-child{text-align:left}div{overflow-x:auto}</style>
+<p><a href="/">Back to DalalLens</a></p><h2>Call tracker</h2><div id="o">Loading…</div>
+<script>
+const e=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const avg=(a,k)=>a.length?(a.reduce((x,y)=>x+y[k],0)/a.length).toFixed(2)+"%":"–";
+const table=(a,sold)=>a.length?`<div><table><tr><th>Stock</th><th>Called</th>${sold?"<th>Sold</th>":""}<th>Return</th><th>Nifty</th></tr>${a.map(p=>`<tr><td>${e(p.sym)}${p.isNew?" (new)":""}</td><td>${e(p.date)}</td>${sold?`<td>${e(p.sold)}</td>`:""}<td>${p.ret}%</td><td>${p.nifty}%</td></tr>`).join("")}</table></div>`:"<p>None yet.</p>";
+const book=(d,name)=>{const all=[...d.open,...d.closed];return`<h2>${name}</h2><p>Recording since ${e(d.started)}, last updated ${e(d.lastRun)}.${d.buyingAllowed?"":" New buying is paused: the Nifty is below its 200-day average."}${d.unchecked?` ${d.unchecked} holding(s) could not be checked.`:""}</p>
+<p><b>Average per call: ${avg(all,"ret")}</b>, against ${avg(all,"nifty")} for the Nifty over the same dates (${all.length} calls).</p>
+<h3>Open (${d.open.length})</h3>${table(d.open)}<h3>Sold (${d.closed.length})</h3>${table(d.closed,true)}`};
+fetch("/tracker.json",{cache:"no-store"}).then(r=>r.json()).then(d=>{
+document.getElementById("o").innerHTML=book(d,"Price rules only")+(d.quality?book(d.quality,"Price rules with quality filter (company score 60 or more)"):"")+"<p>Calls are recorded at the closing price on the day of the run, less 0.5% costs. Trims are not tracked, and dividends are reflected in adjusted prices. A few months of results is too little to judge the rules. This is a test record, not advice.</p>"}).catch(()=>{document.getElementById("o").textContent="No record yet. Run Actions > Call tracker once."});
+</script>
