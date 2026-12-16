@@ -51,6 +51,16 @@ def parse_bars(text: str) -> dict:
     return out
 
 
+def parse_isin(text: str) -> dict:
+    """{symbol: ISIN} for EQ rows, both layouts."""
+    out = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        new = "TckrSymb" in r
+        if (r.get("SctySrs" if new else "SERIES") or "").strip() == "EQ" and (r.get("ISIN") or "").strip():
+            out[r["TckrSymb" if new else "SYMBOL"].strip()] = r["ISIN"].strip()
+    return out
+
+
 def day_text(data: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         return z.read(z.namelist()[0]).decode("utf-8", "replace")
@@ -77,7 +87,7 @@ def fetch_day(session, d: dt.date):
     return r.content
 
 
-def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5, bars: dict = None):
+def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5, bars: dict = None, isins: dict = None):
     """Returns ({symbol: {date: close}}, [failed days])."""
     series, failed = {}, []
     d = start
@@ -86,6 +96,8 @@ def build(start: dt.date, end: dt.date, fetch, pause: float = 0.5, bars: dict = 
             try:
                 data = fetch(d)
                 if data:
+                    if isins is not None:
+                        isins.update(parse_isin(day_text(data)))
                     if bars is not None:
                         for sym, row in parse_bars(day_text(data)).items():
                             bars.setdefault(sym, {})[d.isoformat()] = row
@@ -107,7 +119,7 @@ def shard_of(name: str) -> str:
     return "0-9" if c.isdigit() else "_"
 
 
-def write_outputs(series: dict, end: dt.date, out_dir: Path, bars: dict = None):
+def write_outputs(series: dict, end: dt.date, out_dir: Path, bars: dict = None, isins: dict = None):
     (out_dir / "bhav").mkdir(parents=True, exist_ok=True)
     index = {}
     cutoff = (end - dt.timedelta(days=DELIST_GAP_DAYS)).isoformat()
@@ -124,7 +136,7 @@ def write_outputs(series: dict, end: dt.date, out_dir: Path, bars: dict = None):
                 rec["bars"] = [[d] + bars[sym][d] for d in ds if d in bars[sym]]
             json.dump(rec, f)
         index[sym] = {"first": ds[0], "last": ds[-1], "days": len(ds), "delisted": ds[-1] < cutoff,
-                      "possibleCorporateAction": flags}
+                      "possibleCorporateAction": flags, "isin": (isins or {}).get(sym, "")}
     (out_dir / "bhav_index.json").write_text(json.dumps({
         "end": end.isoformat(), "symbols": len(index),
         "delisted": sum(1 for v in index.values() if v["delisted"]),
@@ -137,8 +149,8 @@ if __name__ == "__main__":
     start = dt.date.fromisoformat(sys.argv[1]); end = dt.date.fromisoformat(sys.argv[2])
     out = Path("history")
     session = make_session()
-    bars = {}
-    series, failed = build(start, end, lambda d: fetch_day(session, d), bars=bars)
-    index = write_outputs(series, end, out, bars)
+    bars, isins = {}, {}
+    series, failed = build(start, end, lambda d: fetch_day(session, d), bars=bars, isins=isins)
+    index = write_outputs(series, end, out, bars, isins)
     print(f"{len(index)} symbols, {sum(1 for v in index.values() if v['delisted'])} delisted, "
           f"{len(failed)} days failed: {failed[:20]}")

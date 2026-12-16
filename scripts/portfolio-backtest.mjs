@@ -33,6 +33,7 @@ export const DEFAULTS = {
   minPrice: 20,           // buy only at Rs 20 or more
   marketFilter: true,     // no new buys while the Nifty is below its 200-day average
   rankBy: "smooth",       // buy the steadiest risers first (six-month return divided by daily volatility)
+  delistHaircut: 0.5,     // share of the last price lost when a holding delists
   stopPct: 25,            // sell all when the close is this far below the highest close since buying
 };
 
@@ -190,7 +191,7 @@ export function runBacktest(input, options = {}) {
     for (const [s, p] of pos) {
       const S = input.stocks[s];
       if (!S.delisted || day(S.t.at(-1)) >= dates[d]) continue;
-      const px = S.c.at(-1) * 0.5;
+      const px = S.c.at(-1) * (1 - o.delistHaircut);
       cash += p.shares * px * (1 - sellCost);
       trades.push({ sym: s, buyDate: dates[p.buyDay], sellDate: dates[d], kind: "DELISTED", ret: +(((px * (1 - sellCost)) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: d - p.buyDay });
       pos.delete(s);
@@ -276,7 +277,7 @@ export function analyse(input, options = {}) {
       "Decisions are weekly (every five trading days) and trades are carried out at the next decision day's close, so results will differ from daily trading.",
       "Trims and sells follow the rules, not a judgement of news or results. Real costs, taxes and slippage vary.",
       "The guards (liquidity, price floor, market filter, stop) were added after seeing the earlier result on this same history, so treat the improvement as optimistic.",
-      "Across five weekly starting days (checked 16 Dec 2026) the yearly return ranged from 18.4% to 27.9%, middle value 22.5%. Five rule variants were tried on this history, so expect less in future.",
+      "The yearly return depends on which day the weekly decisions fall, and several rule variants were tried on this history. Expect less in future.",
       "Past results do not predict future results. Use this to see how the rules behaved, not as a forecast.",
     ],
   };
@@ -299,36 +300,58 @@ async function bars(sym) {
   }
   return null;
 }
-// Raw exchange prices are not adjusted. A large overnight gap that matches a common split or bonus ratio is treated
-// as one, and all earlier prices are scaled. This is a heuristic: unusual ratios are missed.
-const RATIOS = [1 / 10, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3, 2, 5, 10];
-export function adjustBars(rows) {
+// Raw exchange prices are not adjusted. An overnight fall that matches a split or bonus ratio is scaled out. Any
+// overnight rise above 35% is scaled out too (consolidations, relistings), so no unexplained jump earns money.
+// Other falls are kept as real losses.
+const RATIOS = [1 / 10, 1 / 5, 1 / 4, 1 / 3, 2 / 5, 1 / 2, 3 / 5, 2 / 3];
+export function adjustBars(rows, tally = { adjusted: 0 }) {
   const out = { t: [], o: [], h: [], l: [], c: [], v: [] };
   let f = 1;
   for (let i = rows.length - 1; i >= 0; i--) {
     const [d, o, h, l, c, v] = rows[i];
     out.t.push(Date.parse(d) / 1000); out.o.push(o * f); out.h.push(h * f); out.l.push(l * f); out.c.push(c * f); out.v.push(v / f);
-    if (i > 0) { const gap = o / rows[i - 1][4]; if (Math.abs(gap - 1) > 0.25) { const r = RATIOS.find((x) => Math.abs(gap / x - 1) < 0.06); if (r) f *= r; } }
+    if (i > 0) {
+      const gap = o / rows[i - 1][4];
+      const r = gap > 1.35 ? gap : gap < 0.75 ? RATIOS.find((x) => Math.abs(gap / x - 1) < 0.06) : null;
+      if (r) { f *= r; tally.adjusted++; }
+    }
   }
   for (const k of Object.keys(out)) out[k].reverse();
   return out;
 }
-// Delisted stocks from Stage 2. Needs the open, high, low and volume that bhav_universe.py now saves.
-async function loadDelisted(stocks) {
-  let n = 0, index = {};
-  try { index = JSON.parse(await readFile("history/bhav_index.json", "utf8")).index; } catch { return 0; }
-  for (const [sym, info] of Object.entries(index)) {
-    if (!info.delisted || stocks[sym]) continue;
-    const safe = sym.replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
-    const first = safe[0].toUpperCase(), dir = /[A-Z]/.test(first) ? first : /\d/.test(first) ? "0-9" : "_";
-    const file = `history/bhav/${dir}/${safe}.json.gz`, flat = `history/bhav/${safe}.json.gz`;
-    const found = existsSync(file) ? file : existsSync(flat) ? flat : null;
-    if (!found) continue;
-    const rows = JSON.parse(gunzipSync(await readFile(found)).toString()).bars;
-    if (!rows || rows.length <= DEFAULTS.warmup + 50) continue;
-    stocks[sym] = { ...adjustBars(rows), delisted: true }; n++;
+// Company shares have ISINs starting INE (funds and ETFs start INF). The first nine characters stay the same
+// through a rename or a face-value split, so they identify the company.
+export const companyKey = (isin) => (/^INE/.test(isin || "") ? isin.slice(0, 9) : "");
+const safeName = (sym) => sym.replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
+export async function loadDelisted(stocks, root = "history") {
+  const info = { added: 0, adjusted: 0, renamed: 0, funds: 0, needsRefetch: false };
+  let index = {};
+  try { index = JSON.parse(await readFile(`${root}/bhav_index.json`, "utf8")).index; } catch { return info; }
+  if (!Object.values(index).some((x) => x.isin)) { info.needsRefetch = true; return info; }
+  const groups = new Map();
+  for (const [sym, x] of Object.entries(index)) {
+    const key = companyKey(x.isin);
+    if (!key) { if (x.delisted) info.funds++; continue; }
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push([sym, x]);
   }
-  return n;
+  for (const list of groups.values()) {
+    // still listed under any of its names: not a delisted company
+    if (list.some(([sym, x]) => !x.delisted || stocks[sym])) { info.renamed += list.filter(([, x]) => x.delisted).length; continue; }
+    const byDay = new Map();
+    list.sort((a, b) => a[1].last.localeCompare(b[1].last));
+    for (const [sym] of list) {
+      const n = safeName(sym), c = n[0].toUpperCase(), dir = /[A-Z]/.test(c) ? c : /[0-9]/.test(c) ? "0-9" : "_";
+      const file = `${root}/bhav/${dir}/${n}.json.gz`;
+      if (!existsSync(file)) continue;
+      for (const row of JSON.parse(gunzipSync(await readFile(file)).toString()).bars || []) byDay.set(row[0], row);
+    }
+    const rows = [...byDay.values()].sort((a, b) => a[0].localeCompare(b[0]));
+    info.renamed += list.length - 1;
+    if (rows.length <= DEFAULTS.warmup + 50) continue;
+    stocks[list.at(-1)[0]] = { ...adjustBars(rows, info), delisted: true }; info.added++;
+  }
+  return info;
 }
 
 // Reads the history saved by scripts/fetch_history.mjs (Stage 1). Nothing is fetched live here.
@@ -368,16 +391,20 @@ async function main() {
   if (!nifty) throw new Error("no Nifty history in history/. Run the history fetch first.\n" + await historyReport());
   const stocks = await loadAll();
   if (Object.keys(stocks).length < 20) throw new Error("too few stocks in history/ (" + Object.keys(stocks).length + "). Run the history fetch first.\n" + await historyReport());
-  const delisted = await loadDelisted(stocks);
+  const dl = await loadDelisted(stocks), delisted = dl.added;
   const result = analyse({ stocks, bench: { t: nifty.t, c: nifty.c } });
   result.generated = new Date().toISOString();
   result.stockCount = Object.keys(stocks).length;
   result.delistedIncluded = delisted;
-  if (delisted) result.caveats[1] = delisted + " delisted stocks are included, from raw exchange files. Splits are adjusted by a heuristic, and a delisted holding is sold at half its last price.";
+  result.dataCheck = { ...dl, warnings: [] };
+  if (dl.needsRefetch) result.dataCheck.warnings.push("Delisted stocks are left out: run the bhav-universe workflow again so that company IDs are saved.");
+  if (result.equalWeightHold && result.equalWeightHold.cagrPct > 35) result.dataCheck.warnings.push("Equal-weight hold is above 35% a year, which points to bad prices. Do not rely on these figures.");
+  if (delisted) result.delistedAtLastPrice = runBacktest({ stocks, bench: { t: nifty.t, c: nifty.c } }, { delistHaircut: 0 }).summary;
+  if (delisted) result.caveats[1] = delisted + " delisted stocks are included, from raw exchange files. Splits are estimated from price gaps, unexplained jumps upward are removed, and a delisted or merged holding is sold at half its last price.";
   result.universe = {
     source: "history/ folder, filled by the Stage 1 fetch (every listed NSE stock that returned at least 10 years of prices)",
     stocksTested: Object.keys(stocks).length,
-    caveat: "Today's listings only. Delisted and collapsed stocks are missing, which biases results upward. Stage 2 (bhav_universe.py) provides the delisted stocks.",
+    caveat: delisted ? "Today's listings plus delisted companies from exchange files. Mergers count as delistings, which understates them." : "Today's listings only. Delisted companies are missing, which biases results upward.",
   };
   await writeFile("public/portfolio-backtest.json", JSON.stringify(result));
   console.log("Portfolio backtest written:", result.stockCount, "stocks,", result.period.from, "to", result.period.to);
