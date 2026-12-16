@@ -26,6 +26,7 @@
   return`<div class="card" id="btcard">
    <h3>Portfolio backtest: Buy, Hold, Trim and Exit rules</h3>
    <p class="d">${esc(String(d.stockCount||""))} stocks, ${esc(d.period?.from||"")} to ${esc(d.period?.to||"")} (${f1(d.period?.years)} years). Costs assumed: ${c.buyBps??"–"} basis points to buy, ${c.sellBps??"–"} to sell. Decisions are weekly and use only past prices. Each trade is carried out at the next decision day's close.</p>
+   ${a.guards?`<p class="d">Holds up to ${a.maxPositions} stocks. Guards: buys need ₹${f1(a.guards.minTradedValue/1e7)} crore traded a day (60-day median) and a price of ₹${a.guards.minPrice} or more${a.guards.marketFilter?"; no new buys while the Nifty is below its 200-day average":""}${a.guards.stopPct?`; sell all after a ${a.guards.stopPct}% fall from the highest close since buying`:""}.</p>`:""}
    <div class="callout ${(s.cagrPct??0)>(n.cagrPct??0)?"":"warn"}" style="margin:8px 0">${esc(verdict(d))}</div>
    <div class="tw"><table><tr><th style="text-align:left">Measure</th><th>Rules</th><th>Nifty</th><th>Equal-weight hold</th></tr>
     ${row("Yearly return (CAGR)",s.cagrPct,n.cagrPct,e.cagrPct)}
@@ -37,7 +38,7 @@
    <h4>Trades and rule activity</h4>
    <p class="d">${s.count??"–"} trades · win rate ${f1(s.winRatePct)}% · average return per trade ${pc(s.avgReturnPct)} · average holding ${s.avgDays??"–"} days · invested ${f1(s.exposurePct)}% of the time · most positions open at once ${s.maxConcurrent??"–"}.</p>
    <p class="d">Decisions: buy signals ${rc.BUY??0}, sell-all signals ${rc.SELL_ALL??0}, trim signals ${rc.TRIM??0}, hold ${rc.HOLD??0}, no action ${rc.NONE??0}.</p>
-   <h4>Does it hold up? (nothing was tuned)</h4>
+   <h4>Does it hold up in both periods?</h4>
    <div class="tw"><table><tr><th style="text-align:left">Period</th><th>Yearly return</th><th>Sharpe</th><th>Worst fall</th></tr>
     <tr><td style="text-align:left">First 60% of the test</td><td>${pc(sp.first60?.cagrPct)}</td><td>${f2(sp.first60?.sharpe)}</td><td>${pc(sp.first60?.maxDrawdownPct)}</td></tr>
     <tr><td style="text-align:left">Last 40% of the test</td><td>${pc(sp.last40?.cagrPct)}</td><td>${f2(sp.last40?.sharpe)}</td><td>${pc(sp.last40?.maxDrawdownPct)}</td></tr></table></div>
