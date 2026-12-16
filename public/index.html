@@ -144,8 +144,6 @@ return `<div class="card tw"><table><tr><th>Sector</th><th>Stocks</th><th>Avg sc
 
 const ML=["","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],ql=d=>ML[+d.slice(5,7)]+" "+d.slice(2,4);
 const ema=(a,n)=>{const k=2/(n+1);let e=a[0];return a.map((v,i)=>i?e=v*k+e*(1-k):e)};
-function rsiS(c,n=14){const o=new Array(c.length).fill(null);if(c.length<=n)return o;let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];d>0?g+=d:l-=d}g/=n;l/=n;o[n]=l?100-100/(1+g/l):100;for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n;o[i]=l?100-100/(1+g/l):100}return o}
-function macdS(c){const a=ema(c,12),b=ema(c,26),m=a.map((v,i)=>v-b[i]),s=ema(m,9);return{m,s,h:m.map((v,i)=>v-s[i])}}
 function levels(c,p){const piv=[];for(let i=5;i<c.length-5;i++){const w=c.slice(i-5,i+6),m=c[i];if(m==Math.max(...w)||m==Math.min(...w))piv.push(m)}const cl=[];piv.sort((a,b)=>a-b).forEach(v=>{const g=cl.find(x=>Math.abs(x.v/v-1)<.02);if(g){g.v=(g.v*g.n+v)/(g.n+1);g.n++}else cl.push({v,n:1})});
 return{res:cl.filter(x=>x.v>p*1.005).sort((a,b)=>a.v-b.v).slice(0,2),sup:cl.filter(x=>x.v<p*.995).sort((a,b)=>b.v-a.v).slice(0,2)}}
 function trend(s){const h=s.hist,c=h.c,n=c.length,seg=c.slice(-120),m=seg.length,xm=(m-1)/2,ym=seg.reduce((p,q)=>p+q,0)/m;let sxy=0,sxx=0;seg.forEach((y,i)=>{sxy+=(i-xm)*(y-ym);sxx+=(i-xm)**2});
@@ -287,12 +285,9 @@ return`<p class="d">Direction is guessed from headline words. The % beside a sto
 function picker(){CUR=CUR||H[0]?.s||D.stocks[0]?.symbol||"RELIANCE";return`<div class="card row"><label>NSE symbol<input value="${esc(CUR)}" style="width:150px" onchange="CUR=this.value.trim().toUpperCase();render()"></label></div>`}
 function charts(){const h=picker(),s=need(CUR);if(!s||s.err)return h+`<div class="card">${s?"No data for this symbol.":"Loading…"}</div>`;const t=stat(s),m=t.rg(21),q=t.rg(63);
 return h+`<div class="card"><div id="cv" style="height:360px"></div><p class="d">Green/red candles: each day's move. Orange line: 50-day average. Blue: 200-day average. Bars: volume.</p></div><div class="card"><h3>In simple words</h3><p>${t.p>t.d200?"Long-term trend is <b class='up'>up</b>":"Long-term trend is <b class='dn'>down</b>"}; short-term price is ${t.p>t.d50?"above":"below"} its 50-day average. RSI ${f(s.rsi)} means ${s.rsi>70?"buyers are stretched, a dip is common":s.rsi<30?"heavily sold, a bounce is possible":"neither overheated nor washed out"}. Support (recent floor) ₹${f(t.sup,1)}, resistance (ceiling) ₹${f(t.resi,1)}.</p><h3>Likely range, not a forecast of direction</h3><p>1 month: ₹${f(m[0])} – ₹${f(m[1])}<br>3 months: ₹${f(q[0])} – ₹${f(q[1])}</p><p class="d">From past volatility: roughly 2 times in 3 the price stays inside, if conditions stay similar.</p></div>`}
-async function draw(){const s=C[CUR];if(!s||s.err)return;if(!window.LightweightCharts)await lib("https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js");const el=$("cv");if(!el||el.firstChild)return;
-const h=s.hist,ch=LightweightCharts.createChart(el,{autoSize:true,layout:{background:{color:"transparent"},textColor:"#888"},grid:{vertLines:{visible:false},horzLines:{color:"#8883"}}}),T=h.t.map(x=>new Date((x+19800)*1000).toISOString().slice(0,10));
-const k=ch.addCandlestickSeries();k.setData(h.c.map((c,i)=>({time:T[i],open:h.o?.[i]??c,high:h.h?.[i]??c,low:h.l?.[i]??c,close:c})));
-const v=ch.addHistogramSeries({priceScaleId:"v",color:"#8886"});v.setData(h.v.map((x,i)=>({time:T[i],value:x})));ch.priceScale("v").applyOptions({scaleMargins:{top:0.8,bottom:0}});
-for(const[a,col]of[[h.d50,"#e0a847"],[h.d200,"#4a90e2"]])ch.addLineSeries({color:col,lineWidth:1}).setData(a.map((x,i)=>x==null?{time:T[i]}:{time:T[i],value:x}));
-const t=stat(s);for(const[title,price]of[["Support",t.sup],["Resistance",t.resi],["Stop",t.stop]])k.createPriceLine({price,title,color:"#888",lineStyle:2});ch.timeScale().fitContent()}
+async function draw(){const s=C[CUR];if(!s||s.err)return;const el=$("cv");if(!el||el.firstChild)return;const h=s.hist,t=stat(s);el.style.height="auto";
+if(!window.DLChart){el.innerHTML='<p class="d">Chart module not loaded.</p>';return}
+DLChart.mount(el,{t:h.t,o:h.o||h.c,h:h.h||h.c,l:h.l||h.c,c:h.c,v:h.v},{tf:"D",tfChips:true,height:360,lines:[{price:t.sup,title:"Support",color:"#888",style:2},{price:t.resi,title:"Resistance",color:"#888",style:2},{price:t.stop,title:"Stop",color:"#888",style:2}],overlays:{sma50:true,sma200:true,vol:true}}).catch(()=>{el.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
 function results(){const h=picker(),s=need(CUR);if(!s||s.err||!s.fin?.q?.length)return h+`<div class="card">${s?"Quarterly results are not available from the data source.":"Loading…"}</div>`;const q=s.fin.q,g=(i,k)=>i>=4&&q[i-4][k]>0?pc((q[i][k]/q[i-4][k]-1)*100):"–";
 return h+`<div class="card tw"><h3>${esc(s.name)}: quarterly results (₹ crore)</h3><table><tr><th>Quarter</th><th>Sales</th><th>YoY</th><th>Op. profit</th><th>Net profit</th><th>YoY</th><th>EPS</th></tr>${q.map((x,i)=>`<tr><td>${esc(x.d)}</td><td>${f(x.rev)}</td><td>${g(i,"rev")}</td><td>${f(x.op)}</td><td>${f(x.ni)}</td><td>${g(i,"ni")}</td><td>${f(x.eps,2)}</td></tr>`).reverse().join("")}</table></div>${s.review?`<div class="card"><h3>Verdict: ${s.review.verdict}</h3>${s.review.good.map(x=>`<p class="up">✓ ${esc(x)}</p>`).join("")}${s.review.bad.map(x=>`<p class="dn">✗ ${esc(x)}</p>`).join("")}</div>`:""}`}
 
@@ -896,31 +891,19 @@ function pivots(a,tf){const s=a.tf[tf==="M"?"M":"D"].series;if(!s)return null;
  const H=Math.max(...ix.map(i=>s.h[i])),L=Math.min(...ix.map(i=>s.l[i])),C=s.c[ix.at(-1)],P=(H+L+C)/3;
  return{from:{D:"last week",W:"last month",M:"last year"}[tf],L:[["R2",P+H-L],["R1",2*P-L],["Pivot",P],["S1",2*P-H],["S2",P-H+L]]}}
 
-function chartSVG(a,tf,width){const s=a.tf[tf].series;if(!s)return'<p class="d">Not enough history for this chart.</p>';
- const n=Math.min(s.c.length,width<500?60:110),o=s.c.length-n,W=width,H=420,R=78,PH=330,cut=x=>x.slice(o);
- const h=cut(s.h),l=cut(s.l),c=cut(s.c),op=cut(s.o),v=cut(s.v),t=cut(s.t),last=c[n-1],lines=[];
- const pv=pivots(a,tf),p=a.plan.bull,lv=a.tf[tf].lev;
- if(SP.on.pivot&&pv)pv.L.forEach(([k,y])=>lines.push([y,k,"var(--wn)","5 4"]));
- if(SP.on.plan)lines.push([p.trigger,"Buy","var(--up)",""],[p.stop,"Stop","var(--dn)",""],[p.t1,"Target","var(--ac)",""]);
- if(SP.on.zone)lv.sup.concat(lv.res).forEach(x=>lines.push([x.p,x.p<last?"Support":"Resist","var(--mu)","2 3"]));
- let lo=Math.min(...l),hi=Math.max(...h);const span=hi-lo||1,seen=lines.filter(x=>x[0]>lo-span*.35&&x[0]<hi+span*.35);
- lo=Math.min(lo,...seen.map(x=>x[0]));hi=Math.max(hi,...seen.map(x=>x[0]));
- const X=i=>4+(i+.5)*(W-R-8)/n,Y=q=>10+(hi-q)/(hi-lo||1)*(PH-20),bw=Math.max(1.5,(W-R-8)/n*.65),vm=Math.max(...v)||1;
- let g=c.map((q,i)=>{const col=q>=op[i]?"var(--up)":"var(--dn)";return`<path d="M${X(i)} ${Y(h[i])}V${Y(l[i])}" stroke="${col}"/><rect x="${X(i)-bw/2}" y="${Y(Math.max(q,op[i]))}" width="${bw}" height="${Math.max(1,Math.abs(Y(q)-Y(op[i])))}" fill="${col}"/><rect x="${X(i)-bw/2}" y="${H-18-v[i]/vm*60}" width="${bw}" height="${v[i]/vm*60}" fill="${col}" opacity=".4"/>`}).join("");
- if(SP.on.avg)s.ma.forEach((m,j)=>{const pts=cut(m).map((q,i)=>q!=null&&q>=lo&&q<=hi?X(i)+","+Y(q):null).filter(Boolean).join(" ");g+=`<polyline points="${pts}" fill="none" stroke="${["#3b82f6","#a855f7","#8b8f98"][j]}" stroke-width="1.5"/>`});
- const sw=Engine._t.swings(h,l,5),mark=(a,up)=>a.slice(-4).map(x=>`<text x="${X(x.i)}" y="${Y(x.p)+(up?-5:13)}" text-anchor="middle" font-size="10" fill="var(--tx)">${up?"▼":"▲"} ${f(x.p)}</text>`).join("");
- g+=mark(sw.hi,1)+mark(sw.lo,0);
- let py=-20;seen.sort((a,b)=>b[0]-a[0]).forEach(([q,k,col,dash])=>{py=Math.max(Y(q)+3,py+11);g+=`<path d="M0 ${Y(q)}H${W-R}" stroke="${col}" stroke-dasharray="${dash}" fill="none"/><text x="${W-R+3}" y="${py}" font-size="10" fill="${col}">${k} ${f(q)}</text>`});
- const dt=i=>new Date(t[i]*1000).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"2-digit"});
- g+=[0,n>>1,n-1].map((i,j)=>`<text x="${X(i)}" y="${H-4}" font-size="10" fill="var(--mu)" text-anchor="${["start","middle","end"][j]}">${dt(i)}</text>`).join("");
- SP.tip=x=>{const i=Math.max(0,Math.min(n-1,Math.floor((x-4)/((W-R-8)/n))));return`${dt(i)}: open ${f(op[i],1)}, high ${f(h[i],1)}, low ${f(l[i],1)}, close ${f(c[i],1)}`};
- return`<svg width="${W}" height="${H}" role="img" aria-label="Candle chart" onpointermove="$('sptip').textContent=SP.tip(event.offsetX)" onpointerdown="$('sptip').textContent=SP.tip(event.offsetX)">${g}</svg>`}
-
 function spChart(){const a=DP[SP.sym],el=$("spc");if(!el||!a||a.err)return;
  const chip=(on,fn,t)=>`<button class="chip ${on?"on":""}" onclick="${fn}">${t}</button>`,pv=pivots(a,SP.tf);
  el.innerHTML=`<div class="row">${["D","W","M"].map(m=>chip(SP.tf===m,`SP.tf='${m}';spChart()`,Engine.TFN[m])).join("")}</div><div class="row" style="margin-top:6px">${[["pivot","Pivots"],["plan","Buy / stop / target"],["avg","Averages"],["zone","Support / resistance"]].map(([k,t])=>chip(SP.on[k],`SP.on.${k}^=1;spChart()`,t)).join("")}</div><p class="k" id="sptip">Tap a candle for its prices. ▲▼ mark swing lows and highs.</p><div id="spsvg"></div>`+
  (pv?`<p class="k">Pivot points from ${pv.from}</p><div class="sppv">${pv.L.map(([k,v])=>`<div><span class="k">${k}</span><b>${f(v,1)}</b></div>`).join("")}</div><p class="d">Price is ${a.price>=pv.L[2][1]?"above the pivot: buyers have the edge. R1 and R2 are the next hurdles.":"below the pivot: sellers have the edge. S1 and S2 are the next supports."}</p>`:"");
- $("spsvg").innerHTML=chartSVG(a,SP.tf,Math.max(300,$("spsvg").clientWidth))}
+ const sv=$("spsvg"),ser=a.tf[SP.tf].series;
+ if(!ser||!window.DLChart){sv.innerHTML='<p class="d">Not enough history for this chart.</p>';return}
+ const lv=a.tf[SP.tf].lev,lines=[];
+ if(SP.on.pivot&&pv)pv.L.forEach(([k,y])=>lines.push({price:y,title:k,color:"#d9a441",style:2}));
+ if(SP.on.plan){const p=a.plan.bull;lines.push({price:p.trigger,title:"Buy",color:"#16a34a",style:0},{price:p.stop,title:"Stop",color:"#dc2626",style:0},{price:p.t1,title:"Target",color:"#2563eb",style:0})}
+ if(SP.on.zone)lv.sup.concat(lv.res).forEach(x=>lines.push({price:x.p,title:x.p<a.price?"Support":"Resist",color:"#888",style:3}));
+ const sw=Engine._t.swings(ser.h,ser.l,5),markers=[...sw.hi.slice(-4).map(x=>({time:ser.t[x.i],pos:"above",text:f(x.p),up:false})),...sw.lo.slice(-4).map(x=>({time:ser.t[x.i],pos:"below",text:f(x.p),up:true}))];
+ sv.style.height="auto";
+ DLChart.mount(sv,ser,{tf:SP.tf,tfChips:false,height:420,lines,markers,overlays:{sma20:false,sma50:SP.on.avg,sma200:SP.on.avg,vol:true}}).catch(()=>{sv.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
 
 function spDraw(){const el=$("sp");if(!el)return;const k=SP.sym,a=deep(k),top=`<button class="btn" onclick="history.back()">‹ Back</button>`;
  if(!a||a.err){el.innerHTML=`<div class="spin">${top}<p class="d">${a?"No analysis for "+esc(k)+". It may have too little price history, or the data source is busy. Go back and try again in a minute.":"Loading "+esc(k)+"…"}</p></div>`;if(!a)setTimeout(spDraw,500);return}
@@ -3637,6 +3620,7 @@ render();
 })();
 render();
 </script>
+<script src="chart-pro.js"></script>
 <script src="proof-core.js"></script>
 <script src="proof.js"></script>
 <script src="myx.js"></script>
