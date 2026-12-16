@@ -1,0 +1,33 @@
+name: "History shard (one-off: move history files into letter folders)"
+
+# Manual, run once after the history has more than 1,000 files. Moves the flat files in history/ and history/bhav/
+# into folders by first letter (0-9 for digits), then commits. Safe to run again.
+on:
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - name: Move the files into letter folders
+        run: python -u scripts/shard_history.py
+      - name: Commit and push
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A history
+          git diff --cached --quiet && exit 0
+          git commit -m "history: move files into letter folders"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
