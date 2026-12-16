@@ -1,5 +1,5 @@
 // Tests for the Batch B backtest. Synthetic prices, no internet. Run: node test/test_portfolio_backtest.mjs
-import { runBacktest, analyse, decide, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
+import { runBacktest, analyse, decide, tradable, marketOk, DEFAULTS } from "../scripts/portfolio-backtest.mjs";
 let fails = 0;
 const ok = (name, cond, extra = "") => { if (!cond) fails++; console.log((cond ? "PASS " : "FAIL ") + name + (cond || !extra ? "" : "  [" + extra + "]")); };
 
@@ -76,6 +76,13 @@ ok("cost sensitivity is in order 0, 1, 2", rep.costSensitivity.map((x) => x.cost
   ok("costs: something is paid and the gross return beats the net return", one.costs.paidTotal > 0 && one.costs.dragPts > 0, JSON.stringify(one.costs));
   ok("gross CAGR is never below net CAGR", one.costs.grossCagrPct >= one.costs.netCagrPct);
 }
+
+// Guards
+ok("trailing stop sells a held stock", decide({ held: true, dirs: { W: 2, M: 2 }, bear: "", offPeak: 0.3, stopPct: 25 }) === "SELL_ALL");
+ok("a smaller fall is held", decide({ held: true, dirs: { W: 2, M: 2 }, bear: "", offPeak: 0.1, stopPct: 25 }) === "HOLD");
+ok("cheap stock is not tradable", !tradable({ c: [5], v: [1e9] }, 0, DEFAULTS));
+ok("thin stock is not tradable", !tradable({ c: [100], v: [10] }, 0, DEFAULTS));
+ok("market filter blocks a falling index", !marketOk([110, 105, 90], 2) && marketOk([90, 100, 120], 2));
 
 console.log(fails ? `\n${fails} failure(s)` : "\nAll Batch B backtest checks passed.");
 process.exitCode = fails ? 1 : 0;
