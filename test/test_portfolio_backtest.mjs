@@ -69,5 +69,13 @@ ok("report has strategy, Nifty, equal-weight, split, cost sensitivity and rule c
 ok("report states what is not tested", rep.caveats.some((c) => c.includes("Only trend and chart rules are tested")));
 ok("cost sensitivity is in order 0, 1, 2", rep.costSensitivity.map((x) => x.costMultiplier).join(",") === "0,1,2");
 
+// Cost drag measured inside one run: exact and in the right direction.
+{
+  const zero = runBacktest(input, { costMultiplier: 0 }), one = runBacktest(input, { costMultiplier: 1 });
+  ok("no costs: nothing is paid and the drag is zero", zero.costs.paidTotal === 0 && Math.abs(zero.costs.dragPts) < 1e-9, JSON.stringify(zero.costs));
+  ok("costs: something is paid and the gross return beats the net return", one.costs.paidTotal > 0 && one.costs.dragPts > 0, JSON.stringify(one.costs));
+  ok("gross CAGR is never below net CAGR", one.costs.grossCagrPct >= one.costs.netCagrPct);
+}
+
 console.log(fails ? `\n${fails} failure(s)` : "\nAll Batch B backtest checks passed.");
 process.exitCode = fails ? 1 : 0;
