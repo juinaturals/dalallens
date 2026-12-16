@@ -16,7 +16,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { fileFor, loadProgress } from "./fetch_history.mjs";
+import { existingFileFor, loadProgress } from "./fetch_history.mjs";
 import { pathToFileURL } from "node:url";
 import "../public/engine.js";
 
@@ -91,6 +91,8 @@ export function runBacktest(input, options = {}) {
   const trades = [], counts = { SELL_ALL: 0, TRIM: 0, BUY: 0, HOLD: 0, NONE: 0 };
   const equity = new Array(n).fill(null), held = new Array(n).fill(0);
   let turnover = 0;
+  let costPaid = 0;                  // every buy and sell cost, in the same units as equity
+  const cumCost = new Array(n).fill(0);
 
   const mark = (i) => { let v = cash; for (const [s, p] of pos) v += p.shares * (fwd[s][i] ?? p.buyPrice); return v; };
 
@@ -104,7 +106,7 @@ export function runBacktest(input, options = {}) {
       if (ord.kind === "SELL_ALL" || ord.kind === "TRIM") {
         const p = pos.get(ord.sym); if (!p) continue;
         const sh = ord.kind === "SELL_ALL" ? p.shares : p.shares * o.trimFraction;
-        cash += sh * px * (1 - sellCost); turnover += sh * px;
+        cash += sh * px * (1 - sellCost); turnover += sh * px; costPaid += sh * px * sellCost;
         trades.push({ sym: ord.sym, buyDate: dates[p.buyDay], sellDate: dates[d], kind: ord.kind, ret: +(((px * (1 - sellCost)) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: d - p.buyDay });
         if (ord.kind === "SELL_ALL") pos.delete(ord.sym); else p.shares -= sh;
       }
@@ -116,7 +118,7 @@ export function runBacktest(input, options = {}) {
       const px = input.stocks[ord.sym].c[b];
       const slot = mark(d) / o.maxPositions, spend = Math.min(cash, slot);
       const sh = spend / (px * (1 + buyCost)); if (!(sh > 0)) continue;
-      cash -= sh * px * (1 + buyCost); turnover += sh * px;
+      cash -= sh * px * (1 + buyCost); turnover += sh * px; costPaid += sh * px * buyCost;
       pos.set(ord.sym, { shares: sh, buyPrice: px, buyDay: d, peak: px });
     }
     pending = [];
@@ -142,19 +144,32 @@ export function runBacktest(input, options = {}) {
     for (const c of cands.slice(0, slots)) pending.push({ kind: "BUY", sym: c.sym });
     }
     // mark the book at the end of this day, using the positions held on this day only
-    if (d >= startDay) { equity[d] = mark(d); held[d] = pos.size; }
+    if (d >= startDay) { equity[d] = mark(d); held[d] = pos.size; cumCost[d] = costPaid; }
   }
 
   // open positions are marked at the end (shown, not hidden)
   for (const [s, p] of pos) trades.push({ sym: s, buyDate: dates[p.buyDay], sellDate: dates[n - 1] + " (open, marked)", kind: "OPEN", ret: +(((fwd[s][n - 1] ?? p.buyPrice) * (1 - sellCost) / (p.buyPrice * (1 + buyCost)) - 1) * 100).toFixed(2), days: (n - 1) - p.buyDay });
 
   const eqDays = dates.slice(startDay), eqSlice = equity.slice(startDay);
+  // Cost drag inside ONE run: the same trades with the costs added back to cash. Exact for this run, and
+  // unaffected by how cost changes the path of later trades (which is what breaks the cost sensitivity rows).
+  const grossSlice = eqSlice.map((e, i) => e + cumCost[startDay + i]);
+  const netSum = metrics(eqSlice, eqDays, o.riskFree), grossSum = metrics(grossSlice, eqDays, o.riskFree);
+  const yrsCost = netSum?.years || 1, avgEqCost = eqSlice.reduce((a, b) => a + b, 0) / Math.max(1, eqSlice.length);
+  const costsOut = {
+    paidTotal: +costPaid.toFixed(2),
+    paidPerYearPctOfEquity: +((costPaid / Math.max(1e-9, avgEqCost)) / Math.max(1e-9, yrsCost) * 100).toFixed(2),
+    netCagrPct: netSum?.cagrPct ?? null,
+    grossCagrPct: grossSum?.cagrPct ?? null,
+    dragPts: netSum && grossSum ? +(grossSum.cagrPct - netSum.cagrPct).toFixed(2) : null,
+  };
   const wins = trades.filter((t) => t.ret > 0).length;
   const yrs = metrics(eqSlice, eqDays, o.riskFree)?.years || 1;
   const avgEq = eqSlice.reduce((a, b) => a + b, 0) / Math.max(1, eqSlice.length);
   return {
     dates: eqDays, equity: eqSlice, equityFull: equity, startDay,
     summary: metrics(eqSlice, eqDays, o.riskFree),
+    costs: costsOut,
     trades: { count: trades.length, winRatePct: trades.length ? +((wins / trades.length) * 100).toFixed(1) : null, avgReturnPct: trades.length ? +(trades.reduce((a, t) => a + t.ret, 0) / trades.length).toFixed(2) : null, avgDays: trades.length ? Math.round(trades.reduce((a, t) => a + t.days, 0) / trades.length) : null },
     exposurePct: +(held.slice(startDay).filter((x) => x > 0).length / Math.max(1, eqSlice.length) * 100).toFixed(1),
     maxConcurrent: Math.max(0, ...held.slice(startDay)),
@@ -195,12 +210,13 @@ export function analyse(input, options = {}) {
   return {
     period: { from: full.dates[0], to: full.dates.at(-1), years: full.summary?.years ?? null },
     assumptions: { maxPositions: o.maxPositions, rebalanceEveryTradingDays: o.rebalanceEvery, warmupBars: o.warmup, costs: o.costs, costMultiplier: o.costMultiplier, timing: "decide on day t using history up to t; trade at the close of the next decision day" },
-    strategy: { ...full.summary, ...full.trades, exposurePct: full.exposurePct, maxConcurrent: full.maxConcurrent, turnoverXEquityPerYear: full.turnoverXEquityPerYear },
+    strategy: { ...full.summary, ...full.trades, exposurePct: full.exposurePct, maxConcurrent: full.maxConcurrent, turnoverXEquityPerYear: full.turnoverXEquityPerYear, costs: full.costs },
     ruleCounts: full.ruleCounts,
     nifty: bench(input, full.startDay, o.riskFree),
     equalWeightHold: equalWeight(input, full.startDay, o.riskFree),
     outOfSampleSplit: { note: "Nothing was tuned. The later 40% is shown separately to test whether the result holds.", first60: metrics(full.equity.slice(0, cut), full.dates.slice(0, cut), o.riskFree), last40: metrics(full.equity.slice(cut), full.dates.slice(cut), o.riskFree) },
     costSensitivity: sens,
+    costSensitivityNote: "Each row reruns the whole strategy at that cost level. A cost changes which buys are possible (cash runs out sooner), so each row is a different path and the rows need not be in order. Use strategy.costs.dragPts for the cost effect within one run.",
     recentTrades: full.tradeLog.slice(-20),
     caveats: [
       "Only trend and chart rules are tested. Business score, results warnings, valuation, sector caps and target-weight tiers are not, because past snapshots of fundamentals were not kept.",
@@ -231,8 +247,8 @@ async function bars(sym) {
 }
 // Reads the history saved by scripts/fetch_history.mjs (Stage 1). Nothing is fetched live here.
 async function loadBars(sym) {
-  const f = fileFor(sym, "history");
-  if (!existsSync(f)) return null;
+  const f = existingFileFor(sym, "history");
+  if (!f) return null;
   return JSON.parse(gunzipSync(await readFile(f)).toString()).bars;
 }
 async function loadAll() {
