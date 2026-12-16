@@ -36,6 +36,7 @@ ok((await fetchOne("DOWN", async () => { throw new Error("network down"); })).st
 // 4. A run: saves good stocks, records no data, keeps errors queued, and resumes next time.
 const dir = await mkdtemp(join(tmpdir(), "hist-"));
 const symbols = ["^NSEI", "GOOD", "NONE", "DOWN", "LATER"];
+ok(fileFor("GOOD", dir) === join(dir, "G", "GOOD.json.gz") && fileFor("7UP", dir) === join(dir, "0-9", "7UP.json.gz") && fileFor("^NSEI", dir) === join(dir, "0-9", "IDX_NSEI.json.gz"), "history files are bucketed by their first letter or 0-9");
 const script = { "^NSEI": async () => resp(200, chart(400)), GOOD: async () => resp(200, chart(400)), NONE: async () => resp(404, {}), DOWN: async () => { throw new Error("x"); }, LATER: async () => resp(200, chart(400)) };
 const fakeFetch = (url) => {
   const key = decodeURIComponent(url.split("/chart/")[1].split("?")[0]).replace(".NS", "");

@@ -1,7 +1,7 @@
 // Stage 1: 10 years of daily prices for every listed NSE stock, fetched in resumable batches.
 // Each run takes the next BATCH stocks not yet done, saves each one as soon as it arrives, and stops at the time budget.
 // Files:
-//   history/<name>.json.gz   { sym, bars: { t, o, h, l, c, v } }. c is the ADJUSTED close (the same series the app uses),
+//   history/<A-Z|0-9>/<name>.json.gz   { sym, bars: { t, o, h, l, c, v } }. c is the ADJUSTED close (the same series the app uses),
 //                            and o, h, l are scaled by the same factor, so splits and bonus issues do not look like crashes.
 //   history/progress.json    done list, no-data reasons, last run summary. Stocks that fail with an error stay queued.
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -23,7 +23,9 @@ export const yahooOf = (sym) => (sym.startsWith("^") ? sym : sym + ".NS");
 // File name for a symbol, safe on every file system (^ and & and other characters are escaped).
 export function fileFor(sym, dir = DIR) {
   const name = sym.replace(/\^/g, "IDX_").replace(/[^A-Za-z0-9_-]/g, (c) => "_" + c.charCodeAt(0).toString(16));
-  return `${dir}/${name}.json.gz`;
+  const first = sym[0]?.toUpperCase();
+  const bucket = /^[A-Z]$/.test(first) ? first : "0-9";
+  return `${dir}/${bucket}/${name}.json.gz`;
 }
 
 // Yahoo chart response -> bars, with the adjusted close and the open, high and low scaled by the same factor.
@@ -101,7 +103,9 @@ export async function run({ symbols, batch = DEFAULTS.batch, timeBudgetMin = DEF
     }
     consecutiveRL = 0;
     if (r.status === "ok") {
-      await writeFile(fileFor(sym, dir), gzipSync(JSON.stringify({ sym, bars: r.bars })));
+      const file = fileFor(sym, dir);
+      await mkdir(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+      await writeFile(file, gzipSync(JSON.stringify({ sym, bars: r.bars })));
       done.add(sym); summary.saved++;
     } else if (r.status === "nodata") {
       prog.nodata[sym] = r.why; done.add(sym); summary.nodata++;
