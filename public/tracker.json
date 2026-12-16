@@ -1,0 +1,378 @@
+{
+ "started": "2026-12-16",
+ "lastRun": "2026-12-16",
+ "buyingAllowed": true,
+ "unchecked": 0,
+ "open": [
+  {
+   "sym": "SBC",
+   "date": "2026-12-16",
+   "buy": 82.71,
+   "price": 82.71,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "RATNAVEER",
+   "date": "2026-12-16",
+   "buy": 513.15,
+   "price": 513.15,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "CUPID",
+   "date": "2026-12-16",
+   "buy": 445.9,
+   "price": 445.9,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "TFCILTD",
+   "date": "2026-12-16",
+   "buy": 166.98,
+   "price": 166.98,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "SETL",
+   "date": "2026-12-16",
+   "buy": 456.2,
+   "price": 456.2,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "DIVISLAB",
+   "date": "2026-12-16",
+   "buy": 12602,
+   "price": 12602,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "TBZ",
+   "date": "2026-12-16",
+   "buy": 564.8,
+   "price": 564.8,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "LAURUSLABS",
+   "date": "2026-12-16",
+   "buy": 2662,
+   "price": 2662,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "MACPOWER",
+   "date": "2026-12-16",
+   "buy": 2533.2,
+   "price": 2533.2,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "WELSPUNLIV",
+   "date": "2026-12-16",
+   "buy": 286.2,
+   "price": 286.2,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "PVRINOX",
+   "date": "2026-12-16",
+   "buy": 1721.9,
+   "price": 1721.9,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "MENONBE",
+   "date": "2026-12-16",
+   "buy": 400.25,
+   "price": 400.25,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "STYLEBAAZA",
+   "date": "2026-12-16",
+   "buy": 719,
+   "price": 719,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "SPECTRUM",
+   "date": "2026-12-16",
+   "buy": 3473.5,
+   "price": 3473.5,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "ETERNAL",
+   "date": "2026-12-16",
+   "buy": 406.95,
+   "price": 406.95,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "SONACOMS",
+   "date": "2026-12-16",
+   "buy": 981,
+   "price": 981,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "SIGMAADV",
+   "date": "2026-12-16",
+   "buy": 980.85,
+   "price": 980.85,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "ANANDRATHI",
+   "date": "2026-12-16",
+   "buy": 2408,
+   "price": 2408,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "PGIL",
+   "date": "2026-12-16",
+   "buy": 1575.8,
+   "price": 1575.8,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  },
+  {
+   "sym": "SAILIFE",
+   "date": "2026-12-16",
+   "buy": 2068.8,
+   "price": 2068.8,
+   "ret": -0.5,
+   "nifty": 0,
+   "isNew": true
+  }
+ ],
+ "closed": [],
+ "quality": {
+  "started": "2026-12-16",
+  "lastRun": "2026-12-16",
+  "buyingAllowed": true,
+  "unchecked": 0,
+  "open": [
+   {
+    "sym": "CUPID",
+    "date": "2026-12-16",
+    "buy": 445.9,
+    "price": 445.9,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "DIVISLAB",
+    "date": "2026-12-16",
+    "buy": 12602,
+    "price": 12602,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "TBZ",
+    "date": "2026-12-16",
+    "buy": 564.8,
+    "price": 564.8,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "MACPOWER",
+    "date": "2026-12-16",
+    "buy": 2533.2,
+    "price": 2533.2,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "SPECTRUM",
+    "date": "2026-12-16",
+    "buy": 3473.5,
+    "price": 3473.5,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "ANANDRATHI",
+    "date": "2026-12-16",
+    "buy": 2408,
+    "price": 2408,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "FILATEX",
+    "date": "2026-12-16",
+    "buy": 109.83,
+    "price": 109.83,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "KRISHANA",
+    "date": "2026-12-16",
+    "buy": 244.47,
+    "price": 244.47,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "BOSCHLTD",
+    "date": "2026-12-16",
+    "buy": 58100,
+    "price": 58100,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "SSWL",
+    "date": "2026-12-16",
+    "buy": 470.2,
+    "price": 470.2,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "KMEW",
+    "date": "2026-12-16",
+    "buy": 688.2,
+    "price": 688.2,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "AETHER",
+    "date": "2026-12-16",
+    "buy": 1922.2,
+    "price": 1922.2,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "GLAND",
+    "date": "2026-12-16",
+    "buy": 3328.1001,
+    "price": 3328.1001,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "GHCLTEXTIL",
+    "date": "2026-12-16",
+    "buy": 144.76,
+    "price": 144.76,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "BLISSGVS",
+    "date": "2026-12-16",
+    "buy": 713.35,
+    "price": 713.35,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "MARINE",
+    "date": "2026-12-16",
+    "buy": 445.15,
+    "price": 445.15,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "AUROPHARMA",
+    "date": "2026-12-16",
+    "buy": 1882,
+    "price": 1882,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "BLSE",
+    "date": "2026-12-16",
+    "buy": 170.28,
+    "price": 170.28,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "SKYGOLD",
+    "date": "2026-12-16",
+    "buy": 888.35,
+    "price": 888.35,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   },
+   {
+    "sym": "AKUMS",
+    "date": "2026-12-16",
+    "buy": 888.5,
+    "price": 888.5,
+    "ret": -0.5,
+    "nifty": 0,
+    "isNew": true
+   }
+  ],
+  "closed": []
+ }
+}
