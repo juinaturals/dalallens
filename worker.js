@@ -5,11 +5,15 @@
 // Daily fundamentals come from public/data.json, built by the GitHub Action.
 
 import "./public/engine.js";
+import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts } from "./src/alerts.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
 const SYM = /^[A-Z0-9&-]{1,20}(\.BO)?$/;
 const tk = (s) => (s.endsWith(".BO") ? s : s + ".NS");
+// Index names the chart can use directly (for example Compare with Nifty).
+const IDXMAP = { NIFTY: "^NSEI", BANKNIFTY: "^NSEBANK" };
+const symFor = (s) => IDXMAP[s] || tk(s);
 const YH = { headers: { "user-agent": "Mozilla/5.0 (compatible; DalalLens/1.0)", accept: "application/json" } };
 const IDX = { "^NSEI": "Nifty 50", "^NSEBANK": "Bank Nifty", "^BSESN": "Sensex", "^INDIAVIX": "India VIX" };
 const FINRE = /\b(bank|finance|financial|finserv|fincorp|capital|housing|insurance|assurance|nbfc|credit|microfin|amc|securities|broking|holdings?)\b/i;
@@ -443,13 +447,93 @@ async function history(sym) {
 }
 
 // ---------- Router ----------
+// ---- Server-side alerts. Needs the ALERTS KV binding (see wrangler.jsonc). Without it, alerts stay in the browser. ----
+async function alertsApi(rq, env, ip) {
+  if (!env.ALERTS) return R({ error: "Server alerts are not switched on. Alerts still work while the chart page is open." }, 503);
+  if (limited("al" + ip, 40)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const url = new URL(rq.url);
+  if (rq.method === "GET") {
+    const client = url.searchParams.get("client") || "";
+    if (!clientOk(client)) return R({ error: "Bad client" }, 400);
+    return R({ alerts: (await env.ALERTS.get(keyFor(client), "json")) || [] });
+  }
+  if (rq.method === "POST") {
+    let body;
+    try { body = await rq.json(); } catch (e) { return R({ error: "Bad request" }, 400); }
+    if (!clientOk(body && body.client)) return R({ error: "Bad client" }, 400);
+    const v = validateAlert(body);
+    if (v.error) return R({ error: v.error }, 400);
+    const list = (await env.ALERTS.get(keyFor(body.client), "json")) || [];
+    if (list.length >= ALERT_LIMIT) return R({ error: "You can keep up to " + ALERT_LIMIT + " alerts." }, 400);
+    const alert = { id: crypto.randomUUID().slice(0, 12), sym: v.sym, op: v.op, value: v.value, created: Date.now(), lastPrice: null, fired: false, firedAt: null };
+    list.push(alert);
+    await env.ALERTS.put(keyFor(body.client), JSON.stringify(list));
+    return R({ ok: true, alert });
+  }
+  if (rq.method === "DELETE") {
+    const client = url.searchParams.get("client") || "", id = url.searchParams.get("id") || "";
+    if (!clientOk(client)) return R({ error: "Bad client" }, 400);
+    const list = ((await env.ALERTS.get(keyFor(client), "json")) || []).filter((a) => a.id !== id);
+    await env.ALERTS.put(keyFor(client), JSON.stringify(list));
+    return R({ ok: true });
+  }
+  return R({ error: "Method not allowed" }, 405);
+}
+async function livePrice(s) {
+  try {
+    const x = await chart(symFor(s), "5d");
+    const p = x.meta && x.meta.regularMarketPrice;
+    return typeof p === "number" ? p : x.c.length ? x.c[x.c.length - 1] : null;
+  } catch (e) { return null; }
+}
+async function notify(env, a, price) {
+  if (!env.TG_TOKEN || !env.TG_CHAT) return;   // no channel set up: the alert is still marked as fired
+  const text = `${a.sym} went ${a.op === "above" ? "above" : "below"} ${a.value} (now ${price.toFixed(2)})`;
+  try {
+    await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHAT, text }) });
+  } catch (e) {}
+}
+// Runs every 5 minutes on weekdays during market hours (see wrangler.jsonc).
+async function runAlerts(env) {
+  if (!env.ALERTS) return { skipped: "no ALERTS binding" };
+  const keys = [];
+  let cursor;
+  do {
+    const r = await env.ALERTS.list({ prefix: "a:", cursor });
+    keys.push(...r.keys.map((k) => k.name));
+    cursor = r.list_complete ? undefined : r.cursor;
+  } while (cursor);
+  const prices = new Map();
+  let checked = 0, fired = 0;
+  for (const key of keys.slice(0, 200)) {
+    let list = (await env.ALERTS.get(key, "json")) || [];
+    const syms = [...new Set(list.filter((a) => !a.fired).map((a) => a.sym))].slice(0, 60);
+    if (!syms.length) continue;
+    for (const s of syms) if (!prices.has(s)) prices.set(s, await livePrice(s));
+    for (const s of syms) {
+      const p = prices.get(s);
+      if (p == null) continue;
+      const res = evaluateAlerts(list, s, p, Date.now());
+      list = res.alerts;
+      checked++;
+      for (const a of res.fired) { fired++; await notify(env, a, p); }
+    }
+    await env.ALERTS.put(key, JSON.stringify(list));
+  }
+  return { checked, fired, clients: keys.length };
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    await runAlerts(env);
+  },
   async fetch(rq, env) {
     const url = new URL(rq.url), p = url.pathname;
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(rq);
     const ip = rq.headers.get("cf-connecting-ip") || "x";
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (p === "/api/ai/research") return aiResearch(rq, env, ip);
+    if (p === "/api/alerts") return alertsApi(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
     if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b2", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE });
@@ -507,10 +591,12 @@ export default {
       const s = (url.searchParams.get("s") || "").toUpperCase(), i = url.searchParams.get("i") || "1d";
       const range = { "1m": "5d", "5m": "1mo", "15m": "1mo", "60m": "6mo", "1d": "10y", "1wk": "10y", "1mo": "max" }[i];
       if (!SYM.test(s) || !range) return R({ error: "Bad request" }, 400);
+      // recent=1: one year of daily bars only (the chart page joins this to the packed 10-year file)
+      const rec = url.searchParams.get("recent") === "1" && i === "1d", rng = rec ? "1y" : range;
       if (limited("k" + ip, 150)) return R({ error: "Too many requests" }, 429);
       try {
-        const bars = await cached("k:" + s + i, i.endsWith("m") ? 60 : 900, async () => {
-          const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(s))}?range=${range}&interval=${i}`);
+        const bars = await cached("k:" + s + i + (rec ? "r" : ""), i.endsWith("m") ? 60 : 900, async () => {
+          const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symFor(s))}?range=${rng}&interval=${i}`);
           const x = (await r.json())?.chart?.result?.[0], q = x?.indicators?.quote?.[0];
           if (!x?.timestamp) throw new Error("no data");
           return x.timestamp.map((t, n) => ({ time: t + 19800, open: q.open[n], high: q.high[n], low: q.low[n], close: q.close[n], volume: q.volume[n] || 0 }))
