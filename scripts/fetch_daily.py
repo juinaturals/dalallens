@@ -66,17 +66,28 @@ def field(df, name, tk):
 
 
 def turn_stage(c, h, l, span=5):
-    """1 = a higher low after falling highs; 2 = also closing above the last swing high; 0 = neither."""
+    """Trend turn from swing highs and lows over 130 days.
+    1 lower highs and lows, but no new low for 10 days (bottoming)
+    2 higher low after a lower high
+    3 higher low, and close above the last lower high
+    4 higher high and higher low after a lower high (new uptrend)
+    0 none of these."""
+    cl = [float(x) for x in c.iloc[-130:]]
     hs, ls = [float(x) for x in h.iloc[-130:]], [float(x) for x in l.iloc[-130:]]
     def pivots(a, pick):
         return [a[i] for i in range(span, len(a) - span) if a[i] == pick(a[i - span:i + span + 1]) and a[i] != a[i - 1]]
     top, low = pivots(hs, max), pivots(ls, min)
     if len(top) < 2 or len(low) < 2:
         return 0
-    fell = top[-1] < top[-2] or (len(top) > 2 and top[-2] < top[-3])
-    if not (fell and low[-1] > low[-2] and min(ls[-span:]) > low[-2]):
+    if len(top) > 2 and top[-2] < top[-3] and top[-1] > top[-2] and low[-1] > low[-2] and cl[-1] > low[-1]:
+        return 4
+    if top[-1] >= top[-2]:
         return 0
-    return 2 if float(c.iloc[-1]) > top[-1] else 1
+    if low[-1] > low[-2] and min(ls[-span:]) > low[-2]:
+        return 3 if cl[-1] > top[-1] else 2
+    if low[-1] < low[-2] and min(ls[-10:]) > min(ls[-40:]) and cl[-1] > cl[-10]:
+        return 1
+    return 0
 
 
 def price_stats(c, h, l, v):
