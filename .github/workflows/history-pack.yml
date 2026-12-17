@@ -28,7 +28,8 @@ jobs:
       - name: Commit and push
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add -A .gitignore packed history/progress.json history/bhav_index.json
+          [ -f .gitignore ] && git add .gitignore
+          git add -A packed history/progress.json history/bhav_index.json
           git diff --cached --quiet && exit 0
           git commit -m "history: compact packed store $(date -u +%F-%H%M)"
           for i in 1 2 3; do
