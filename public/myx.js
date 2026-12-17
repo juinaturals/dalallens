@@ -854,7 +854,7 @@ function chartsPane(box, m) {
   const list = m.build().L.map((x) => x.h.s);
   if (!list.length) { box.innerHTML = '<p class="k">Add holdings to see charts.</p>'; return; }
   if (!list.includes(ST.pick)) ST.pick = list[0];
-  box.innerHTML = `<div class="card"><h3>Charts</h3><select onchange="mx2Pick(this.value)">${list.map((s) => `<option ${s === ST.pick ? "selected" : ""}>${esc(s)}</option>`).join("")}</select><div class="mx-chart mx2-zoom">${m.charts(ST.pick)}</div></div>`;
+  box.innerHTML = `<div class="card"><h3>Charts</h3><button class="chip" onclick="window.open('chart.html?s='+encodeURIComponent(this.nextElementSibling.value),'_blank')">Open full window</button><select onchange="mx2Pick(this.value)">${list.map((s) => `<option ${s === ST.pick ? "selected" : ""}>${esc(s)}</option>`).join("")}</select><div class="mx-chart mx2-zoom">${m.charts(ST.pick)}</div></div>`;
 }
 
 function organize() {

@@ -255,6 +255,7 @@
       }
       const items = [["sma20", "SMA 20"], ["sma50", "SMA 50"], ["sma200", "SMA 200"], ["ema21", "EMA 21"], ["bb", "Bollinger"], ["vol", "Volume"], ["rsi", "RSI"], ["macd", "MACD"]];
       items.forEach(([k, n]) => chip(!!state.overlays[k], n, () => { state.overlays[k] = !state.overlays[k]; build(); toolbar(); }));
+      if (opts.symbol) chip(false, "Open full window", () => window.open("chart.html?s=" + encodeURIComponent(typeof opts.symbol === "object" ? opts.symbol.s : opts.symbol), "_blank"));
       state.refresh = toolbar;
       if (opts.onToolbar) opts.onToolbar(bar, state, host);
     }
