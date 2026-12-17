@@ -41,7 +41,12 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 @media (max-width:700px){.pop{position:fixed;left:0;right:0;top:auto;bottom:0;max-height:60vh;overflow:auto;border-radius:12px 12px 0 0;min-width:0;grid-template-columns:1fr 1fr;z-index:60;padding:12px}.pop.tpl{grid-template-columns:1fr}}
 .rail{overflow-y:auto}
 .max .top{flex-wrap:nowrap;overflow-x:auto;padding-right:52px}.max .top>*{flex:none}
-.max .back,.max [data-max],.max [data-lay],.max [data-fs]{display:none}
+.max .back,.max [data-max],.max [data-lay]{display:none}
+.noinfo .pp,.noinfo .note{display:none}
+.pt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid #1d2833;background:#14202c;flex:none}
+.pt[hidden]{display:none}.pt input{width:5.5em}.pt span{flex-basis:100%;font-variant-numeric:tabular-nums}
+.pt [data-buy]{background:#15803d}.pt [data-sell]{background:#b91c1c}
+@media (orientation:landscape) and (max-height:500px){.top{flex-wrap:nowrap;overflow-x:auto}.top>*{flex:none}.pp,.note{display:none}.pt span{flex-basis:auto}.rail button{height:28px;flex:none}}
 .max .pp{max-height:18%}
 .xx{position:fixed;top:calc(env(safe-area-inset-top) + 5px);right:6px;z-index:70;width:38px;height:34px;font-size:18px;background:#16202a;border-color:#2a3a4b}
 </style>
@@ -52,6 +57,7 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 <script src="history-load.js"></script>
 <script src="chart-logic.js"></script>
 <script src="chart-extra.js"></script>
+<script src="paper-core.js"></script>
 <script>
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search),CL=ChartLogic;
@@ -99,7 +105,9 @@ function panel(sym){
   <button data-log title="Log scale">Log</button>
   <button data-lay>1 chart</button>
   <button data-max>Maximize</button>
-  <button data-fs title="Full screen">⛶</button>
+  <button data-fs title="Turn the chart sideways">⟳ Landscape</button>
+  <button data-info aria-pressed="false">Hide info</button>
+  <button data-paper aria-pressed="false">Paper trade</button>
   <button data-shot title="Save picture">Save</button>
   <div class="pop tpl" data-tplpop></div>
   <div class="pop" data-pop>${IND.map(x=>`<label><input type="checkbox" value="${esc(x)}" style="width:auto;text-transform:none"> ${esc(x)}</label>`).join("")}</div>
@@ -127,6 +135,13 @@ function panel(sym){
    <button data-clear title="Clear drawings on this stock" aria-label="Clear drawings">✕</button>
   </div>
   <div class="c" data-box></div>
+ </div>
+ <div class="pt" data-ptbox hidden>
+  <input type="number" min="1" value="10" data-q aria-label="Quantity" placeholder="Qty">
+  <input type="number" data-sl aria-label="Stop-loss" placeholder="Stop-loss">
+  <input type="number" data-tg aria-label="Target" placeholder="Target">
+  <button data-buy>Buy</button><button data-sell>Sell</button>
+  <span data-acct></span>
  </div>
  <div class="hint" data-hint></div>
  <div class="lg" data-lg></div>
@@ -184,12 +199,38 @@ function panel(sym){
   else cmpSym=s;
  }
 
+ // Practice trading shares the account on trade.html. Replay uses its own throwaway account.
+ let demo=null;
+ const account=()=>{
+  if(rep!=null)return demo||(demo=DLPaper.fresh());
+  demo=null;let a=null;try{a=JSON.parse(localStorage.getItem("dl_paper"))}catch(e){}return a||DLPaper.fresh()};
+ const keep=a=>{if(rep==null)try{localStorage.setItem("dl_paper",JSON.stringify(a))}catch(e){toast("Could not save the trade in this browser.")}};
+ function paintPaper(){
+  const last=B.at(-1);if(!last)return;const a=account(),p=a.pos[symNow],inr=v=>"₹"+Math.round(v).toLocaleString("en-IN");
+  const open=p?(last.close-p.avg)*p.q:0;
+  $("[data-acct]").innerHTML=`${rep!=null?"Replay practice · ":""}Cash ${inr(a.cash)} · ${p?`${p.q} @ ${fmt(p.avg)} · <b class="${open>=0?"up":"dn"}">P&amp;L ${inr(open)}</b>`:"No position"} · Booked ${inr(a.realised)}`;
+ }
+ function order(side){
+  const last=B.at(-1);if(!last)return;const a=account(),q=+$("[data-q]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0;
+  if(side==="BUY"&&((sl&&sl>=last.close)||(tg&&tg<=last.close))){toast("Stop-loss must be below the price and target above it.");return}
+  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="BUY"?{sl,tg}:{});
+  if(err){toast(err);return}
+  keep(a);render();toast((side==="BUY"?"Bought ":"Sold ")+q+" "+symNow+" at "+fmt(last.close)+" (practice)");
+ }
+ $("[data-buy]").onclick=()=>order("BUY");
+ $("[data-sell]").onclick=()=>order("SELL");
+ $("[data-paper]").onclick=e=>{const box=$("[data-ptbox]");box.hidden=!box.hidden;e.currentTarget.setAttribute("aria-pressed",!box.hidden);paintPaper()};
+ const hideInfo=v=>{el.classList.toggle("noinfo",v);const b=$("[data-info]");b.textContent=v?"Show info":"Hide info";b.setAttribute("aria-pressed",v)};
+ try{hideInfo(localStorage.getItem("dl_noinfo")==="1")}catch(e){}
+ $("[data-info]").onclick=()=>{const v=!el.classList.contains("noinfo");hideInfo(v);try{localStorage.setItem("dl_noinfo",v?"1":"0")}catch(e){}};
+
  function header(){
   const last=B.at(-1),prev=B.at(-2);if(!last)return;
   const c=prev?(last.close/prev.close-1)*100:0;
   $("[data-px]").textContent=fmt(last.close);
   const e=$("[data-chg]");e.textContent=(c>=0?"+":"")+c.toFixed(2)+"%";e.className="chg "+(c>=0?"up":"dn");
   $("[data-note]").textContent=CL.freshness(last.time,Date.now());
+  paintPaper();
  }
 
  function render(){
@@ -241,6 +282,10 @@ function panel(sym){
   if(on.has("Ichimoku")){const v=DLExtra.ichimoku(B,tf==="1d");
    [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
   marks.forEach(mark);
+  {const a=account(),hit=DLPaper.triggers(a,{[symNow]:B.at(-1).close});
+   if(hit.length){keep(a);toast(symNow+" sold: stop-loss or target reached (practice)")}
+   const p=a.pos[symNow];
+   if(p)[[p.avg,"Bought","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   alertLines(level);
   if(on.has("Pivots")&&B.length>1){const x=B.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}
@@ -398,7 +443,12 @@ function panel(sym){
  $("[data-sync]").onclick=()=>{syncOn=!syncOn;paintTop()};
  $("[data-shot]").onclick=()=>{if(!ch)return;const a=document.createElement("a");a.href=ch.takeScreenshot().toDataURL();a.download=symNow+".png";a.click()};
  const fullView=v=>{el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
- $("[data-fs]").onclick=async()=>{const v=!el.classList.contains("big");fullView(v);try{if(v){await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}else if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}};
+ $("[data-fs]").onclick=async()=>{
+  try{
+   if(document.fullscreenElement){await document.exitFullscreen();return}
+   await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape");
+  }catch(e){toast("Your browser cannot turn the screen itself. Switch off rotation lock and turn the phone sideways.")}
+ };
  $("[data-max]").onclick=()=>{
   const p=new URLSearchParams({max:1,s:symNow,tf,type:type.value,ind:[...on].join(","),log:logMode?1:0});
   const url="chart.html?"+p,h=Math.min(screen.availHeight,950);
