@@ -1,5 +1,5 @@
 // Offline checks for src/alerts.mjs: validation, client ids, and crossing rules used by the server.
-import { clientOk, keyFor, validateAlert, evaluateAlerts, ALERT_LIMIT } from "../src/alerts.mjs";
+import { clientOk, keyFor, validateAlert, evaluateAlerts, ALERT_LIMIT } from "../public/alerts-core.mjs";
 let fails = 0;
 const check = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
 
