@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DalalLens – Chart and paper trading</title>
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0f1417;color:#e8eef0;font:14px system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.bar{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}button,input,select,a{font:inherit;color:inherit;background:#1d272c;border:1px solid #34434a;border-radius:8px;padding:7px 10px;text-decoration:none}
+input{width:84px}#s{width:120px;text-transform:uppercase}#c{flex:1;min-height:0}.buy{background:#0b7a55}.sell{background:#a83232}
+#acc{position:fixed;inset:0;background:#0f1417;overflow:auto;padding:14px;display:none}table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #34434a;text-align:right}
+@media(max-height:500px){.bar{padding:3px}button,input,select,a{padding:4px 7px}}</style></head><body>
+<div class="bar"><a href="./">←</a><input id="s" aria-label="Symbol"><select id="i"><option value="5m">5 min</option><option value="15m">15 min</option><option value="60m">1 hour</option><option value="1d" selected>Day</option><option value="1wk">Week</option></select><b id="px"></b><button id="fs">⛶ Full screen</button><button id="ab">Paper account</button></div>
+<div id="c"></div>
+<div class="bar"><input id="q" type="number" min="1" value="1" aria-label="Quantity"><input id="sl" type="number" placeholder="Stop-loss"><input id="tg" type="number" placeholder="Target"><button class="buy" id="b">Buy</button><button class="sell" id="x">Sell</button><span id="m"></span></div>
+<div id="acc"></div>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script><script src="paper-core.js"></script><script>
+const $=id=>document.getElementById(id),P=DLPaper,f=n=>"₹"+n.toLocaleString("en-IN",{maximumFractionDigits:2});
+let A;try{A=JSON.parse(localStorage.getItem("dl_paper"))}catch(e){}A=A||P.fresh();
+const save=()=>{try{localStorage.setItem("dl_paper",JSON.stringify(A))}catch(e){$("m").textContent="Could not save on this device."}};
+let sym=(new URLSearchParams(location.search).get("s")||"RELIANCE").toUpperCase(),price=0,last={},line,n=0;
+const ch=LightweightCharts.createChart($("c"),{autoSize:true,layout:{background:{color:"#0f1417"},textColor:"#c8d3d6"},grid:{vertLines:{color:"#1d272c"},horzLines:{color:"#1d272c"}},timeScale:{timeVisible:true}});
+const cs=ch.addCandlestickSeries(),vol=ch.addHistogramSeries({priceScaleId:"v",priceFormat:{type:"volume"},color:"#4a6a7755"});ch.priceScale("v").applyOptions({scaleMargins:{top:.8,bottom:0}});
+function avgLine(){if(line)cs.removePriceLine(line);const p=A.pos[sym];line=p?cs.createPriceLine({price:p.avg,title:"Avg × "+p.q,color:"#f0b429"}):null}
+async function load(){const my=++n;$("s").value=sym;price=0;$("px").textContent="Loading…";cs.setData([]);vol.setData([]);
+ try{const j=await(await fetch("/api/candles?s="+encodeURIComponent(sym)+"&i="+$("i").value)).json();if(my!==n)return;if(!j.bars||!j.bars.length)throw 0;
+ cs.setData(j.bars);vol.setData(j.bars.map(b=>({time:b.time,value:b.volume})));ch.timeScale().setVisibleLogicalRange({from:j.bars.length-120,to:j.bars.length+3});avgLine();tick()}catch(e){if(my===n)$("px").textContent="No data for "+sym}}
+async function tick(){const want=[...new Set([sym,...Object.keys(A.pos)])],asked=sym;
+ try{const j=await(await fetch("/api/ltp?symbols="+encodeURIComponent(want.slice(0,40).join(",")))).json();for(const k in j.quotes)last[k]=j.quotes[k]}catch(e){return}
+ if(asked!==sym)return;const q=last[sym];price=q?q.price:0;$("px").textContent=q?f(price)+(q.src==="nse"?" · NSE":q.src==="nse-close"?" · last close":" · Yahoo"):"No price";
+ const hit=P.triggers(A,Object.fromEntries(Object.entries(last).map(([k,v])=>[k,v.price])));if(hit.length){save();avgLine();$("m").textContent="Sold at stop/target: "+hit.join(", ")}
+ if($("acc").style.display==="block")account()}
+function order(side){const extra={};if(side==="BUY"){const sl=+$("sl").value,tg=+$("tg").value;if((sl&&sl>=price)||(tg&&tg<=price))return $("m").textContent="Stop-loss goes below the price, target above it.";if(sl)extra.sl=sl;if(tg)extra.tg=tg}
+ const err=P.trade(A,side,sym,+$("q").value,price,extra);$("m").textContent=err||side+" done at "+f(price);if(!err){save();avgLine()}}
+function account(){const rows=Object.entries(A.pos).map(([s,p])=>{const c=last[s]?last[s].price:p.avg;return{s,p,c,pl:p.q*(c-p.avg)}}),val=rows.reduce((a,r)=>a+r.p.q*r.c,0),sells=A.log.filter(l=>l.side==="SELL"),
+ tb=(h,r)=>"<table><tr>"+h.map(x=>"<th>"+x+"</th>").join("")+"</tr>"+r.map(c=>"<tr>"+c.map(x=>"<td>"+x+"</td>").join("")+"</tr>").join("")+"</table>";
+ $("acc").innerHTML='<button id="cl">← Chart</button> <button id="rs">Reset account</button><h3>Practice account: '+f(A.cash+val)+" ("+f(A.cash+val-A.start)+" P&L)</h3><p>Cash "+f(A.cash)+" · Booked "+f(A.realised)+" · Open "+f(rows.reduce((a,r)=>a+r.pl,0))+" · Winning sells "+(sells.length?Math.round(100*sells.filter(l=>l.pl>0).length/sells.length)+"%":"–")+"</p><h4>Holdings</h4>"+
+ tb(["Stock","Qty","Avg","Now","P&L","Stop","Target"],rows.map(r=>['<button data-s="'+r.s+'">'+r.s+"</button>",r.p.q,f(r.p.avg),f(r.c),f(r.pl),r.p.sl||"–",r.p.tg||"–"]))+"<h4>History</h4>"+tb(["When","Order","Stock","Qty","Price","P&L"],A.log.slice().reverse().map(l=>[new Date(l.t).toLocaleString("en-IN"),l.side,l.s,l.q,f(l.price),l.pl==null?"–":f(l.pl)]));
+ $("cl").onclick=()=>$("acc").style.display="none";$("rs").onclick=e=>{if(e.target.dataset.ok){A=P.fresh();save();avgLine();account()}else{e.target.dataset.ok=1;e.target.textContent="Tap again to erase"}};
+ $("acc").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{sym=b.dataset.s;$("acc").style.display="none";load()})}
+$("b").onclick=()=>order("BUY");$("x").onclick=()=>order("SELL");$("ab").onclick=()=>{$("acc").style.display="block";account()};
+$("s").onchange=()=>{const v=$("s").value.trim().toUpperCase();if(/^[A-Z0-9&-]{1,20}$/.test(v)){sym=v;load()}};$("i").onchange=load;
+$("fs").onclick=async()=>{try{if(document.fullscreenElement)return await document.exitFullscreen();await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}catch(e){if(!document.fullscreenElement)$("m").textContent="Turn your phone sideways for a wider chart."}};
+load();setInterval(()=>{if(!document.hidden)tick()},20000);
+</script></body></html>

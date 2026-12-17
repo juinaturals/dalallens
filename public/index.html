@@ -3647,5 +3647,6 @@ window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInt
 <script src="batchd.js"></script>
 <a href="risk.html" style="position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;background:#0b6b5c;color:#fff;padding:10px 14px;border-radius:24px;text-decoration:none;font-weight:600">Portfolio risk</a>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+<button type="button" onclick="location.href='trade.html'+(document.getElementById('sp')&&typeof SP!=='undefined'?'?s='+encodeURIComponent(SP.sym):'')" style="position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:45;background:#0b6b5c;color:#fff;padding:10px 14px;border:0;border-radius:24px;font-weight:600">⛶ Chart &amp; paper trade</button>
 </body>
 </html>
