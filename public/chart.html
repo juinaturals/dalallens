@@ -3,28 +3,31 @@
 html,body{margin:0;height:100%;background:#10161d;color:#dbe4ee;font:14px system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box}
 #grid{flex:1;display:grid;gap:2px;min-height:0;background:#2a3542}.p{display:flex;flex-direction:column;background:#10161d;min-width:0;min-height:0}
-.bar{display:flex;gap:4px;padding:5px;overflow-x:auto;flex:none;align-items:center}
-button,input,select{background:#1b2530;color:inherit;border:1px solid #33414f;border-radius:5px;padding:5px 8px;font:inherit;white-space:nowrap}
-button[aria-pressed=true]{background:#2563eb}input{width:11em;flex:none;text-transform:uppercase}
+a{color:inherit;text-decoration:none;padding:0 6px}select{max-width:7.5em}.bar{display:flex;gap:4px;padding:5px;flex-wrap:wrap;flex:none;align-items:center}
+button,input,select{background:#1b2530;color:inherit;border:1px solid #33414f;border-radius:5px;padding:4px;font:13px system-ui,sans-serif;white-space:nowrap}
+button[aria-pressed=true]{background:#2563eb}input{width:7.5em;flex:none;text-transform:uppercase}
 .lg{padding:0 8px;font-variant-numeric:tabular-nums;font-size:12px;min-height:16px}.c{flex:1;min-height:0}
 </style>
-<div class="bar">Layout <button data-n="1">1</button><button data-n="2">2</button><button data-n="4">4</button><span class="lg">Prices may be delayed about 15 minutes</span></div><div id="grid"></div><datalist id="syms"></datalist>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/4.1.3/lightweight-charts.standalone.production.js"></script>
+<div id="grid"></div><datalist id="syms"></datalist>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="patterns.js"></script>
 <script>
+if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search);
 const TF=[["1m","1m"],["5m","5m"],["15m","15m"],["60m","1h"],["1d","D"],["1wk","W"],["1mo","M"]];
-const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD"];
+const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern"];
+const opt=(v,t=v)=>`<option value="${v}">${t}</option>`;
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y)/n);
 const ema=(a,n)=>{let e=a[0];return a.map(v=>e+=(v-e)*2/(n+1))};
 const rsi=c=>{let u=0,d=0;return c.map((v,i)=>{if(!i)return null;const x=v-c[i-1],k=Math.min(i,14);u+=(Math.max(x,0)-u)/k;d+=(Math.max(-x,0)-d)/k;return i<14?null:100-100/(1+u/(d||1e-9))})};
 const pts=(b,a)=>a.map((v,i)=>v==null?{time:b[i].time}:{time:b[i].time,value:v});
 function panel(sym){
  const el=document.createElement("div");el.className="p";
- el.innerHTML=`<div class="bar"><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>`<option>${x}</option>`).join("")}</select>${TF.map(t=>`<button data-tf="${t[0]}">${t[1]}</button>`).join("")}${IND.map(x=>`<button data-i="${x}">${x}</button>`).join("")}<button data-d="h">Level</button><button data-d="t">Trend line</button><button data-d="x">Clear</button><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div>`;
+ el.innerHTML=`<div class="bar"><a href="/" aria-label="Back to portal">✕</a><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select data-k="tf" aria-label="Timeframe">${TF.map(t=>opt(...t)).join("")}</select><select data-k="type" aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>opt(x)).join("")}</select><select data-k="ind" aria-label="Indicators"></select><select data-k="draw" aria-label="Drawing tools">${opt("","Draw")}${opt("h","Level")}${opt("t","Trend line")}${opt("x","Clear all")}</select><select data-k="lay" aria-label="Layout">${opt("","Layout")}${opt(1,"1 chart")}${opt(2,"2 charts")}${opt(4,"4 charts")}</select><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div>`;
  grid.append(el);
- const box=el.querySelector(".c"),lg=el.querySelector(".lg"),inp=el.querySelector("input"),type=el.querySelector("select");
+ const box=el.querySelector(".c"),lg=el.querySelector(".lg"),inp=el.querySelector("input"),K=k=>el.querySelector(`[data-k=${k}]`),type=K("type");
  let tf="1d",bars=[],ch,main,draw="",first=null,marks=[],run=0;const on=new Set(["SMA50","SMA200","Volume"]);
- const press=()=>el.querySelectorAll("[data-tf],[data-i],[data-d]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tf===tf||on.has(b.dataset.i)||(!!draw&&b.dataset.d===draw)));
+ const press=()=>{K("tf").value=tf;K("draw").value=draw;K("ind").innerHTML=opt("","Indicators")+IND.map(x=>opt(x,(on.has(x)?"✓ ":"")+x)).join("")};
  const get=async s=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${tf}`);return r.ok?r.json():null};
  async function load(){
   const id=++run;press();lg.textContent="Loading…";
@@ -56,6 +59,9 @@ function panel(sym){
    else{const f=ema(c,12),s=ema(c,26),m=f.map((v,i)=>v-s[i]);add(m,"#60a5fa",k);add(ema(m,9),"#e0a847",k)}
    ch.priceScale(k).applyOptions({scaleMargins:{top,bottom:Math.max(0,1-top-h+.01)}})});
   marks.forEach(mark);
+  const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
+  if(on.has("Pivots")&&bars.length>1){const x=bars.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}
+  if(on.has("Pattern")&&window.DLPatterns){const col=k=>bars.map(x=>x[k]);DLPatterns.analyse({t:col("time"),o:col("open"),h:col("high"),l:col("low"),c:col("close"),v:col("volume")},tf==="1wk"?"W":tf==="1mo"?"M":"D")?.lines.forEach(x=>level(x.price,x.title,x.color))}
   const show=x=>{const i=bars.indexOf(x),p=bars[i-1]?.close,f=n=>n.toFixed(2);lg.textContent=`O ${f(x.open)}  H ${f(x.high)}  L ${f(x.low)}  C ${f(x.close)}  ${p?((x.close/p-1)*100).toFixed(2)+"%  ":""}Vol ${x.volume.toLocaleString("en-IN")}${on.has("RSI")?"  RSI "+(rsi(c)[i]?.toFixed(1)??"–"):""}`};
   const map=new Map(bars.map(x=>[x.time,x]));show(bars.at(-1));
   ch.subscribeCrosshairMove(p=>show(map.get(p.time)||bars.at(-1)));
@@ -66,15 +72,16 @@ function panel(sym){
    draw="";first=null;press()});
  }
  function mark(m){if(m.length===1)main.createPriceLine({price:m[0].value,color:"#facc15",lineWidth:1});else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m)}
- el.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if(d.tf){tf=d.tf;load()}else if(d.i){on.has(d.i)?on.delete(d.i):on.add(d.i);render();press()}
-  else if(d.d==="x"){marks=[];draw="";render();press()}else if(d.d){draw=d.d;first=null;press()}
-  else if("max" in d){const big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size();if(big)el.requestFullscreen?.().catch(()=>{});else if(document.fullscreenElement)document.exitFullscreen()}};
- inp.onchange=load;type.onchange=render;load();
+ el.onchange=e=>{const k=e.target.dataset.k,v=e.target.value;
+  if(k==="tf"){tf=v;load()}else if(k==="type")render();else if(k==="ind"&&v){on.has(v)?on.delete(v):on.add(v);render();press()}
+  else if(k==="draw"){if(v==="x"){marks=[];draw="";render()}else{draw=v;first=null;if(v)lg.textContent=v==="h"?"Tap the price for the level":"Tap the start point"}press()}
+  else if(k==="lay"&&v){layout(+v);e.target.value=""}};
+ el.onclick=e=>{const b=e.target.closest("[data-max]");if(!b)return;const big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
+ inp.onchange=load;load();
 }
 let n=1;
 function size(){const one=grid.dataset.big||n===1,narrow=innerWidth<700;grid.style.gridTemplate=one?"1fr / 1fr":narrow?`repeat(${n},1fr) / 1fr`:n===2?"1fr / 1fr 1fr":"1fr 1fr / 1fr 1fr"}
 function layout(k){n=k;grid.dataset.big="";while(grid.children.length<k)panel(q.get("s")||"RELIANCE");[...grid.children].forEach((p,i)=>{p.style.display=i<k?"":"none";p.querySelector("[data-max]").textContent="Maximize"});size()}
-document.querySelector("body>.bar").onclick=e=>e.target.dataset.n&&layout(+e.target.dataset.n);onresize=size;layout(1);
+onresize=size;layout(1);
 fetch("/universe.json").then(r=>r.json()).then(u=>{document.getElementById("syms").append(...u.map(x=>new Option(x.name,x.symbol)))}).catch(()=>{});
 </script>

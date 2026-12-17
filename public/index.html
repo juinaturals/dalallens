@@ -893,7 +893,7 @@ function pivots(a,tf){const s=a.tf[tf==="M"?"M":"D"].series;if(!s)return null;
 
 function spChart(){const a=DP[SP.sym],el=$("spc");if(!el||!a||a.err)return;
  const chip=(on,fn,t)=>`<button class="chip ${on?"on":""}" onclick="${fn}">${t}</button>`,pv=pivots(a,SP.tf);
- el.innerHTML=`<div class="row">${["D","W","M"].map(m=>chip(SP.tf===m,`SP.tf='${m}';spChart()`,Engine.TFN[m])).join("")}</div><div class="row" style="margin-top:6px">${[["pivot","Pivots"],["plan","Buy / stop / target"],["avg","Averages"],["zone","Support / resistance"]].map(([k,t])=>chip(SP.on[k],`SP.on.${k}^=1;spChart()`,t)).join("")}</div><p class="k" id="sptip">Tap a candle for its prices. ▲▼ mark swing lows and highs.</p><div id="spsvg"></div><div id="sppat"></div>`+
+ el.innerHTML=`<div class="row">${["D","W","M"].map(m=>chip(SP.tf===m,`SP.tf='${m}';spChart()`,Engine.TFN[m])).join("")}</div><div class="row" style="margin-top:6px">${[["plan","Buy / stop / target"]].map(([k,t])=>chip(SP.on[k],`SP.on.${k}^=1;spChart()`,t)).join("")}</div><p class="k" id="sptip">Tap a candle for its prices. ▲▼ mark swing lows and highs.</p><div id="spsvg"></div><div id="sppat"></div>`+
  (pv?`<p class="k">Pivot points from ${pv.from}</p><div class="sppv">${pv.L.map(([k,v])=>`<div><span class="k">${k}</span><b>${f(v,1)}</b></div>`).join("")}</div><p class="d">Price is ${a.price>=pv.L[2][1]?"above the pivot: buyers have the edge. R1 and R2 are the next hurdles.":"below the pivot: sellers have the edge. S1 and S2 are the next supports."}</p>`:"");
  const sv=$("spsvg"),live=a.tf.D&&a.tf.D.series;
  if(!live||!window.DLChart){sv.innerHTML='<p class="d">Not enough history for this chart.</p>';return}
