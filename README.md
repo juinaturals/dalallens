@@ -1,26 +1,32 @@
-# Charting: batches 1, 2 and 3
+# Portal chart upgrade and search fix
 
-## Replace or add (same paths in your repo)
-- public/index.html        (replace: stock chart has pattern panel, drawing tools, and uses the new hooks)
-- public/chart-pro.js      (replace: adds the drawing and pattern hooks)
-- public/chart-tools.js    (new: batch 1, drawings)
-- public/patterns.js       (new: batches 2 and 3, pattern detection and backtest)
-- test/test_patterns.mjs   (new)
-- test/test_chart_tools.mjs (new)
-- package.json             (replace: runs the new tests)
+## Upload these (same paths in your repo, replace or add)
+- public/chart.html      (replace: GoCharting-style chart page)
+- public/index.html      (replace: search now opens the stock's chart; fixes the Charts tab)
+- test/test_detect.mjs   (new)
+- package.json           (replace: runs the new test)
 
-## What you get on a stock page
-1. **Drawings (batch 1).** Under the chart: Select, Trend, Level, Box, Fib, Note, Undo, Clear. Tap Trend, tap two points on the chart. Drawings are saved in this browser for each stock.
-2. **Patterns (batch 2).** Double top, double bottom, head and shoulders, and inverse head and shoulders. The engine checks daily, weekly and monthly charts. The latest one shows its neckline, target and stop on the chart.
-3. **Backtest (batch 3).** The panel below the chart shows how often each pattern reached its target before its stop, over this stock's history. It is a record of past results, not a forecast.
+Upload nothing else. The other files from your current portal stay as they are.
 
-## Check on your phone
-1. Open a stock, tap the full chart, and tap **Trend**. Tap two points. A blue line should appear and stay after you reload.
-2. Tap **Clear** to remove the test drawing.
-3. Look for the **Pattern** panel below the chart. It shows the latest pattern (or that none is forming) and the past record for that stock.
-4. Switch to Weekly and Monthly. The pattern panel should update.
+## What changed
+Search box: typing a stock now sets it on the Charts tab and opens its chart. Before, it opened an old summary popup and the Charts tab kept the previous stock.
 
-## Limits
-- The drawing tools and pattern lines are drawn over the chart. They have not been tested in a real browser yet, so please report anything that looks wrong.
-- Patterns are found with simple rules, so they will sometimes miss a pattern a person would see, or mark one that isn't there. The backtest shows how well each rule worked on this stock.
-- Drawings are saved in this browser only. Clearing site data removes them.
+Chart page (chart.html):
+- Header with symbol, company name, last price and day change (green or red).
+- Timeframe buttons (1m, 5m, 15m, 1H, D, W, M).
+- Left drawing toolbar: Cursor, Level, Trend line, Fibonacci, Clear. Esc cancels a drawing.
+- Indicators menu with checkboxes instead of a long dropdown.
+- Fit, Log scale, Layout (1, 2 or 4 charts), Maximize, browser Full screen and Save picture buttons.
+- Drawings are saved per stock and shown on every timeframe (before, they were per timeframe).
+- Pattern detection now works on this page. It was missing the double top, double bottom and head-and-shoulders patterns, because patterns.js was not loaded.
+- Crosshair legend uses fast lookup, so it stays smooth on long histories.
+
+## Check on your phone after upload
+1. Search for a stock on the home page. Its chart should open on the Charts tab.
+2. Tap the full-screen option on that chart. The chart page should open with the stock name and price in the header.
+3. Tap Level, then tap a price on the chart. A gold line should appear. Reload the page. It should still be there.
+4. Turn on Indicators, then Pattern. Pattern names should appear under the chart.
+5. Tap Log, Fit and Save picture. Each should work.
+
+## Not tested in a real browser
+The page is checked for syntax and logic, but I could not click through it here. If a button does nothing, tell me which one.
