@@ -287,7 +287,7 @@ function charts(){const h=picker(),s=need(CUR);if(!s||s.err)return h+`<div class
 return h+`<div class="card"><div id="cv" style="height:360px"></div><p class="d">Green/red candles: each day's move. Orange line: 50-day average. Blue: 200-day average. Bars: volume.</p></div><div class="card"><h3>In simple words</h3><p>${t.p>t.d200?"Long-term trend is <b class='up'>up</b>":"Long-term trend is <b class='dn'>down</b>"}; short-term price is ${t.p>t.d50?"above":"below"} its 50-day average. RSI ${f(s.rsi)} means ${s.rsi>70?"buyers are stretched, a dip is common":s.rsi<30?"heavily sold, a bounce is possible":"neither overheated nor washed out"}. Support (recent floor) ₹${f(t.sup,1)}, resistance (ceiling) ₹${f(t.resi,1)}.</p><h3>Likely range, not a forecast of direction</h3><p>1 month: ₹${f(m[0])} – ₹${f(m[1])}<br>3 months: ₹${f(q[0])} – ₹${f(q[1])}</p><p class="d">From past volatility: roughly 2 times in 3 the price stays inside, if conditions stay similar.</p></div>`}
 async function draw(){const s=C[CUR];if(!s||s.err)return;const el=$("cv");if(!el||el.firstChild)return;const h=s.hist,t=stat(s);el.style.height="auto";
 if(!window.DLChart){el.innerHTML='<p class="d">Chart module not loaded.</p>';return}
-DLChart.mount(el,DLHist.get(CUR,{t:h.t,o:h.o||h.c,h:h.h||h.c,l:h.l||h.c,c:h.c,v:h.v},()=>{const e=$("cv");if(e){e.innerHTML="";draw()}}),{tf:"D",tfChips:true,height:360,lines:[{price:t.sup,title:"Support",color:"#888",style:2},{price:t.resi,title:"Resistance",color:"#888",style:2},{price:t.stop,title:"Stop",color:"#888",style:2}],overlays:{sma50:true,sma200:true,vol:true}}).catch(()=>{el.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
+DLChart.mount(el,DLHist.get(CUR,{t:h.t,o:h.o||h.c,h:h.h||h.c,l:h.l||h.c,c:h.c,v:h.v},()=>{const e=$("cv");if(e){e.innerHTML="";draw()}}),{tf:"D",tfChips:true,height:360,lines:[{price:t.sup,title:"Support",color:"#888",style:2},{price:t.resi,title:"Resistance",color:"#888",style:2},{price:t.stop,title:"Stop",color:"#888",style:2}],overlays:{sma50:true,sma200:true,vol:true},onBuild:c=>DLTools.attach(c,CUR),onToolbar:DLTools.toolbarHook(CUR)}).catch(()=>{el.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
 function results(){const h=picker(),s=need(CUR);if(!s||s.err||!s.fin?.q?.length)return h+`<div class="card">${s?"Quarterly results are not available from the data source.":"Loading…"}</div>`;const q=s.fin.q,g=(i,k)=>i>=4&&q[i-4][k]>0?pc((q[i][k]/q[i-4][k]-1)*100):"–";
 return h+`<div class="card tw"><h3>${esc(s.name)}: quarterly results (₹ crore)</h3><table><tr><th>Quarter</th><th>Sales</th><th>YoY</th><th>Op. profit</th><th>Net profit</th><th>YoY</th><th>EPS</th></tr>${q.map((x,i)=>`<tr><td>${esc(x.d)}</td><td>${f(x.rev)}</td><td>${g(i,"rev")}</td><td>${f(x.op)}</td><td>${f(x.ni)}</td><td>${g(i,"ni")}</td><td>${f(x.eps,2)}</td></tr>`).reverse().join("")}</table></div>${s.review?`<div class="card"><h3>Verdict: ${s.review.verdict}</h3>${s.review.good.map(x=>`<p class="up">✓ ${esc(x)}</p>`).join("")}${s.review.bad.map(x=>`<p class="dn">✗ ${esc(x)}</p>`).join("")}</div>`:""}`}
 
@@ -893,7 +893,7 @@ function pivots(a,tf){const s=a.tf[tf==="M"?"M":"D"].series;if(!s)return null;
 
 function spChart(){const a=DP[SP.sym],el=$("spc");if(!el||!a||a.err)return;
  const chip=(on,fn,t)=>`<button class="chip ${on?"on":""}" onclick="${fn}">${t}</button>`,pv=pivots(a,SP.tf);
- el.innerHTML=`<div class="row">${["D","W","M"].map(m=>chip(SP.tf===m,`SP.tf='${m}';spChart()`,Engine.TFN[m])).join("")}</div><div class="row" style="margin-top:6px">${[["pivot","Pivots"],["plan","Buy / stop / target"],["avg","Averages"],["zone","Support / resistance"]].map(([k,t])=>chip(SP.on[k],`SP.on.${k}^=1;spChart()`,t)).join("")}</div><p class="k" id="sptip">Tap a candle for its prices. ▲▼ mark swing lows and highs.</p><div id="spsvg"></div>`+
+ el.innerHTML=`<div class="row">${["D","W","M"].map(m=>chip(SP.tf===m,`SP.tf='${m}';spChart()`,Engine.TFN[m])).join("")}</div><div class="row" style="margin-top:6px">${[["pivot","Pivots"],["plan","Buy / stop / target"],["avg","Averages"],["zone","Support / resistance"]].map(([k,t])=>chip(SP.on[k],`SP.on.${k}^=1;spChart()`,t)).join("")}</div><p class="k" id="sptip">Tap a candle for its prices. ▲▼ mark swing lows and highs.</p><div id="spsvg"></div><div id="sppat"></div>`+
  (pv?`<p class="k">Pivot points from ${pv.from}</p><div class="sppv">${pv.L.map(([k,v])=>`<div><span class="k">${k}</span><b>${f(v,1)}</b></div>`).join("")}</div><p class="d">Price is ${a.price>=pv.L[2][1]?"above the pivot: buyers have the edge. R1 and R2 are the next hurdles.":"below the pivot: sellers have the edge. S1 and S2 are the next supports."}</p>`:"");
  const sv=$("spsvg"),live=a.tf.D&&a.tf.D.series;
  if(!live||!window.DLChart){sv.innerHTML='<p class="d">Not enough history for this chart.</p>';return}
@@ -902,9 +902,10 @@ function spChart(){const a=DP[SP.sym],el=$("spc");if(!el||!a||a.err)return;
  if(SP.on.pivot&&pv)pv.L.forEach(([k,y])=>lines.push({price:y,title:k,color:"#d9a441",style:2}));
  if(SP.on.plan){const p=a.plan.bull;lines.push({price:p.trigger,title:"Buy",color:"#16a34a",style:0},{price:p.stop,title:"Stop",color:"#dc2626",style:0},{price:p.t1,title:"Target",color:"#2563eb",style:0})}
  if(SP.on.zone)lv.sup.concat(lv.res).forEach(x=>lines.push({price:x.p,title:x.p<a.price?"Support":"Resist",color:"#888",style:3}));
+ if(window.DLPatterns){const pa=DLPatterns.analyse(ser,SP.tf);$("sppat").innerHTML=pa?DLPatterns.html(pa):"";if(pa)pa.lines.forEach(x=>lines.push(x))}
  const sw=Engine._t.swings(ser.h,ser.l,5),markers=[...sw.hi.slice(-4).map(x=>({time:ser.t[x.i],pos:"above",text:f(x.p),up:false})),...sw.lo.slice(-4).map(x=>({time:ser.t[x.i],pos:"below",text:f(x.p),up:true}))];
  sv.style.height="auto";
- DLChart.mount(sv,daily,{tf:SP.tf,tfChips:false,height:420,lines,markers,overlays:{sma20:false,sma50:SP.on.avg,sma200:SP.on.avg,vol:true}}).catch(()=>{sv.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
+ DLChart.mount(sv,daily,{tf:SP.tf,tfChips:false,height:420,lines,markers,overlays:{sma20:false,sma50:SP.on.avg,sma200:SP.on.avg,vol:true},onBuild:c=>DLTools.attach(c,SP.sym),onToolbar:DLTools.toolbarHook(SP.sym)}).catch(()=>{sv.innerHTML='<p class="d">The chart could not load on this network.</p>'})}
 
 function spDraw(){const el=$("sp");if(!el)return;const k=SP.sym,a=deep(k),top=`<button class="btn" onclick="history.back()">‹ Back</button>`;
  if(!a||a.err){el.innerHTML=`<div class="spin">${top}<p class="d">${a?"No analysis for "+esc(k)+". It may have too little price history, or the data source is busy. Go back and try again in a minute.":"Loading "+esc(k)+"…"}</p></div>`;if(!a)setTimeout(spDraw,500);return}
@@ -3623,6 +3624,8 @@ render();
 </script>
 <script src="history-codec.js"></script>
 <script src="history-load.js"></script>
+<script src="patterns.js"></script>
+<script src="chart-tools.js"></script>
 <script src="chart-pro.js"></script>
 <script src="proof-core.js"></script>
 <script src="proof.js"></script>
