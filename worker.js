@@ -5,7 +5,7 @@
 // Daily fundamentals come from public/data.json, built by the GitHub Action.
 
 import "./public/engine.js";
-import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts } from "./src/alerts.mjs";
+import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts } from "./public/alerts-core.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -109,6 +109,24 @@ async function yf(u) {
   if (!r) throw new Error("yahoo timeout");
   return r;
 }
+// NSE's time text is India time. Returns epoch seconds, or "now" while the market is open.
+function nseTime(at) {
+  let s = String(at || "").trim();
+  if (/^\d{4}-\d\d-\d\d[ T][\d:.]+$/.test(s)) s = s.replace(" ", "T") + "+05:30";
+  else if (s && !/(Z|[+-]\d\d:?\d\d)$/.test(s)) s += " GMT+0530";
+  const n = Date.parse(s);
+  return Number.isFinite(n) ? Math.floor(n / 1000) : isOpen() ? Math.floor(Date.now() / 1000) : null;
+}
+// First price source: NSE's bulk list (about 500 stocks). Returns {} on failure so callers fall back.
+async function nseBulk(want) {
+  try {
+    const all = await cached("nseall", isOpen() ? 60 : 900, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length));
+    const set = new Set(want), t = nseTime(all.at), out = {};
+    for (const x of all.stocks) if (set.has(x.s) && Number(x.p) > 0 && (!out[x.s] || x.ser === "EQ")) out[x.s] = { x, t };
+    return out;
+  } catch (e) { return {}; }
+}
+const nseQuote = ({ x, t }) => ({ price: num(+x.p), chg: x.chp == null ? null : num(+x.chp), t, src: "nse" });
 async function spark(tickers) {
   const u = "https://query1.finance.yahoo.com/v8/finance/spark?range=5d&interval=1d&symbols=" + tickers.map(encodeURIComponent).join(",");
   const r = await yf(u);
@@ -480,6 +498,8 @@ async function alertsApi(rq, env, ip) {
   return R({ error: "Method not allowed" }, 405);
 }
 async function livePrice(s) {
+  const n = (await nseBulk([s]))[s];
+  if (n) return +n.x.p;
   try {
     const x = await chart(symFor(s), "5d");
     const p = x.meta && x.meta.regularMarketPrice;
@@ -549,7 +569,10 @@ export default {
         });
         return R({
           asOf: new Date().toISOString(), marketOpen: isOpen(),
-          quotes: Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]), t: q[tk(s)][2] }])),
+          quotes: {
+            ...Object.fromEntries(syms.filter((s) => q[tk(s)]).map((s) => [s, { price: num(q[tk(s)][0]), chg: num(q[tk(s)][1]), t: q[tk(s)][2], src: "yahoo" }])),
+            ...Object.fromEntries(Object.entries(await nseBulk(syms)).map(([s, r]) => [s, nseQuote(r)])),
+          },
           indices: Object.entries(IDX).filter(([t]) => q[t]).map(([t, n]) => ({ name: n, price: num(q[t][0]), chg: num(q[t][1]) })),
         }, 200, "public, max-age=10");
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
@@ -562,18 +585,22 @@ export default {
       try {
         const q = await cached("ltp2:" + [...syms].sort().join(","), 15, async () => {
           const out = {};
-          for (let i = 0; i < syms.length; i += 8) await Promise.all(syms.slice(i, i + 8).map(async (s) => {
+          for (const [s, r] of Object.entries(await nseBulk(syms))) out[s] = { ...nseQuote(r), v: r.x.v ?? null, prev: r.x.pc > 0 ? num(+r.x.pc) : null };
+          const rest = syms.filter((s) => !out[s]);
+          for (let i = 0; i < rest.length; i += 8) await Promise.all(rest.slice(i, i + 8).map(async (s) => {
             try {
               const h = await chart(tk(s), "5d"), m = h.meta || {}, last = h.c.at(-1), price = typeof m.regularMarketPrice === "number" ? m.regularMarketPrice : last;
               const prev = Math.abs(last - price) < 0.01 ? h.c.at(-2) : last;
               const dchg = typeof m.regularMarketChangePercent === "number" ? num(m.regularMarketChangePercent) : (prev ? num((price / prev - 1) * 100) : null);
-              out[s] = { price: num(price), v: m.regularMarketVolume ?? null, chg: dchg, prev: prev ? num(prev) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
+              out[s] = { price: num(price), v: m.regularMarketVolume ?? null, chg: dchg, prev: prev ? num(prev) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null, src: "yahoo" };
             } catch (e) {}
           }));
           return out;
         });
         const bh = await bhav().catch(() => ({ date: null, px: {} }));
         const quotes = Object.fromEntries(Object.entries(q).map(([s, x]) => [s, { ...x, c: bh.px[s] ?? null, cd: bh.date }]));
+        // Last resort: NSE's official closing price.
+        for (const s of syms) if (!quotes[s] && bh.px[s] > 0) quotes[s] = { price: bh.px[s], chg: null, prev: null, v: null, t: null, c: bh.px[s], cd: bh.date, src: "nse-close" };
         return R({ asOf: new Date().toISOString(), quotes }, 200, "public, max-age=10");
       } catch (e) { return R({ error: "Quotes unavailable" }, 502); }
     }
