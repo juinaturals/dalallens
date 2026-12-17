@@ -1,37 +1,26 @@
-# DalalLens update: all files, in repo folder layout
+# Charting: batches 1, 2 and 3
 
-Copy each file to the same path in your repo (replace if it exists).
+## Replace or add (same paths in your repo)
+- public/index.html        (replace: stock chart has pattern panel, drawing tools, and uses the new hooks)
+- public/chart-pro.js      (replace: adds the drawing and pattern hooks)
+- public/chart-tools.js    (new: batch 1, drawings)
+- public/patterns.js       (new: batches 2 and 3, pattern detection and backtest)
+- test/test_patterns.mjs   (new)
+- test/test_chart_tools.mjs (new)
+- package.json             (replace: runs the new tests)
 
-## Root
-- .gitignore                (new or replace)
-- package.json              (replace)
+## What you get on a stock page
+1. **Drawings (batch 1).** Under the chart: Select, Trend, Level, Box, Fib, Note, Undo, Clear. Tap Trend, tap two points on the chart. Drawings are saved in this browser for each stock.
+2. **Patterns (batch 2).** Double top, double bottom, head and shoulders, and inverse head and shoulders. The engine checks daily, weekly and monthly charts. The latest one shows its neckline, target and stop on the chart.
+3. **Backtest (batch 3).** The panel below the chart shows how often each pattern reached its target before its stop, over this stock's history. It is a record of past results, not a forecast.
 
-## public/  (website)
-- index.html                (replace: stock chart and Charts tab use 10-year history)
-- chart-pro.js              (new: one chart engine)
-- history-load.js           (new: loads the packed 10-year history)
-- history-codec.js          (new: reads the packed history files)
+## Check on your phone
+1. Open a stock, tap the full chart, and tap **Trend**. Tap two points. A blue line should appear and stay after you reload.
+2. Tap **Clear** to remove the test drawing.
+3. Look for the **Pattern** panel below the chart. It shows the latest pattern (or that none is forming) and the past record for that stock.
+4. Switch to Weekly and Monthly. The pattern panel should update.
 
-## scripts/
-- build.mjs                 (replace: also copies packed/prices into the site)
-- pack_history.py           (new or replace: packs and restores history)
-
-## test/
-- test_chart_pro.mjs        (new)
-- test_mx2.mjs              (replace)
-- test_history_codec.mjs    (new)
-- test_history_load.mjs     (new)
-
-## .github/workflows/
-- history-fetch.yml         (replace)
-- history-pack.yml          (new)
-- portfolio-backtest.yml    (replace)
-- bhav-universe.yml         (replace)
-
-## Delete
-See DELETE-THESE-FILES.txt (public/mx2.js and .github/workflows/history-shard.yml).
-
-## After copying
-1. Actions → History pack → Run workflow (one time).
-2. Actions → Portfolio rules backtest → Run workflow (check the log for "restored 5970 files").
-3. Open a stock page on the site and check the chart goes back about 10 years.
+## Limits
+- The drawing tools and pattern lines are drawn over the chart. They have not been tested in a real browser yet, so please report anything that looks wrong.
+- Patterns are found with simple rules, so they will sometimes miss a pattern a person would see, or mark one that isn't there. The backtest shows how well each rule worked on this stock.
+- Drawings are saved in this browser only. Clearing site data removes them.
