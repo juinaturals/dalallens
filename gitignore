@@ -1,0 +1,8 @@
+# Raw history files are rebuilt from packed/ when a job needs them (python3 scripts/pack_history.py --unpack).
+# Only the compact packed/ files and the small index files are committed.
+history/*/*.json.gz
+history/bhav/**
+!history/progress.json
+!history/bhav_index.json
+node_modules/
+dist/
