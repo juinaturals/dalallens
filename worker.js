@@ -503,6 +503,23 @@ export default {
     }
 
     // Long daily history for the proof check (split and dividend adjusted)
+    if (p === "/api/candles") {
+      const s = (url.searchParams.get("s") || "").toUpperCase(), i = url.searchParams.get("i") || "1d";
+      const range = { "1m": "5d", "5m": "1mo", "15m": "1mo", "60m": "6mo", "1d": "10y", "1wk": "10y", "1mo": "max" }[i];
+      if (!SYM.test(s) || !range) return R({ error: "Bad request" }, 400);
+      if (limited("k" + ip, 150)) return R({ error: "Too many requests" }, 429);
+      try {
+        const bars = await cached("k:" + s + i, i.endsWith("m") ? 60 : 900, async () => {
+          const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(s))}?range=${range}&interval=${i}`);
+          const x = (await r.json())?.chart?.result?.[0], q = x?.indicators?.quote?.[0];
+          if (!x?.timestamp) throw new Error("no data");
+          return x.timestamp.map((t, n) => ({ time: t + 19800, open: q.open[n], high: q.high[n], low: q.low[n], close: q.close[n], volume: q.volume[n] || 0 }))
+            .filter((b) => [b.open, b.high, b.low, b.close].every((v) => typeof v === "number"));
+        });
+        return R({ bars }, 200, "public, max-age=30");
+      } catch (e) { return R({ error: "No data" }, 404); }
+    }
+
     if (p.startsWith("/api/series/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(12)).toUpperCase().trim(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
