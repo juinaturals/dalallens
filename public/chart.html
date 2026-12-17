@@ -11,6 +11,7 @@ button[aria-pressed=true]{background:#2563eb}input{width:7.5em;flex:none;text-tr
 <div id="grid"></div><datalist id="syms"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="patterns.js"></script>
+<script src="detect.js"></script>
 <script>
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search);
@@ -23,10 +24,10 @@ const rsi=c=>{let u=0,d=0;return c.map((v,i)=>{if(!i)return null;const x=v-c[i-1
 const pts=(b,a)=>a.map((v,i)=>v==null?{time:b[i].time}:{time:b[i].time,value:v});
 function panel(sym){
  const el=document.createElement("div");el.className="p";
- el.innerHTML=`<div class="bar"><a href="/" aria-label="Back to portal">✕</a><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select data-k="tf" aria-label="Timeframe">${TF.map(t=>opt(...t)).join("")}</select><select data-k="type" aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>opt(x)).join("")}</select><select data-k="ind" aria-label="Indicators"></select><select data-k="draw" aria-label="Drawing tools">${opt("","Draw")}${opt("h","Level")}${opt("t","Trend line")}${opt("f","Fibonacci")}${opt("s","Save picture")}${opt("x","Clear all")}</select><select data-k="lay" aria-label="Layout">${opt("","Layout")}${opt(1,"1 chart")}${opt(2,"2 charts")}${opt(4,"4 charts")}</select><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div>`;
+ el.innerHTML=`<div class="bar"><a href="/" aria-label="Back to portal">✕</a><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select data-k="tf" aria-label="Timeframe">${TF.map(t=>opt(...t)).join("")}</select><select data-k="type" aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>opt(x)).join("")}</select><select data-k="ind" aria-label="Indicators"></select><select data-k="draw" aria-label="Drawing tools">${opt("","Draw")}${opt("h","Level")}${opt("t","Trend line")}${opt("f","Fibonacci")}${opt("s","Save picture")}${opt("x","Clear all")}</select><select data-k="lay" aria-label="Layout">${opt("","Layout")}${opt(1,"1 chart")}${opt(2,"2 charts")}${opt(4,"4 charts")}</select><button data-det>Detect patterns</button><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div><div class="pp" style="max-height:30%;overflow:auto;padding:0 8px;font-size:13px"></div>`;
  grid.append(el);
  const box=el.querySelector(".c"),lg=el.querySelector(".lg"),inp=el.querySelector("input"),K=k=>el.querySelector(`[data-k=${k}]`),type=K("type");
- let tf="1d",bars=[],ch,main,draw="",first=null,marks=[],key="",run=0;const on=new Set(["SMA50","SMA200","Volume","Pattern"]);
+ let tf="1d",bars=[],ch,main,draw="",first=null,marks=[],key="",run=0,sel=0;const on=new Set(["SMA50","SMA200","Volume","Pattern"]);
  const press=()=>{K("tf").value=tf;K("draw").value=draw;K("ind").innerHTML=opt("","Indicators")+IND.map(x=>opt(x,(on.has(x)?"✓ ":"")+x)).join("")};
  const get=async s=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${tf}`);return r.ok?r.json():null};
  async function load(){
@@ -38,7 +39,7 @@ function panel(sym){
   }catch(e){}
   if(id!==run)return;
   if(!d){bars=[];render();lg.textContent="No chart data for "+s+" at this timeframe. Try D, or check the symbol.";return}
-  bars=d.bars;inp.value=s;key=`dlc:${s}:${tf}`;try{marks=JSON.parse(localStorage.getItem(key))||[]}catch(e){marks=[]}render();
+  bars=d.bars;sel=0;inp.value=s;key=`dlc:${s}:${tf}`;try{marks=JSON.parse(localStorage.getItem(key))||[]}catch(e){marks=[]}render();
  }
  function render(){
   ch?.remove();ch=null;if(!bars.length)return;
@@ -61,13 +62,18 @@ function panel(sym){
   marks.forEach(mark);
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   if(on.has("Pivots")&&bars.length>1){const x=bars.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}
-  let found="";
-  if(on.has("Pattern")&&window.DLPatterns){const col=k=>bars.map(x=>x[k]),r=DLPatterns.analyse({t:col("time"),o:col("open"),h:col("high"),l:col("low"),c:col("close"),v:col("volume")},tf==="1wk"?"W":tf==="1mo"?"M":"D"),p=r?.latest;
-   found="  No double top/bottom or head and shoulders now";
-   if(p){const name=DLPatterns.NAMES[p.type],sh=ch.addLineSeries({color:"#e879f9",lineWidth:3,priceLineVisible:false,lastValueVisible:false});
-    sh.setData(p.pivots.map(v=>({time:bars[v.i].time,value:v.p})));
-    sh.setMarkers(p.pivots.map((v,i)=>({time:bars[v.i].time,position:v.t==="H"?"aboveBar":"belowBar",color:"#e879f9",shape:"circle",text:i===p.pivots.length-1?name:""})));
-    r.lines.forEach(x=>level(x.price,x.title,x.color));found=`  ${name}: ${p.breakout?"beyond neckline":"forming"}`}}
+  let found="";const pp=el.querySelector(".pp");pp.textContent="";
+  if(on.has("Pattern")){const r=DLDetect.analyse(bars),nm=v=>v.toFixed(2);
+   if(!r)pp.textContent="Not enough candles to detect patterns.";else{
+    const m=r.list[sel]||r.list[0];
+    pp.innerHTML=`<p>${r.trend}.${r.candles.length?" Last candles: "+r.candles.join(", ")+".":""}</p>`+(r.list.map((x,i)=>`<button data-pick="${i}" aria-pressed="${x===m}">${x.name}</button>`).join(" ")||"<p>No chart pattern right now.</p>");
+    if(m){found="  "+m.name;const opts={priceLineVisible:false,lastValueVisible:false};
+     m.shape.forEach(l=>{const map=new Map(l.map(v=>[bars[v.i].time,v.p]));ch.addLineSeries({...opts,color:"#e879f9",lineWidth:3}).setData([...map].map(([time,value])=>({time,value})))});
+     const last=bars.at(-1),step=Math.max(60,last.time-bars.at(-2).time);
+     const path=(to,color)=>ch.addLineSeries({...opts,color,lineWidth:2,lineStyle:2}).setData([{time:last.time,value:last.close},{time:last.time+step*20,value:to}]);
+     const d=m.dir||1;path(m.target,d>0?"#22c55e":"#ef4444");if(m.alt)path(m.alt.target,"#ef4444");
+     level(m.trigger,"Trigger","#d9a441");level(m.target,"Target","#22c55e");level(m.stop,"Fails","#ef4444");
+     const h=m.hist;pp.insertAdjacentHTML("beforeend",`<p>${m.alt?`Waiting. Above ${nm(m.trigger)} points to ${nm(m.target)}; below ${nm(m.alt.trigger)} points to ${nm(m.alt.target)}.`:`${d>0?"Bullish":"Bearish"}, ${m.confirmed?"confirmed":"forming: needs a close "+(d>0?"above ":"below ")+nm(m.trigger)}. Possible target ${nm(m.target)}, fails at ${nm(m.stop)}.`} ${h&&h.tot?`Earlier on this chart it reached target ${h.hit} of ${h.tot} times.`:"No earlier examples to judge it by."} The dashed line is a scenario, not a forecast.</p>`)}}}
   if(on.has("VWAP")){let pv=0,vv=0,day;const q=[];const a=bars.map((x,i)=>{const t=(x.high+x.low+x.close)/3;
     if(tf.endsWith("m")&&tf!=="1mo"){const d=Math.floor(x.time/86400);if(d!==day){day=d;pv=vv=0}}else{q.push([t*x.volume,x.volume]);if(q.length>20){const o=q.shift();pv-=o[0];vv-=o[1]}}
     pv+=t*x.volume;vv+=x.volume;return vv?pv/vv:null});add(a,"#f472b6")}
@@ -93,7 +99,9 @@ function panel(sym){
   if(k==="tf"){tf=v;load()}else if(k==="type")render();else if(k==="ind"&&v){on.has(v)?on.delete(v):on.add(v);render();press()}
   else if(k==="draw"){if(v==="x"){marks=[];save();draw="";render()}else if(v==="s"){if(ch){const l=document.createElement("a");l.href=ch.takeScreenshot().toDataURL();l.download=inp.value+".png";l.click()}draw=""}else{draw=v;first=null;if(v)lg.textContent=v==="h"?"Tap the price for the level":"Tap the start point"}press()}
   else if(k==="lay"&&v){layout(+v);e.target.value=""}};
- el.onclick=e=>{const b=e.target.closest("[data-max]");if(!b)return;const big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
+ el.onclick=e=>{const pick=e.target.closest("[data-pick]");if(pick){sel=+pick.dataset.pick;render();return}
+  if(e.target.closest("[data-det]")){on.has("Pattern")?0:on.add("Pattern");sel=0;render();press();el.querySelector(".pp").scrollTop=0;return}
+  const b=e.target.closest("[data-max]");if(!b)return;const big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
  inp.onchange=load;load();
 }
 let n=1;
