@@ -5,6 +5,7 @@
 <title>DalalLens – NSE Stock Analysis</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b6b5c">
+<link rel="manifest" href="app.webmanifest">
 <meta name="description" content="DalalLens: NSE stock analysis, reversals, portfolio advice and live market pulse.">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mu:#667085;--bd:#e3e6ec;--ac:#0b6b5c;--up:#0a7d3b;--dn:#c0392b;--wn:#b7791f}
@@ -3644,5 +3645,7 @@ window.dlMxMap=()=>{try{const M=window.mxInternals&&mxInternals.build&&mxInterna
 window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInternals.build();const m=M&&M.L&&M.L.find(x=>x.h.s===s);return m?{act:m.act,q:m.q,why:m.why,max:m.max,tier:m.tier}:null}catch(e){return null}};
 </script>
 <script src="batchd.js"></script>
+<a href="risk.html" style="position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;background:#0b6b5c;color:#fff;padding:10px 14px;border-radius:24px;text-decoration:none;font-weight:600">Portfolio risk</a>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
 </body>
 </html>

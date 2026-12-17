@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DalalLens – Portfolio risk</title>
+<style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:760px;margin:auto;padding:16px}table{width:100%;border-collapse:collapse;margin:8px 0}td,th{padding:6px;border-bottom:1px solid #8884;text-align:right}td:first-child,th:first-child{text-align:left}</style></head><body>
+<a href="./">← Dashboard</a><h2>Portfolio risk (past year)</h2><div id="o">Loading prices…</div>
+<script src="risk-core.js"></script><script>
+(async()=>{const o=document.getElementById("o");let H=[];try{H=JSON.parse(localStorage.getItem("dl_holds"))||[]}catch(e){}
+if(!H.length){o.textContent="Add your holdings on the Portfolio tab first.";return}
+const get=async s=>{try{const j=await(await fetch("/api/candles?i=1d&recent=1&s="+encodeURIComponent(s))).json();return new Map(j.bars.map(b=>[Math.floor(b.time/86400),b.close]))}catch(e){return null}};
+const nifty=await get("NIFTY"),ok=[],skip=[];
+for(let i=0;i<H.length;i+=5)await Promise.all(H.slice(i,i+5).map(async h=>{const px=await get(h.s);px&&px.size>=120?ok.push({s:h.s,q:+h.q,px}):skip.push(h.s)}));
+const r=nifty&&ok.length&&DLRisk.analyse(ok,nifty);
+if(!r){o.textContent="Not enough price history to measure risk. Try again in a minute.";return}
+const p=x=>(x*100).toFixed(1)+"%",inr=x=>"₹"+Math.round(x).toLocaleString("en-IN"),tb=(h,rows)=>"<table><tr>"+h.map(x=>"<th>"+x+"</th>").join("")+"</tr>"+rows.map(c=>"<tr>"+c.map(x=>"<td>"+x+"</td>").join("")+"</tr>").join("")+"</table>";
+o.innerHTML=tb(["Measure","Value"],[["Current value",inr(r.value)],["1-year change (today’s quantities)",p(r.ret)],["Nifty, same days",p(r.niftyRet)],["Worst fall from a peak",p(r.dd)],["Volatility (yearly)",p(r.vol)],["Beta to Nifty",r.beta.toFixed(2)]])+
+"<h3>Stress test (estimate from beta)</h3>"+tb(["If Nifty falls","Your loss could be"],[5,10,20].map(f=>[f+"%",inr(r.value*r.beta*f/100)]))+
+"<h3>Where the risk comes from</h3>"+tb(["Stock","Money","Risk","Beta"],r.rows.map(x=>[x.s,p(x.w),p(x.risk),x.beta.toFixed(2)]))+
+"<h3>Stocks that move together</h3>"+(r.pairs.length?tb(["Pair","Correlation"],r.pairs.map(x=>[x[0]+" + "+x[1],x[2].toFixed(2)])):"<p>No pair above 0.70.</p>")+
+"<p>"+r.days+" trading days used."+(skip.length?" Left out (too little data): "+skip.join(", ")+".":"")+" Past behaviour can change.</p>";
+})();
+</script></body></html>
