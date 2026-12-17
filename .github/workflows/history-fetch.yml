@@ -1,7 +1,8 @@
 name: "History fetch (stage 1: every listed stock)"
 
 # Manual run, repeat until the progress shows nothing left. Each run fetches the next batch of listed NSE stocks
-# (10 years of adjusted daily prices), saves them to history/, and commits. Resumable: nothing is fetched twice.
+# (10 years of adjusted daily prices), packs them into packed/ (compact, exact), and commits only the packed files
+# and history/progress.json. The raw files in history/ are not committed (see .gitignore), so the repo stays small.
 on:
   workflow_dispatch:
     inputs:
@@ -22,15 +23,19 @@ jobs:
         with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: "20"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
       - name: Fetch the next batch
         env:
           BATCH: ${{ inputs.batch }}
           TIME_BUDGET_MIN: "300"
         run: node scripts/fetch_history.mjs
-      - name: Commit and push the batch
+      - name: Pack the new files (compact, exact)
+        run: python3 scripts/pack_history.py --verify
+      - name: Commit and push the packed batch
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add history
+          git add packed history/progress.json
           git diff --cached --quiet && exit 0
           git commit -m "history batch $(date -u +%F-%H%M)"
           for i in 1 2 3; do

@@ -1,0 +1,39 @@
+name: "History pack (one-time cleanup, then run whenever you like)"
+
+# Run from the GitHub app or github.com on a phone: Actions tab, this workflow, "Run workflow".
+# 1. Packs every raw file in history/ into packed/ and checks each one (--verify).
+# 2. Stops git tracking the raw files (they stay out of git from now on, see .gitignore).
+# 3. Commits and pushes packed/, history/progress.json and history/bhav_index.json.
+# Safe to run again: it only commits what changed.
+
+on:
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Pack and verify
+        run: python3 scripts/pack_history.py --verify
+      - name: Stop tracking raw history files
+        run: |
+          git ls-files history | grep -v -x -e 'history/progress.json' -e 'history/bhav_index.json' | xargs -r git rm -q --cached
+      - name: Commit and push
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A .gitignore packed history/progress.json history/bhav_index.json
+          git diff --cached --quiet && exit 0
+          git commit -m "history: compact packed store $(date -u +%F-%H%M)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
