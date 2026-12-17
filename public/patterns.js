@@ -218,6 +218,14 @@ function candles(b){
  else if(body(x)>rg(x)*.9)r.push(up(x)?"Bullish marubozu":"Bearish marubozu");
  if(up(x)!==up(p)&&body(x)>body(p)&&Math.max(x.open,x.close)>=Math.max(p.open,p.close)&&Math.min(x.open,x.close)<=Math.min(p.open,p.close))r.push(up(x)?"Bullish engulfing":"Bearish engulfing");
  if(body(p)<body(a)*.4&&up(a)!==up(x)&&(up(x)?x.close>(a.open+a.close)/2:x.close<(a.open+a.close)/2))r.push(up(x)?"Morning star":"Evening star");
+ const bull=k=>k.close>k.open,three=[a,p,x];
+ if(three.every(bull)&&p.close>a.close&&x.close>p.close&&three.every(k=>body(k)>rg(k)*.5))r.push("Three white soldiers");
+ if(three.every(k=>k.close<k.open)&&p.close<a.close&&x.close<p.close&&three.every(k=>body(k)>rg(k)*.5))r.push("Three black crows");
+ if(bull(x)!==bull(p)&&body(p)>rg(p)*.5&&body(x)<body(p)*.6&&Math.max(x.open,x.close)<Math.max(p.open,p.close)&&Math.min(x.open,x.close)>Math.min(p.open,p.close))r.push(bull(x)?"Bullish harami":"Bearish harami");
+ if(x.high<p.high&&x.low>p.low)r.push("Inside bar");
+ const mid=(p.open+p.close)/2;
+ if(!bull(p)&&bull(x)&&x.open<p.close&&x.close>mid&&x.close<p.open)r.push("Piercing line");
+ if(bull(p)&&!bull(x)&&x.open>p.close&&x.close<mid&&x.close>p.open)r.push("Dark cloud cover");
  return r;
 }
 function analyse(b){

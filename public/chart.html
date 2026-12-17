@@ -234,6 +234,7 @@ function panel(sym){
      const d=m.dir||1;path(m.target,d>0?"#22c55e":"#ef4444");if(m.alt)path(m.alt.target,"#ef4444");
      level(m.trigger,"Trigger","#d9a441");level(m.target,"Target","#22c55e");level(m.stop,"Fails","#ef4444");
      const hst=m.hist;
+     pp.insertAdjacentHTML("beforeend","<p><b>All patterns found</b></p>"+r.list.map(x=>{const up=(x.dir||1)>0;return `<p>${esc(x.name)}: ${x.dir===0?"waiting for breakout":up?"bullish":"bearish"}, ${x.confirmed?"confirmed":"forming"} · Trigger ${fmt(x.trigger)} · Target ${fmt(x.target)} · Fails ${fmt(x.stop)}${up&&x.dir?` · <a style="color:#60a5fa" href="trade.html?s=${encodeURIComponent(symNow)}&sl=${(+x.stop).toFixed(2)}&tg=${(+x.target).toFixed(2)}">Paper trade</a>`:""}</p>`}).join(""));
      pp.insertAdjacentHTML("beforeend",`<p>${m.alt?`Waiting. Above ${fmt(m.trigger)} points to ${fmt(m.target)}; below ${fmt(m.alt.trigger)} points to ${fmt(m.alt.target)}.`:`${d>0?"Bullish":"Bearish"}, ${m.confirmed?"confirmed":"forming: needs a close "+(d>0?"above ":"below ")+fmt(m.trigger)}. Possible target ${fmt(m.target)}, fails at ${fmt(m.stop)}.`} ${hst&&hst.tot?`Earlier on this chart it reached target ${hst.hit} of ${hst.tot} times.`:"No earlier examples to judge it by."} The dashed line is a scenario, not a forecast.</p>`);
     }
    }
@@ -367,7 +368,8 @@ function panel(sym){
  $("[data-log]").onclick=()=>{logMode=!logMode;render();paintTop()};
  $("[data-sync]").onclick=()=>{syncOn=!syncOn;paintTop()};
  $("[data-shot]").onclick=()=>{if(!ch)return;const a=document.createElement("a");a.href=ch.takeScreenshot().toDataURL();a.download=symNow+".png";a.click()};
- $("[data-fs]").onclick=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}};
+ const fullView=v=>{el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
+ $("[data-fs]").onclick=async()=>{const v=!el.classList.contains("big");fullView(v);try{if(v){await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}else if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}};
  $("[data-max]").onclick=e=>{const b=e.currentTarget,big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
  $("[data-lay]").onclick=()=>layout(n===1?2:n===2?4:1);
  cmpInp.onchange=async()=>{rsOn=false;cmpSym=cmpInp.value.trim().toUpperCase();if(!cmpSym){cmpBars=[];render();return}await loadCompare();cmpInp.value=cmpSym;render();paintTop()};

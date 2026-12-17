@@ -36,5 +36,6 @@ function account(){const rows=Object.entries(A.pos).map(([s,p])=>{const c=last[s
 $("b").onclick=()=>order("BUY");$("x").onclick=()=>order("SELL");$("ab").onclick=()=>{$("acc").style.display="block";account()};
 $("s").onchange=()=>{const v=$("s").value.trim().toUpperCase();if(/^[A-Z0-9&-]{1,20}$/.test(v)){sym=v;load()}};$("i").onchange=load;
 $("fs").onclick=async()=>{try{if(document.fullscreenElement)return await document.exitFullscreen();await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}catch(e){if(!document.fullscreenElement)$("m").textContent="Turn your phone sideways for a wider chart."}};
+const Q=new URLSearchParams(location.search);$("sl").value=Q.get("sl")||"";$("tg").value=Q.get("tg")||"";
 load();setInterval(()=>{if(!document.hidden)tick()},20000);
 </script></body></html>
