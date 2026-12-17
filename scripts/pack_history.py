@@ -114,7 +114,12 @@ def pack_all(verify):
     srcs = [("prices", p) for p in sorted(glob.glob(os.path.join(HIST, "[A-Z0-9]", "*.json.gz")))]
     srcs += [("bhav", p) for p in sorted(glob.glob(os.path.join(HIST, "bhav", "[A-Z0-9]", "*.json.gz")))]
     tin = tout = bad = 0
+    # Keep the name map from earlier runs: a run only sees the files it packed, so it must not erase the rest.
+    names_path = os.path.join(PACKED, "names.json")
     names = {}
+    if os.path.exists(names_path):
+        with open(names_path) as f:
+            names = json.load(f)
     for kind, src in srcs:
         letter = os.path.basename(os.path.dirname(src))
         base = os.path.basename(src)[:-len(".json.gz")]
@@ -123,8 +128,11 @@ def pack_all(verify):
             d = json.load(f)
         bars = bars_from_file(d)
         inner = d.get("sym") or d.get("symbol")
+        key = f"{kind}/{letter}/{base}"
         if inner and inner != base:
-            names[f"{kind}/{letter}/{base}"] = inner
+            names[key] = inner
+        else:
+            names.pop(key, None)
         blob = MAGIC + gzip.compress(encode(bars), 9, mtime=0)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(dst, "wb") as f:
