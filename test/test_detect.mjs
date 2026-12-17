@@ -1,4 +1,4 @@
-// Offline checks for public/detect.js (the chart page's pattern detector), with patterns.js loaded first as the page does.
+// Offline checks for the chart pattern scan (now inside public/patterns.js, the single pattern engine).
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { dirname, join } from "node:path";
@@ -11,8 +11,8 @@ const sb = { console, Math, Date, Set, Map, Array, Number, String, Object, Promi
 sb.window = sb;
 vm.createContext(sb);
 vm.runInContext(readFileSync(join(root, "public/patterns.js"), "utf8"), sb);
-vm.runInContext(readFileSync(join(root, "public/detect.js"), "utf8"), sb);
 const D = sb.DLDetect;
+check(sb.DLPatterns && typeof sb.DLPatterns.scan === "function", "the scan is part of DLPatterns (one engine)");
 check(D && typeof D.analyse === "function", "DLDetect.analyse is exposed");
 
 // Bars in the shape the chart page uses: { time, open, high, low, close, volume }
