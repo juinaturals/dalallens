@@ -2,6 +2,7 @@ name: "Bhavcopy universe (stage 2: delisted stocks included)"
 
 # Manual run. Downloads NSE's daily bhavcopy files for a date range and writes the point-in-time universe
 # (history/bhav/ and history/bhav_index.json). Includes stocks that were later delisted.
+# The bhav files are then packed into packed/bhav/ (compact, exact) and only the packed files are committed.
 # Needs internet access to nseindia.com. Re-run for any days listed as failed.
 on:
   workflow_dispatch:
@@ -30,10 +31,13 @@ jobs:
       - run: pip install requests
       - name: Download and build the universe
         run: python -u scripts/bhav_universe.py "${{ inputs.start }}" "${{ inputs.end }}"
+      - name: Pack the bhav data (compact, exact)
+        run: python3 scripts/pack_history.py --verify
       - name: Commit and push
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add history
+          [ -f .gitignore ] && git add .gitignore
+          git add -A packed history/bhav_index.json
           git diff --cached --quiet && exit 0
           git commit -m "bhavcopy universe ${{ inputs.start }} to ${{ inputs.end }}"
           for i in 1 2 3; do

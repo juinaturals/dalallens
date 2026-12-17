@@ -2,7 +2,8 @@ name: Portfolio rules backtest
 
 # Manual run: tests the Buy, Hold, Trim and Exit rules on about 10 years of real history, charging costs,
 # and reports the last 40% of the period separately (out of sample). Writes public/portfolio-backtest.json and commits it.
-# Needs internet access (Yahoo Finance). Shares the market-data lock, so it never commits while the daily update runs.
+# Reads the compact history from packed/ (restored to history/ first). Shares the market-data lock,
+# so it never commits while the daily update runs.
 on:
   workflow_dispatch:
 
@@ -18,6 +19,10 @@ jobs:
         with: {fetch-depth: 0}
       - uses: actions/setup-node@v4
         with: {node-version: "20"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Restore raw history from packed/
+        run: python3 scripts/pack_history.py --unpack
       - name: Run the backtest
         run: node scripts/portfolio-backtest.mjs
       - name: Commit and push the result
