@@ -39,6 +39,11 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1b2530;border:1px solid #2a3a4b;padding:10px 14px;border-radius:8px;display:none;z-index:50;box-shadow:0 8px 24px #0009}
 @media (max-width:700px){.nm{display:none}.rail button{width:30px;height:30px}}
 @media (max-width:700px){.pop{position:fixed;left:0;right:0;top:auto;bottom:0;max-height:60vh;overflow:auto;border-radius:12px 12px 0 0;min-width:0;grid-template-columns:1fr 1fr;z-index:60;padding:12px}.pop.tpl{grid-template-columns:1fr}}
+.rail{overflow-y:auto}
+.max .top{flex-wrap:nowrap;overflow-x:auto;padding-right:52px}.max .top>*{flex:none}
+.max .back,.max [data-max],.max [data-lay],.max [data-fs]{display:none}
+.max .pp{max-height:18%}
+.xx{position:fixed;top:calc(env(safe-area-inset-top) + 5px);right:6px;z-index:70;width:38px;height:34px;font-size:18px;background:#16202a;border-color:#2a3a4b}
 </style>
 <div id="grid"></div><datalist id="syms"></datalist><div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -46,12 +51,13 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 <script src="history-codec.js"></script>
 <script src="history-load.js"></script>
 <script src="chart-logic.js"></script>
+<script src="chart-extra.js"></script>
 <script>
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search),CL=ChartLogic;
 const TF=[["1m","1m"],["5m","5m"],["15m","15m"],["60m","1H"],["1d","D"],["1wk","W"],["1mo","M"]];
 const TYPES=["Candles","Heikin Ashi","Bars","Line","Area"];
-const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak"];
+const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak","Stochastic","ADX","ATR","Ichimoku"];
 const DEFAULT_ON=["SMA50","SMA200","Volume","Pattern"];
 const NAMES={};
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y)/n);
@@ -61,6 +67,7 @@ const pts=(b,a)=>a.map((v,i)=>v==null?{time:b[i].time}:{time:b[i].time,value:v})
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>n==null?"–":Number(n).toFixed(2);
 const isIntraday=tf=>tf.endsWith("m")&&tf!=="1mo";
+const MAX=q.get("max")==="1";
 const registry=new Set();          // every visible panel, for synced time range and crosshair
 let syncBusy=false;
 
@@ -113,6 +120,9 @@ function panel(sym){
    <button data-d="f" title="Fibonacci retracement" aria-label="Fibonacci">Fib</button>
    <button data-d="m" title="Measure: % and days between two points" aria-label="Measure">%</button>
    <button data-d="v" title="Anchored VWAP from one bar" aria-label="Anchored VWAP">VW</button>
+   <button data-d="b" title="Rectangle zone" aria-label="Rectangle">▭</button>
+   <button data-d="y" title="Ray" aria-label="Ray">↗</button>
+   <button data-d="c" title="Parallel channel" aria-label="Parallel channel">∥</button>
    <button data-undo title="Undo last drawing" aria-label="Undo">↶</button>
    <button data-clear title="Clear drawings on this stock" aria-label="Clear drawings">✕</button>
   </div>
@@ -125,7 +135,17 @@ function panel(sym){
  grid.append(el);
  const $=s=>el.querySelector(s),box=$("[data-box]"),lg=$("[data-lg]"),pp=$("[data-pp]"),inp=$(".inp-sym"),cmpInp=$("[data-cmp]"),type=$('[data-k="type"]'),hint=$("[data-hint]"),rbar=$("[data-rbar]");
  let magnet=false,rsOn=false,tf="1d",full=[],B=[],ch=null,main=null,draw="",first=null,marks=[],key="",run=0,sel=0,logMode=false,idx=new Map(),symNow=sym,cmpSym="",cmpBars=[],rep=null,timer=null,syncOn=true,n=1;
+ let second=null;
  const on=new Set(DEFAULT_ON);
+ if(MAX){
+  if(TF.some(x=>x[0]===q.get("tf")))tf=q.get("tf");
+  if(TYPES.includes(q.get("type")))type.value=q.get("type");
+  if(q.has("ind")){on.clear();q.get("ind").split(",").filter(x=>IND.includes(x)).forEach(x=>on.add(x))}
+  logMode=q.get("log")==="1";
+  el.querySelectorAll("[data-pop] input").forEach(x=>x.checked=on.has(x.value));
+ }
+ // Drawings made in the maximised window show up here as soon as they are saved.
+ addEventListener("storage",e=>{if(e.key===key&&el.isConnected){try{marks=JSON.parse(e.newValue)||[]}catch(x){return}render()}});
  const me={live:()=>el.isConnected&&el.style.display!=="none",syncOn:()=>syncOn,get ch(){return ch},get main(){return main},get bars(){return B},get idx(){return idx}};
  registry.add(me);
 
@@ -208,13 +228,18 @@ function panel(sym){
   if(on.has("SMA200"))add(sma(c,200),"#a855f7");
   if(on.has("EMA21"))add(ema(c,21),"#06b6d4");
   if(on.has("BB")){const m=sma(c,20),sd=m.map((v,i)=>v==null?null:Math.sqrt(c.slice(i-19,i+1).reduce((s,x)=>s+(x-v)**2,0)/20));[2,-2].forEach(k=>add(m.map((v,i)=>v==null?null:v+k*sd[i]),"#8b8f98"))}
-  const subs=["Volume","RSI","MACD"].filter(x=>on.has(x)),h=.17;
+  const subs=["Volume","RSI","MACD","Stochastic","ADX","ATR"].filter(x=>on.has(x)),h=Math.min(.17,.6/(subs.length||1));
   ch.priceScale("right").applyOptions({scaleMargins:{top:.05,bottom:subs.length*h+.02}});
   subs.forEach((k,i)=>{const top=1-(subs.length-i)*h;
    if(k==="Volume")ch.addHistogramSeries({priceScaleId:k,priceFormat:{type:"volume"}}).setData(B.map(x=>({time:x.time,value:x.volume,color:x.close>=x.open?"#26a69a66":"#ef535066"})));
    else if(k==="RSI")add(rsi(c),"#60a5fa",k);
+   else if(k==="Stochastic"){const v=DLExtra.stoch(B);add(v.k,"#60a5fa",k);add(v.d,"#e0a847",k)}
+   else if(k==="ADX"){const v=DLExtra.adx(B);add(v.adx,"#e5e7eb",k);add(v.plus,"#26a69a",k);add(v.minus,"#ef5350",k)}
+   else if(k==="ATR")add(DLExtra.atr(B),"#f59e0b",k);
    else{const f=ema(c,12),s=ema(c,26),m=f.map((v,i)=>v-s[i]);add(m,"#60a5fa",k);add(ema(m,9),"#e0a847",k)}
    ch.priceScale(k).applyOptions({scaleMargins:{top,bottom:Math.max(0,1-top-h+.01)}})});
+  if(on.has("Ichimoku")){const v=DLExtra.ichimoku(B,tf==="1d");
+   [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
   marks.forEach(mark);
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   alertLines(level);
@@ -271,12 +296,15 @@ function panel(sym){
    const put=m=>{marks.push(m);mark(m);save()};
    if(draw==="h"){put({k:"h",p:[pt]});finish();return}
    if(draw==="v"){put({k:"v",p:[pt]});finish();return}
-   if(!first){first=pt;setHint(draw==="m"?"Now tap the second point to measure":draw==="t"?"Now tap the second point of the trend line":"Now tap the second point of the Fibonacci range");return}
+   if(!first){first=pt;second=null;setHint(draw==="m"?"Now tap the second point to measure":"Now tap the second point");return}
+   if(draw==="c"){
+    if(!second){if(pt.time===first.time)return;second=pt;setHint("Now tap where the parallel line should pass");return}
+    put({k:"c",p:[...[first,second].sort((a,b)=>a.time-b.time),pt]});finish();return}
    if(pt.time!==first.time){
     if(draw==="m"){const a=first;finish();const r=CL.measure(a,pt);setHint("Measured: "+(r.pct==null?"–":(r.pct>=0?"+":"")+r.pct.toFixed(2)+"%")+" over "+Math.abs(r.days)+" day"+(Math.abs(r.days)===1?"":"s"));return}
     put({k:draw,p:[first,pt].sort((a,b)=>a.time-b.time)})}
    finish()});
-  if(first&&draw)setHint(draw==="m"?"Tap the start point to measure":draw==="t"?"Tap the start point of the trend line":draw==="f"?"Tap the start of the Fibonacci range":"");
+  if(first&&draw)setHint(draw==="m"?"Tap the start point to measure":draw==="t"?"Tap the start point of the trend line":TOOL_HINT[draw]);
   else setHint("");
   setupSync();
   header();
@@ -286,6 +314,7 @@ function panel(sym){
   if(m.k==="h")main.createPriceLine({price:a.value,color:"#facc15",lineWidth:1,title:"Level"});
   else if(m.k==="f")[0,.236,.382,.5,.618,.786,1].forEach(r=>main.createPriceLine({price:b.value-(b.value-a.value)*r,title:"Fib "+(r*100).toFixed(1)+"%",color:"#a78bfa",lineWidth:1,lineStyle:2}));
   else if(m.k==="v"){const arr=CL.anchoredVwap(B,m.p[0].time);ch.addLineSeries({color:"#f472b6",lineWidth:2,priceLineVisible:false,lastValueVisible:false,title:"VWAP from anchor"}).setData(pts(B,arr))}
+  else if("byc".includes(m.k))DLExtra.drawShape(ch,B,m);
   else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m.p)}
  function save(){try{localStorage.setItem(key,JSON.stringify(marks))}catch(e){}}
  function alertLines(level){
@@ -342,7 +371,7 @@ function panel(sym){
  };
 
  el.querySelectorAll("[data-tf]").forEach(b=>b.onclick=()=>{tf=b.dataset.tf;paintTop();load()});
- const TOOL_HINT={h:"Tap the price for the level",t:"Tap the start point of the trend line",f:"Tap the start of the Fibonacci range",m:"Tap the start point to measure",v:"Tap the bar to anchor VWAP"};
+ const TOOL_HINT={h:"Tap the price for the level",t:"Tap the start point of the trend line",f:"Tap the start of the Fibonacci range",m:"Tap the start point to measure",v:"Tap the bar to anchor VWAP",b:"Tap one corner of the zone",y:"Tap the start of the ray",c:"Tap the start of the channel line"};
  el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{if(cmpSym){setHint("Turn off Compare to draw.");return}const v=b.dataset.d;draw=(draw===v&&v)?"":v;first=null;setHint(v?TOOL_HINT[v]:"");paintTop()});
  $("[data-undo]").onclick=()=>{if(!marks.length){setHint("Nothing to undo.");return}marks=CL.undoDrawing(marks);save();render();paintTop()};
  $("[data-magnet]").onclick=()=>{magnet=!magnet;paintTop()};
@@ -370,7 +399,12 @@ function panel(sym){
  $("[data-shot]").onclick=()=>{if(!ch)return;const a=document.createElement("a");a.href=ch.takeScreenshot().toDataURL();a.download=symNow+".png";a.click()};
  const fullView=v=>{el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
  $("[data-fs]").onclick=async()=>{const v=!el.classList.contains("big");fullView(v);try{if(v){await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}else if(document.fullscreenElement)await document.exitFullscreen()}catch(e){}};
- $("[data-max]").onclick=e=>{const b=e.currentTarget,big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
+ $("[data-max]").onclick=()=>{
+  const p=new URLSearchParams({max:1,s:symNow,tf,type:type.value,ind:[...on].join(","),log:logMode?1:0});
+  const url="chart.html?"+p,h=Math.min(screen.availHeight,950);
+  // A portrait window; phones open it as a new tab. If blocked, use this window.
+  if(!window.open(url,"_blank",`popup,width=${Math.round(h*.56)},height=${h}`))location.href=url+"&same=1";
+ };
  $("[data-lay]").onclick=()=>layout(n===1?2:n===2?4:1);
  cmpInp.onchange=async()=>{rsOn=false;cmpSym=cmpInp.value.trim().toUpperCase();if(!cmpSym){cmpBars=[];render();return}await loadCompare();cmpInp.value=cmpSym;render();paintTop()};
  el.onclick=e=>{const pick=e.target.closest("[data-pick]");if(pick){sel=+pick.dataset.pick;render();paintTop()}};
@@ -380,7 +414,7 @@ function panel(sym){
  el.key=e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return false;
   const k=(e.key||"").toLowerCase();
-  const tools={t:"t",h:"h",f:"f",m:"m",v:"v"};
+  const tools={t:"t",h:"h",f:"f",m:"m",v:"v",b:"b",y:"y",c:"c"};
   if(tools[k]){e.preventDefault();if(cmpSym){setHint("Turn off Compare to draw.");return true}draw=draw===tools[k]?"":tools[k];first=null;setHint(draw?TOOL_HINT[draw]:"");paintTop();return true}
   if(k==="u"){e.preventDefault();$("[data-undo]").click();return true}
   if(k==="l"){e.preventDefault();$("[data-log]").click();return true}
@@ -432,4 +466,15 @@ async function checkAlerts(){
 }
 setInterval(checkAlerts,60000);checkAlerts();
 layout(1);
+if(MAX){
+ document.body.classList.add("max");
+ const x=document.createElement("button");x.className="xx";x.textContent="✕";x.title="Close";x.setAttribute("aria-label","Close and return");
+ x.onclick=()=>{
+  if(q.get("same")&&history.length>1){history.back();return}
+  window.close();
+  // Browsers refuse to close a window they did not open by script.
+  setTimeout(()=>location.href="chart.html?s="+encodeURIComponent(q.get("s")||""),300);
+ };
+ document.body.append(x);
+}
 </script>
