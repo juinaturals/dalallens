@@ -15,7 +15,7 @@ button[aria-pressed=true]{background:#2563eb}input{width:7.5em;flex:none;text-tr
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search);
 const TF=[["1m","1m"],["5m","5m"],["15m","15m"],["60m","1h"],["1d","D"],["1wk","W"],["1mo","M"]];
-const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern"];
+const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak"];
 const opt=(v,t=v)=>`<option value="${v}">${t}</option>`;
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y)/n);
 const ema=(a,n)=>{let e=a[0];return a.map(v=>e+=(v-e)*2/(n+1))};
@@ -23,10 +23,10 @@ const rsi=c=>{let u=0,d=0;return c.map((v,i)=>{if(!i)return null;const x=v-c[i-1
 const pts=(b,a)=>a.map((v,i)=>v==null?{time:b[i].time}:{time:b[i].time,value:v});
 function panel(sym){
  const el=document.createElement("div");el.className="p";
- el.innerHTML=`<div class="bar"><a href="/" aria-label="Back to portal">✕</a><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select data-k="tf" aria-label="Timeframe">${TF.map(t=>opt(...t)).join("")}</select><select data-k="type" aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>opt(x)).join("")}</select><select data-k="ind" aria-label="Indicators"></select><select data-k="draw" aria-label="Drawing tools">${opt("","Draw")}${opt("h","Level")}${opt("t","Trend line")}${opt("x","Clear all")}</select><select data-k="lay" aria-label="Layout">${opt("","Layout")}${opt(1,"1 chart")}${opt(2,"2 charts")}${opt(4,"4 charts")}</select><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div>`;
+ el.innerHTML=`<div class="bar"><a href="/" aria-label="Back to portal">✕</a><input list="syms" value="${sym.replace(/[^\w&.\- ]/g,"")}" aria-label="Stock symbol or name"><select data-k="tf" aria-label="Timeframe">${TF.map(t=>opt(...t)).join("")}</select><select data-k="type" aria-label="Chart type">${["Candles","Heikin Ashi","Bars","Line","Area"].map(x=>opt(x)).join("")}</select><select data-k="ind" aria-label="Indicators"></select><select data-k="draw" aria-label="Drawing tools">${opt("","Draw")}${opt("h","Level")}${opt("t","Trend line")}${opt("f","Fibonacci")}${opt("s","Save picture")}${opt("x","Clear all")}</select><select data-k="lay" aria-label="Layout">${opt("","Layout")}${opt(1,"1 chart")}${opt(2,"2 charts")}${opt(4,"4 charts")}</select><button data-max>Maximize</button></div><div class="lg"></div><div class="c"></div>`;
  grid.append(el);
  const box=el.querySelector(".c"),lg=el.querySelector(".lg"),inp=el.querySelector("input"),K=k=>el.querySelector(`[data-k=${k}]`),type=K("type");
- let tf="1d",bars=[],ch,main,draw="",first=null,marks=[],run=0;const on=new Set(["SMA50","SMA200","Volume"]);
+ let tf="1d",bars=[],ch,main,draw="",first=null,marks=[],key="",run=0;const on=new Set(["SMA50","SMA200","Volume","Pattern"]);
  const press=()=>{K("tf").value=tf;K("draw").value=draw;K("ind").innerHTML=opt("","Indicators")+IND.map(x=>opt(x,(on.has(x)?"✓ ":"")+x)).join("")};
  const get=async s=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${tf}`);return r.ok?r.json():null};
  async function load(){
@@ -38,7 +38,7 @@ function panel(sym){
   }catch(e){}
   if(id!==run)return;
   if(!d){bars=[];render();lg.textContent="No chart data for "+s+" at this timeframe. Try D, or check the symbol.";return}
-  bars=d.bars;inp.value=s;marks=[];render();
+  bars=d.bars;inp.value=s;key=`dlc:${s}:${tf}`;try{marks=JSON.parse(localStorage.getItem(key))||[]}catch(e){marks=[]}render();
  }
  function render(){
   ch?.remove();ch=null;if(!bars.length)return;
@@ -61,20 +61,37 @@ function panel(sym){
   marks.forEach(mark);
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   if(on.has("Pivots")&&bars.length>1){const x=bars.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}
-  if(on.has("Pattern")&&window.DLPatterns){const col=k=>bars.map(x=>x[k]);DLPatterns.analyse({t:col("time"),o:col("open"),h:col("high"),l:col("low"),c:col("close"),v:col("volume")},tf==="1wk"?"W":tf==="1mo"?"M":"D")?.lines.forEach(x=>level(x.price,x.title,x.color))}
-  const show=x=>{const i=bars.indexOf(x),p=bars[i-1]?.close,f=n=>n.toFixed(2);lg.textContent=`O ${f(x.open)}  H ${f(x.high)}  L ${f(x.low)}  C ${f(x.close)}  ${p?((x.close/p-1)*100).toFixed(2)+"%  ":""}Vol ${x.volume.toLocaleString("en-IN")}${on.has("RSI")?"  RSI "+(rsi(c)[i]?.toFixed(1)??"–"):""}`};
+  let found="";
+  if(on.has("Pattern")&&window.DLPatterns){const col=k=>bars.map(x=>x[k]),r=DLPatterns.analyse({t:col("time"),o:col("open"),h:col("high"),l:col("low"),c:col("close"),v:col("volume")},tf==="1wk"?"W":tf==="1mo"?"M":"D"),p=r?.latest;
+   found="  No double top/bottom or head and shoulders now";
+   if(p){const name=DLPatterns.NAMES[p.type],sh=ch.addLineSeries({color:"#e879f9",lineWidth:3,priceLineVisible:false,lastValueVisible:false});
+    sh.setData(p.pivots.map(v=>({time:bars[v.i].time,value:v.p})));
+    sh.setMarkers(p.pivots.map((v,i)=>({time:bars[v.i].time,position:v.t==="H"?"aboveBar":"belowBar",color:"#e879f9",shape:"circle",text:i===p.pivots.length-1?name:""})));
+    r.lines.forEach(x=>level(x.price,x.title,x.color));found=`  ${name}: ${p.breakout?"beyond neckline":"forming"}`}}
+  if(on.has("VWAP")){let pv=0,vv=0,day;const q=[];const a=bars.map((x,i)=>{const t=(x.high+x.low+x.close)/3;
+    if(tf.endsWith("m")&&tf!=="1mo"){const d=Math.floor(x.time/86400);if(d!==day){day=d;pv=vv=0}}else{q.push([t*x.volume,x.volume]);if(q.length>20){const o=q.shift();pv-=o[0];vv-=o[1]}}
+    pv+=t*x.volume;vv+=x.volume;return vv?pv/vv:null});add(a,"#f472b6")}
+  if(on.has("Supertrend")){let atr=0,up,dn,dir=1;const a=bars.map((x,i)=>{const pc=bars[i-1]?.close??x.close,tr=Math.max(x.high-x.low,Math.abs(x.high-pc),Math.abs(x.low-pc));atr+=(tr-atr)/Math.min(i+1,10);
+    const m=(x.high+x.low)/2,u=m+3*atr,d=m-3*atr,ou=up,od=dn;up=i&&u>ou&&pc<=ou?ou:u;dn=i&&d<od&&pc>=od?od:d;if(i)dir=x.close>ou?1:x.close<od?-1:dir;return dir>0?dn:up});add(a,"#22d3ee")}
+  if(on.has("Volume profile peak")){const z=bars.slice(-150),lo=Math.min(...z.map(x=>x.low)),w=(Math.max(...z.map(x=>x.high))-lo)/30||1,v=Array(30).fill(0);z.forEach(x=>v[Math.min(29,Math.floor(((x.high+x.low+x.close)/3-lo)/w))]+=x.volume);level(lo+(v.indexOf(Math.max(...v))+.5)*w,"Most volume","#fb923c")}
+  const show=x=>{const i=bars.indexOf(x),p=bars[i-1]?.close,f=n=>n.toFixed(2);lg.textContent=found+"  |  "+`O ${f(x.open)}  H ${f(x.high)}  L ${f(x.low)}  C ${f(x.close)}  ${p?((x.close/p-1)*100).toFixed(2)+"%  ":""}Vol ${x.volume.toLocaleString("en-IN")}${on.has("RSI")?"  RSI "+(rsi(c)[i]?.toFixed(1)??"–"):""}`};
   const map=new Map(bars.map(x=>[x.time,x]));show(bars.at(-1));
   ch.subscribeCrosshairMove(p=>show(map.get(p.time)||bars.at(-1)));
   ch.subscribeClick(p=>{if(!draw||!p.point||!p.time)return;const pt={time:p.time,value:main.coordinateToPrice(p.point.y)};
-   if(draw==="h"){marks.push([pt]);mark([pt])}
+   const put=p=>{const m={k:draw,p};marks.push(m);mark(m);save()};
+   if(draw==="h")put([pt]);
    else if(!first){first=pt;lg.textContent="Now click the second point";return}
-   else if(pt.time!==first.time){const m=[first,pt].sort((a,b)=>a.time-b.time);marks.push(m);mark(m)}
+   else if(pt.time!==first.time)put([first,pt].sort((a,b)=>a.time-b.time));
    draw="";first=null;press()});
  }
- function mark(m){if(m.length===1)main.createPriceLine({price:m[0].value,color:"#facc15",lineWidth:1});else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m)}
+ function mark(m){const [a,b]=m.p;
+  if(m.k==="h")main.createPriceLine({price:a.value,color:"#facc15",lineWidth:1});
+  else if(m.k==="f")[0,.236,.382,.5,.618,.786,1].forEach(r=>main.createPriceLine({price:b.value-(b.value-a.value)*r,title:"Fib "+r,color:"#a78bfa",lineWidth:1,lineStyle:2}));
+  else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m.p)}
+ const save=()=>{try{localStorage.setItem(key,JSON.stringify(marks))}catch(e){}};
  el.onchange=e=>{const k=e.target.dataset.k,v=e.target.value;
   if(k==="tf"){tf=v;load()}else if(k==="type")render();else if(k==="ind"&&v){on.has(v)?on.delete(v):on.add(v);render();press()}
-  else if(k==="draw"){if(v==="x"){marks=[];draw="";render()}else{draw=v;first=null;if(v)lg.textContent=v==="h"?"Tap the price for the level":"Tap the start point"}press()}
+  else if(k==="draw"){if(v==="x"){marks=[];save();draw="";render()}else if(v==="s"){if(ch){const l=document.createElement("a");l.href=ch.takeScreenshot().toDataURL();l.download=inp.value+".png";l.click()}draw=""}else{draw=v;first=null;if(v)lg.textContent=v==="h"?"Tap the price for the level":"Tap the start point"}press()}
   else if(k==="lay"&&v){layout(+v);e.target.value=""}};
  el.onclick=e=>{const b=e.target.closest("[data-max]");if(!b)return;const big=b.textContent==="Maximize";[...grid.children].forEach(p=>p.style.display=big&&p!==el?"none":"");b.textContent=big?"Restore":"Maximize";grid.dataset.big=big?1:"";size()};
  inp.onchange=load;load();
