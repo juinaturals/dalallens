@@ -208,7 +208,7 @@ $("idx").innerHTML=(q.indices||[]).map(i=>`<span style="white-space:nowrap"><b>$
 D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x&&(x.t?x.t*1000>=Date.parse(D.updated||0):isOpen())){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
 hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e){LIVE=false;hdr()}}
 async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;$("lkm").textContent="Analysing "+s+"… up to 20 seconds";
-try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}render();openS(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
+try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}CUR=x.symbol;render();openStock(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
 const SYMRE=/^[A-Z0-9&-]{1,20}(\.BO)?$/;
 const cleanSym=s=>normSym(s);
