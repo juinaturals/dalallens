@@ -476,14 +476,14 @@ export default {
       const syms = [...new Set((url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)))].slice(0, 40);
       if (limited("l" + ip, 120)) return R({ error: "Too many requests. Try again in a minute." }, 429);
       try {
-        const q = await cached("ltp1:" + [...syms].sort().join(","), 15, async () => {
+        const q = await cached("ltp2:" + [...syms].sort().join(","), 15, async () => {
           const out = {};
           for (let i = 0; i < syms.length; i += 8) await Promise.all(syms.slice(i, i + 8).map(async (s) => {
             try {
               const h = await chart(tk(s), "5d"), m = h.meta || {}, last = h.c.at(-1), price = typeof m.regularMarketPrice === "number" ? m.regularMarketPrice : last;
               const prev = Math.abs(last - price) < 0.01 ? h.c.at(-2) : last;
               const dchg = typeof m.regularMarketChangePercent === "number" ? num(m.regularMarketChangePercent) : (prev ? num((price / prev - 1) * 100) : null);
-              out[s] = { price: num(price), chg: dchg, prev: prev ? num(prev) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
+              out[s] = { price: num(price), v: m.regularMarketVolume ?? null, chg: dchg, prev: prev ? num(prev) : null, t: m.regularMarketTime ?? h.t.at(-1) ?? null };
             } catch (e) {}
           }));
           return out;
