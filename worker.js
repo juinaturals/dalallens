@@ -78,6 +78,14 @@ function limited(ip, max) {
 
 // NSE official closing prices (what Zerodha shows as LTP after the close). Latest bhavcopy, kept in memory for an hour.
 let BH = null, BHT = 0;
+// Adds NSE's latest end-of-day bar to daily candles when Yahoo is missing it or has not caught up.
+async function withNseDay(s, i, bars) {
+  if (i !== "1d") return bars;
+  const bh = await bhav(), b = bh.bar && bh.bar[s];
+  if (!b || !bh.date) return bars;
+  const [y, m, d] = bh.date.split("-").map(Number), t = Date.UTC(y, m - 1, d) / 1000 + 33300, last = bars.at(-1);
+  return last && Math.floor(last.time / 86400) >= Math.floor(t / 86400) ? bars : [...bars, { time: t, ...b }];
+}
 async function bhav() {
   if (BH && Date.now() - BHT < 3600000) return BH;
   const now = Date.now() + 19800000, p2 = (n) => String(n).padStart(2, "0");
@@ -88,13 +96,17 @@ async function bhav() {
     try {
       const r = await ft(`https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_${dd}${m}${y}.csv`, YH, 15000);
       if (!r.ok) continue;
-      const L = (await r.text()).split(/\r?\n/), h = L[0].split(",").map((x) => x.trim().toUpperCase()), is = h.indexOf("SYMBOL"), ie = h.indexOf("SERIES"), ic = h.indexOf("CLOSE_PRICE"), px = {};
+      const L = (await r.text()).split(/\r?\n/), h = L[0].split(",").map((x) => x.trim().toUpperCase()), is = h.indexOf("SYMBOL"), ie = h.indexOf("SERIES"), ic = h.indexOf("CLOSE_PRICE"), px = {}, bar = {}, io = h.indexOf("OPEN_PRICE"), ih = h.indexOf("HIGH_PRICE"), il = h.indexOf("LOW_PRICE"), iv = h.indexOf("TTL_TRD_QNTY");
       if (is < 0 || ic < 0) continue;
       for (let i = 1; i < L.length; i++) {
         const c = L[i].split(","), s = (c[is] || "").trim(), v = parseFloat(c[ic]);
-        if (s && v > 0 && (!(s in px) || (c[ie] || "").trim() === "EQ")) px[s] = v;
+        if (s && v > 0 && (!(s in px) || (c[ie] || "").trim() === "EQ")) {
+          px[s] = v;
+          const o = parseFloat(c[io]), hi = parseFloat(c[ih]), lo = parseFloat(c[il]);
+          if (o > 0 && hi > 0 && lo > 0) bar[s] = { open: o, high: hi, low: lo, close: v, volume: parseFloat(c[iv]) || 0 };
+        }
       }
-      if (Object.keys(px).length > 500) { BH = { date: `${y}-${m}-${dd}`, px }; BHT = Date.now(); return BH; }
+      if (Object.keys(px).length > 500) { BH = { date: `${y}-${m}-${dd}`, px, bar }; BHT = Date.now(); return BH; }
     } catch (e) {}
   }
   return BH || { date: null, px: {} };
@@ -629,8 +641,12 @@ export default {
           return x.timestamp.map((t, n) => ({ time: t + 19800, open: q.open[n], high: q.high[n], low: q.low[n], close: q.close[n], volume: q.volume[n] || 0 }))
             .filter((b) => [b.open, b.high, b.low, b.close].every((v) => typeof v === "number"));
         });
-        return R({ bars }, 200, "public, max-age=30");
-      } catch (e) { return R({ error: "No data" }, 404); }
+        return R({ bars: await withNseDay(s, i, bars), src: "yahoo+nse-eod" }, 200, "public, max-age=30");
+      } catch (e) {
+        // Yahoo failed: for daily charts, NSE's own end-of-day file still gives the latest bar (the page joins it to packed history).
+        const only = await withNseDay(s, i, []);
+        return only.length ? R({ bars: only, src: "nse-eod" }, 200, "public, max-age=30") : R({ error: "No data" }, 404);
+      }
     }
 
     if (p.startsWith("/api/series/")) {
