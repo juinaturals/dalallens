@@ -678,6 +678,24 @@ export default {
     }
 
     // Official NSE MCP servers (free, no key). Called from here because they only allow NSE web origins.
+    // Market depth: asks NSE's free live server for a depth tool. Answers plainly if there is none.
+    if (p === "/api/depth") {
+      if (limited("d" + ip, 40)) return R({ error: "Too many requests" }, 429);
+      const sym = (url.searchParams.get("symbol") || "").toUpperCase();
+      if (!/^[A-Z0-9&-]{1,20}$/.test(sym)) return R({ error: "Bad symbol" }, 400);
+      try {
+        const tools = await cached("nsetools", 3600, async () => (await mcpCall(NSE_LIVE_URL, [{ method: "tools/list", params: {} }]))[1]?.result?.tools || [], (v) => v.length);
+        const t = tools.find((x) => /depth|order.?book/i.test(x.name + " " + (x.description || "")));
+        if (!t) return R({ error: "NSE's free feed does not offer market depth." }, 200, "public, max-age=300");
+        const [, res] = await mcpCall(NSE_LIVE_URL, [{ method: "tools/call", params: { name: t.name, arguments: { symbol: sym } } }]);
+        const j = JSON.parse(res?.result?.content?.map((c) => c.text).join("") || "{}"), lv = [];
+        (function walk(o, k) { if (Array.isArray(o) && o.length && typeof o[0] === "object") lv.push([k, o]); else if (o && typeof o === "object") for (const [kk, v] of Object.entries(o)) walk(v, kk); })(j, "");
+        const rows = (a) => a.map((r) => ({ price: +(r.price ?? r.p), qty: +(r.quantity ?? r.qty ?? r.q) })).filter((r) => r.price > 0 && r.qty >= 0).slice(0, 5);
+        const bids = lv.find(([k]) => /bid|buy/i.test(k)), asks = lv.find(([k]) => /ask|offer|sell/i.test(k));
+        if (!bids || !asks) return R({ error: "NSE answered, but the depth format was not recognised." }, 200);
+        return R({ bids: rows(bids[1]), asks: rows(asks[1]) }, 200, "public, max-age=3");
+      } catch (e) { return R({ error: "Market depth is not available right now." }, 200); }
+    }
     if (p === "/api/nse/probe" || p === "/api/nse/call") {
       if (limited("n" + ip, 30)) return R({ error: "Too many requests" }, 429);
       const srv = { bhavcopy: "https://mcp.nseindia.in/bhavcopy/cm/mcp", live: "https://mcp.nseindia.in/cmmkt/mcp" };
