@@ -65,7 +65,7 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 <script>addEventListener("load",()=>{if(!window.LightweightCharts)document.body.insertAdjacentHTML("afterbegin","<p style=\"padding:16px\">The chart library could not load. Check your internet connection and reload.</p>")})</script>
 <script src="chart-logic.js"></script>
 <script src="chart-extra.js"></script>
-<script src="paper-core.js"></script>
+<script src="paper2.js"></script>
 <script src="flow.js"></script>
 <script src="pro-tools.js"></script>
 <script>
@@ -162,6 +162,7 @@ function panel(sym){
   <input type="number" data-lm aria-label="Limit buy price" placeholder="Limit price">
   <button data-pick="data-sl">⌖ SL</button><button data-pick="data-tg">⌖ Target</button><button data-pick="data-lm">⌖ Limit</button>
   <button data-mod>Update SL/Target</button><button data-cx>Cancel limit</button>
+  <select data-prod aria-label="Product"><option value="MIS">Intraday</option><option value="CNC">Delivery</option></select>
   <button data-buy>Buy</button><button data-sell>Sell</button><button data-short>Short</button><button data-cover>Cover</button>
   <span data-acct></span>
  </div>
@@ -221,93 +222,23 @@ function panel(sym){
   else cmpSym=s;
  }
 
- // Practice trading shares the account on trade.html. Replay uses its own throwaway account.
+ // Practice trading uses the same account as paper.html. Replay uses its own throwaway account.
  let demo=null;
- const account=()=>{
-  if(rep!=null)return demo||(demo=DLPaper.fresh());
-  demo=null;let a=null;try{a=JSON.parse(localStorage.getItem("dl_paper"))}catch(e){}return a||DLPaper.fresh()};
- const keep=a=>{if(rep==null)try{localStorage.setItem("dl_paper",JSON.stringify(a))}catch(e){toast("Could not save the trade in this browser.")}};
+ const account=()=>{if(rep!=null)return demo||(demo=DLP2.fresh());demo=null;return DLP2.load()};
+ const keep=a=>{if(rep==null)DLP2.save(a)};
  function paintPaper(){
-  const last=B.at(-1);if(!last)return;const a=account(),p=a.pos[symNow],inr=v=>"₹"+Math.round(v).toLocaleString("en-IN");
-  const open=p?(last.close-p.avg)*p.q:0;
-  $("[data-acct]").innerHTML=`${rep!=null?"Replay practice · ":""}Cash ${inr(a.cash)} · ${p?`${p.q} @ ${fmt(p.avg)} · <b class="${open>=0?"up":"dn"}">P&amp;L ${inr(open)}</b>`:"No position"} · Booked ${inr(a.realised)}`;
+  const last=B.at(-1);if(!last)return;const a=account(),S=DLP2.summary(a,{[symNow]:{price:last.close}}),inr=v=>"₹"+Math.round(v).toLocaleString("en-IN"),c=v=>v>=0?"up":"dn";
+  const p=S.pos.find(x=>x.s===symNow&&x.q)||S.hold.find(x=>x.s===symNow);
+  const row=p?`${p.q} ${p.prod||"CNC"} @ ${fmt(p.avg)} · <b class="${c(p.pnl)}">P&amp;L ${inr(p.pnl)} (${((last.close/p.avg-1)*100*(p.q<0?-1:1)).toFixed(1)}%)</b>`:"No position";
+  $("[data-acct]").innerHTML=`${rep!=null?"Replay practice · ":""}${row} · Total <b class="${c(S.total)}">${inr(S.total)}</b> · Margin ${inr(S.avail)} · <a href="paper.html?s=${encodeURIComponent(symNow)}">Open terminal</a>`;
  }
  function order(side){
-  const last=B.at(-1);if(!last)return;const a=account(),q=+$("[data-q]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0;
-  const trail=+$("[data-tr]").value||0,lm=+$("[data-lm]").value||0,at=side==="BUY"&&lm>0&&lm<last.close?lm:last.close,extra={sl,tg,trail,peak:0};
-  if(trail<0||trail>50){toast("Trailing stop must be between 0 and 50%.");return}
-  if(side==="BUY"&&((sl&&sl>=at)||(tg&&tg<=at))){toast("Stop-loss must be below the price and target above it.");return}
-  if(at<last.close){if(!Number.isInteger(q)||q<1){toast("Enter a whole quantity of 1 or more.");return}(a.orders=a.orders||[]).push({s:symNow,q,price:at,extra});keep(a);render();toast("Limit buy placed at "+fmt(at)+" (practice)");return}
-  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="BUY"?extra:{});
-  if(err){toast(err);return}
-  keep(a);render();toast((side==="BUY"?"Bought ":"Sold ")+q+" "+symNow+" at "+fmt(last.close)+" (practice)");
+  const last=B.at(-1);if(!last)return;const a=account(),px=last.close,prod=$("[data-prod]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0;
+  if(prod==="MIS"&&(side==="BUY"?(sl&&sl>=px)||(tg&&tg<=px):(sl&&sl<=px)||(tg&&tg>=px))){toast(side==="BUY"?"Stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
+  const r=DLP2.place(a,{s:symNow,side,prod,type:"MARKET",q:+$("[data-q]").value,sl,tg},px);
+  if(r.err){toast(r.err);return}
+  keep(a);render();toast((side==="BUY"?"Bought ":"Sold ")+r.o.q+" "+symNow+" at "+fmt(px)+" (practice)");
  }
- el.querySelectorAll("[data-pick]").forEach(x=>x.onclick=()=>{if(cmpSym||isAlt()){toast("Switch to a price chart first.");return}pick=x.dataset.pick;draw="";first=null;paintTop();toast("Tap the chart at the price you want.")});
- // Terminal layout: order panel on the right when the screen is wide or sideways.
- const side=matchMedia("(min-width:900px), (orientation:landscape)"),ticket=$("[data-ptbox]"),home=ticket.parentNode,after=ticket.nextSibling;
- const dock=()=>{if(side.matches)$(".mid").append(ticket);else home.insertBefore(ticket,after&&after.parentNode===home?after:null)};
- side.addEventListener("change",dock);dock();
- el.querySelector("[data-depth]").onclick=async()=>{const o=$("[data-dpbox]");o.textContent="Loading…";
-  try{const j=await(await fetch("/api/depth?symbol="+encodeURIComponent(symNow))).json();if(j.error){o.textContent=j.error;return}
-   const t=(x)=>x.map(r=>fmt(r.price)+" × "+r.qty).join("<br>");o.innerHTML="<b style='color:#22c55e'>Bids</b><br>"+t(j.bids)+"<br><b style='color:#ef4444'>Asks</b><br>"+t(j.asks)}catch(e){o.textContent="Depth could not be loaded."}};
- let drag=null,ghost=null;
- box.addEventListener("pointerdown",e=>{if(!main||cmpSym||isAlt()||draw||pick)return;const a=account(),last=B.at(-1);if(!last)return;
-  const y=e.clientY-box.getBoundingClientRect().top,p=a.pos[symNow],c=[];
-  if(p){if(p.sl)c.push(["sl",p.sl]);if(p.tg)c.push(["tg",p.tg])}(a.orders||[]).forEach((o,i)=>{if(o.s===symNow)c.push(["o"+i,o.price])});
-  const hit=c.find(([,v])=>Math.abs(main.priceToCoordinate(v)-y)<14);if(!hit)return;
-  drag={k:hit[0],v:hit[1]};e.stopPropagation();e.preventDefault();box.setPointerCapture(e.pointerId)},true);
- box.addEventListener("pointermove",e=>{if(!drag)return;const v=main.coordinateToPrice(e.clientY-box.getBoundingClientRect().top);if(!(v>0))return;drag.v=Math.round(v*100)/100;
-  if(ghost)main.removePriceLine(ghost);ghost=main.createPriceLine({price:drag.v,title:"Move to "+fmt(drag.v),color:"#e5e7eb",lineWidth:2,lineStyle:1})},true);
- box.addEventListener("pointerup",()=>{if(!drag)return;const d=drag;drag=null;if(ghost){main.removePriceLine(ghost);ghost=null}
-  const a=account(),last=B.at(-1).close,p=a.pos[symNow];let bad="";
-  if(d.k==="sl"||d.k==="tg"){const long=p.q>0,ok=d.k==="sl"?(long?d.v<last:d.v>last):(long?d.v>last:d.v<last);if(!ok)bad=d.k==="sl"?"Stop-loss must be on the losing side of the price.":"Target must be on the winning side of the price.";else{p[d.k]=d.v;if(d.k==="sl")p.trail=0}}
-  else{const o=a.orders[+d.k.slice(1)];if(d.v>=last)bad="A limit buy must be below the price.";else o.price=d.v}
-  if(bad)toast(bad);else{keep(a);toast("Moved to "+fmt(d.v)+" (practice)")}render()},true);
-
- // ---- Edit drawings: tap one to select, drag its handles to move, Delete to remove ----
- const segd=(x,y,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/l));return Math.hypot(x-a.x-t*dx,y-a.y-t*dy)};
- const NAME={t:"Trend line",h:"Level",f:"Fibonacci",m:"Measure",n:"Note",u:"Buy arrow",d:"Sell arrow",v:"Anchored VWAP",b:"Rectangle",y:"Ray",c:"Channel",p:"Position",w:"Pitchfork"};
- function px(m){return m.p.map(q=>({x:ch.timeScale().timeToCoordinate(q.time),y:main.priceToCoordinate(q.value)}))}
- function ebar(){if(ebarEl)return ebarEl;const b=ebarEl=document.createElement("div");b.className="ebar";b.hidden=true;b.innerHTML='<span></span>'+["#facc15","#38bdf8","#22c55e","#ef4444","#e879f9","#e5e7eb"].map(c=>`<i data-c="${c}" style="background:${c}"></i>`).join("")+[1,2,4].map(w=>`<u data-w="${w}">${w}px</u>`).join("")+'<button data-edel>🗑</button><button data-edone>Done</button>';el.append(b);
-  b.onclick=e=>{const m=marks[selI],t=e.target.closest("[data-c],[data-w]");if(!m||!t)return;if(t.dataset.c)m.c=t.dataset.c;else m.w=+t.dataset.w;save();render()};
-  b.querySelector("[data-edone]").onclick=()=>{selI=-1;b.hidden=true};
-  b.querySelector("[data-edel]").onclick=()=>{if(marks[selI]){marks.splice(selI,1);save();selI=-1;b.hidden=true;render();paintTop()}};return b}
- function barText(){const b=ebar();b.querySelector("span").textContent=NAME[marks[selI]?.k]||"Drawing"}
- box.addEventListener("pointerdown",e=>{
-  if(drag||!main||cmpSym||draw||pick||isAlt())return;
-  const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,bd=22;
-  marks.forEach((m,i)=>px(m).forEach((q,j)=>{if(q.x==null||q.y==null)return;const d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best={i,j}}}));
-  if(!best&&selI>=0&&marks[selI]){const q=px(marks[selI]);for(let k=1;k<q.length;k++)if(q[k].x!=null&&q[k-1].x!=null&&q[k].y!=null&&q[k-1].y!=null&&segd(x,y,q[k-1],q[k])<14){best={i:selI,j:-1,sx:x,sy:y,o:q,op:marks[selI].p.map(z=>({...z}))};break}}
-  if(!best)marks.forEach((m,i)=>{if(m.k==="h"){const yy=main.priceToCoordinate(m.p[0].value);if(yy!=null&&Math.abs(yy-y)<12)best={i,j:0}}});
-  if(!best){if(selI>=0){selI=-1;ebar().hidden=true}return}
-  selI=best.i;mv=best;barText();e.stopPropagation();e.preventDefault();box.setPointerCapture(e.pointerId)},true);
- box.addEventListener("pointermove",e=>{if(!mv||drag)return;const r=box.getBoundingClientRect(),m=marks[mv.i];if(!m)return;
-  if(mv.j===-1){const dx=e.clientX-r.left-mv.sx,dy=e.clientY-r.top-mv.sy;
-   m.p=mv.op.map((z,k)=>{const t=ch.timeScale().coordinateToTime(mv.o[k].x+dx),v=main.coordinateToPrice(mv.o[k].y+dy);return{...z,time:t??z.time,value:v>0?Math.round(v*100)/100:z.value}});mv.moved=true;return}
-  const t=ch.timeScale().coordinateToTime(e.clientX-r.left),v=main.coordinateToPrice(e.clientY-r.top);
-  if(v>0){m.p[mv.j]={...m.p[mv.j],time:t??m.p[mv.j].time,value:Math.round(v*100)/100};mv.moved=true}},true);
- box.addEventListener("pointerup",()=>{if(!mv)return;const d=mv;mv=null;if(d.moved){save();render()}},true);
- addEventListener("keydown",e=>{if(!el.isConnected||selI<0||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;
-  if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();ebar().querySelector("[data-edel]").click()}else if(e.key==="Escape"){selI=-1;ebar().hidden=true}});
- // ---- Indicator settings ----
- const CF=[["s1","SMA 1 length"],["s2","SMA 2 length"],["s3","SMA 3 length"],["e1","EMA length"],["bb","Bollinger length"],["bbk","Bollinger deviations"],["rsi","RSI length"],["st","Stochastic, ADX and ATR length"]];
- const cp=document.createElement("div");cp.className="cfgp";cp.hidden=true;
- cp.innerHTML="<b style='grid-column:1/3'>Indicator settings</b>"+CF.map(([k,t])=>`<label for="c_${k}">${t}</label><input id="c_${k}" type="number" step="${k==="bbk"?.5:1}" min="${k==="bbk"?.5:2}" max="${k==="bbk"?5:400}" value="${CFG[k]}">`).join("")+"<button data-cok>Apply</button><button data-crs>Reset</button>";
- el.append(cp);
- el.querySelector("[data-cfg]").onclick=()=>{cp.hidden=!cp.hidden};
- cp.querySelector("[data-cok]").onclick=()=>{CF.forEach(([k])=>{const v=+cp.querySelector("#c_"+k).value;if(v>=(k==="bbk"?.5:2)&&v<=(k==="bbk"?5:400))CFG[k]=v});try{localStorage.setItem("dl_cfg",JSON.stringify(CFG))}catch(x){}cp.hidden=true;render();toast("Indicator settings saved")};
- cp.querySelector("[data-crs]").onclick=()=>{Object.assign(CFG,{s1:20,s2:50,s3:200,e1:21,bb:20,bbk:2,rsi:14,st:14});CF.forEach(([k])=>cp.querySelector("#c_"+k).value=CFG[k]);try{localStorage.removeItem("dl_cfg")}catch(x){}render()};
- $("[data-mod]").onclick=()=>{const last=B.at(-1),a=account(),p=a.pos[symNow];if(!last||!p){toast("No position to update.");return}
-  const sl=+$("[data-sl]").value||p.sl||0,tg=+$("[data-tg]").value||p.tg||0,trail=+$("[data-tr]").value||0;
-  if((p.q>0?(sl&&sl>=last.close)||(tg&&tg<=last.close):(sl&&sl<=last.close)||(tg&&tg>=last.close))||trail<0||trail>50){toast("Check stop-loss, target and trail.");return}
-  Object.assign(p,{sl,tg,trail,peak:0});keep(a);render();toast("Updated (practice)")};
- $("[data-cx]").onclick=()=>{const a=account();a.orders=(a.orders||[]).filter(o=>o.s!==symNow);keep(a);render();toast("Limit orders cancelled")};
- const shortSide=side=>{const last=B.at(-1),a=account();if(!last||cmpSym||isAlt()){toast("Switch to a price chart first.");return}
-  const q=+$("[data-q]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0,trail=+$("[data-tr]").value||0;
-  if(side==="SHORT"&&((sl&&sl<=last.close)||(tg&&tg>=last.close))){toast("For a short, stop-loss goes above the price and target below it.");return}
-  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="SHORT"?{sl,tg,trail,peak:0}:{});if(err){toast(err);return}
-  keep(a);render();toast((side==="SHORT"?"Shorted ":"Covered ")+q+" "+symNow+" at "+fmt(last.close)+" (practice)")};
- $("[data-short]").onclick=()=>shortSide("SHORT");$("[data-cover]").onclick=()=>shortSide("COVER");
  $("[data-buy]").onclick=()=>order("BUY");
  $("[data-sell]").onclick=()=>order("SELL");
  $("[data-paper]").onclick=e=>{const box=$("[data-ptbox]");box.hidden=!box.hidden;e.currentTarget.setAttribute("aria-pressed",!box.hidden);paintPaper()};
@@ -396,11 +327,10 @@ function panel(sym){
   if(on.has("Ichimoku")){const v=DLExtra.ichimoku(B,tf==="1d");
    [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
   MK=[];marks.forEach(mark);
-  {const a=account(),hit=DLPaper.triggers(a,{[symNow]:B.at(-1).close});
-   keep(a);if(hit.length){toast(symNow+" sold: stop-loss or target reached (practice)")}
-   for(const o of a.orders||[])if(o.s===symNow)main.createPriceLine({price:o.price,title:"Limit buy × "+o.q,color:"#f59e0b",lineWidth:1,lineStyle:2});
-   const p=a.pos[symNow];
-   if(p)[[p.avg,"Bought","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
+  {const a=account(),m=DLP2.tick(a,{[symNow]:B.at(-1).close},Date.now(),rep!=null);
+   if(m.length){keep(a);toast(m[0])}
+   const p=a.pos[symNow]?.q?a.pos[symNow]:a.hold[symNow];
+   if(p)[[p.avg,"Avg","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   alertLines(level);
   if(on.has("Pivots")&&B.length>1){const x=B.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}

@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DalalLens paper trading terminal</title>
+<style>
+:root{--bg:#0f1417;--c:#171f24;--b:#2a363d;--m:#8fa1ab;--g:#2fbf71;--r:#ef5350;--a:#2f6fed}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8eef0;font:14px system-ui,sans-serif;padding:0 0 90px env(safe-area-inset-left)}
+button,input,select,a.b{font:inherit;color:inherit;background:#1d272c;border:1px solid #34434a;border-radius:8px;padding:8px 11px;text-decoration:none}
+button.on{background:var(--a);border-color:var(--a)}.up{color:var(--g)}.dn{color:var(--r)}.m{color:var(--m)}
+header{display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 10px 6px}header h1{font-size:17px;margin:0;flex:1}
+.st{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:6px 10px}.st div{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:8px 10px}.st b{display:block;font-size:18px}
+.tabs{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;position:sticky;top:0;background:var(--bg);z-index:5}.tabs button{flex:none}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 6px;border-bottom:1px solid var(--b);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--m);font-weight:500;font-size:12px}
+.sc{overflow-x:auto;padding:0 10px}.chip{font-size:11px;border:1px solid var(--b);border-radius:6px;padding:1px 6px;margin-left:4px;color:var(--m)}
+.fab{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 16px);background:var(--a);border-color:var(--a);padding:13px 18px;border-radius:30px;font-weight:600;z-index:6}
+#tk{position:fixed;inset:0;background:#000a;display:none;z-index:20;align-items:flex-end;justify-content:center}#tk.o{display:flex}
+#tkb{background:var(--c);width:min(480px,100%);max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#tkb label{font-size:12px;color:var(--m);display:block}#tkb input,#tkb select{width:100%}#tkb .w{grid-column:1/3}
+.bs{display:flex;gap:6px}.bs button{flex:1}.bs .buy.on{background:#0b7a55;border-color:#0b7a55}.bs .sell.on{background:#a83232;border-color:#a83232}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#222c32;border:1px solid var(--b);padding:9px 14px;border-radius:10px;z-index:30;display:none;max-width:90vw}
+p.n{padding:0 12px;color:var(--m);font-size:12px}
+</style>
+<header><a class="b" href="./" aria-label="Back to portal">←</a><h1>Paper trading</h1><a class="b" id="chl" href="chart.html">Chart</a></header>
+<div class="st" id="st"></div>
+<div class="tabs" id="tabs"></div><div class="sc" id="v"></div>
+<button class="fab" id="nw">＋ New order</button>
+<div id="tk"><div id="tkb">
+ <div class="w bs"><button class="buy on" data-sd="BUY">BUY</button><button class="sell" data-sd="SELL">SELL</button></div>
+ <div class="w"><label for="ts">Stock symbol</label><input id="ts" autocapitalize="characters" placeholder="e.g. RELIANCE"><div class="m" id="tp"></div></div>
+ <div><label for="tq">Quantity</label><input id="tq" type="number" min="1" value="1"></div>
+ <div><label for="tr">Product</label><select id="tr"><option value="MIS">Intraday (MIS)</option><option value="CNC">Delivery (CNC)</option></select></div>
+ <div><label for="tt">Order type</label><select id="tt"><option>MARKET</option><option>LIMIT</option><option>SL</option><option>SL-M</option></select></div>
+ <div id="pw"><label for="tpr">Price</label><input id="tpr" type="number" step="0.05"></div>
+ <div id="gw"><label for="tg">Trigger price</label><input id="tg" type="number" step="0.05"></div>
+ <div id="sw"><label for="tsl">Stop-loss (optional)</label><input id="tsl" type="number" step="0.05"></div>
+ <div id="xw"><label for="ttg">Target (optional)</label><input id="ttg" type="number" step="0.05"></div>
+ <div id="rw"><label for="trk">Risk ₹ (to size quantity)</label><input id="trk" type="number" placeholder="e.g. 2000"></div>
+ <div id="rb" style="align-self:end"><button id="sz" style="width:100%">Size by risk</button></div>
+ <div class="w m" id="est"></div><div class="w" id="err" style="color:var(--r)"></div>
+ <button class="w" id="cx">Cancel</button><button class="w on" id="go">Place order</button>
+</div></div><div id="toast" role="status"></div>
+<script src="paper2.js"></script>
+<script>
+const $=i=>document.getElementById(i),A=DLP2.load(),Q={},TAB=["Positions","Holdings","Orders","Trades","Funds"];
+let tab="Positions",sd="BUY",tsym="";
+const inr=(n,d=0)=>"₹"+(+n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d}),cl=n=>n>0?"up":n<0?"dn":"",sg=(n,d=0)=>`<span class="${cl(n)}">${n>0?"+":""}${inr(n,d)}</span>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const save=()=>DLP2.save(A),tm=t=>new Date(t).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"}),dt=t=>new Date(t).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",3500)}
+const table=(h,r)=>`<table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${r.map(c=>`<tr>${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table>`;
+function view(){
+ const S=DLP2.summary(A,Q);
+ $("st").innerHTML=`<div><span class="m">Total P&amp;L</span><b class="${cl(S.total)}">${inr(S.total)}</b></div><div><span class="m">Day P&amp;L</span><b class="${cl(S.day)}">${inr(S.day)}</b></div><div><span class="m">Equity</span><b>${inr(S.equity)}</b></div><div><span class="m">Available margin</span><b>${inr(S.avail)}</b></div>`;
+ $("tabs").innerHTML=TAB.map(t=>`<button class="${t===tab?"on":""}" data-t="${t}">${t}</button>`).join("");
+ let h="";
+ if(tab==="Positions"){const open=S.pos.filter(p=>p.q);
+  h=(S.pos.length?table(["Instrument","Qty","Avg","LTP","P&amp;L",""],S.pos.map(p=>[`<b>${esc(p.s)}</b><span class="chip">${p.prod}</span>${p.sl?`<br><span class="m">SL ${p.sl}${p.tg?" · T "+p.tg:""}</span>`:p.tg?`<br><span class="m">T ${p.tg}</span>`:""}`,p.q,p.q?p.avg.toFixed(2):"–",p.ltp.toFixed(2)+(p.chg!=null?`<br><span class="${cl(p.chg)}">${p.chg.toFixed(2)}%</span>`:""),sg(p.pnl,2),p.q?`<button data-x="${esc(p.s)}">Exit</button> <button data-a="${esc(p.s)}">Add</button>`:"closed"]))
+   :'<p class="m">No positions today. Tap New order to place one.</p>')+(open.length?`<p><button id="xa">Exit all positions</button></p>`:"")+`<p class="n">Intraday positions square off at 3:20 pm IST while this page or a chart is open. Open positions from a previous day are closed at the next price.</p>`}
+ if(tab==="Holdings")h=(S.hold.length?table(["Instrument","Qty","Avg","LTP","P&amp;L","Day",""],S.hold.map(x=>[`<b>${esc(x.s)}</b>`,x.q,x.avg.toFixed(2),x.ltp.toFixed(2),sg(x.pnl)+`<br><span class="${cl(x.pct)}">${x.pct.toFixed(1)}%</span>`,sg(x.day),`<button data-hs="${esc(x.s)}">Sell</button> <button data-a="${esc(x.s)}" data-c="1">Add</button>`]))+`<p class="m" style="padding:0 6px">Invested ${inr(S.inv)} · Current ${inr(S.cur)} · P&amp;L ${sg(S.holdPnl)}</p>`:'<p class="m">No holdings. Delivery (CNC) buys appear here.</p>');
+ if(tab==="Orders")h=A.orders.length?table(["Time","Type","Instrument","Qty","Price","Status",""],A.orders.slice(0,100).map(o=>[tm(o.t),`<span class="${o.side==="BUY"?"up":"dn"}">${o.side}</span> ${o.prod}`,esc(o.s),o.q,o.avg?o.avg.toFixed(2):(o.price||o.trigger||"MKT"),o.status+(o.note?`<br><span class="m">${esc(o.note)}</span>`:""),o.status==="OPEN"?`<button data-cx="${o.id}">Cancel</button>`:""])):'<p class="m">No orders yet.</p>';
+ if(tab==="Trades")h=A.trades.length?table(["Date","Instrument","Side","Qty","Price","P&amp;L","Charges"],A.trades.slice(0,150).map(t=>[dt(t.t)+" "+tm(t.t),esc(t.s),`<span class="${t.side==="BUY"?"up":"dn"}">${t.side}</span> ${t.prod}`,t.q,t.price.toFixed(2),t.pl?sg(t.pl,2):"–",t.charges.toFixed(2)])):'<p class="m">No trades yet.</p>';
+ if(tab==="Funds")h=table(["",""],[["Opening balance",inr(A.start)],["Cash",inr(A.cash,2)],["Used margin",inr(S.used,2)],["Available margin",inr(S.avail,2)],["Realised P&amp;L",sg(A.realised,2)],["Unrealised P&amp;L (intraday)",sg(S.un,2)],["Charges paid",inr(A.charges,2)],["Holdings value",inr(S.cur)],["Equity",inr(S.equity,2)]])+
+  `<p class="n">Charges follow Zerodha's published rates (brokerage, STT, exchange fee, SEBI fee, stamp duty, GST) and are estimates. Intraday margin is fixed at 5 times; real margins vary by stock. Orders fill at the last price shown with no slippage, and prices can be delayed.</p><p style="padding:0 10px"><button id="rs">Reset account</button></p>`;
+ $("v").innerHTML=h;
+}
+$("tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b){tab=b.dataset.t;view()}};
+$("v").onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.x){const ltp=Q[d.x]?.price;if(!(ltp>0))return toast("No price yet. Try again in a moment.");DLP2.exitPos(A,d.x,ltp,"Exit");save();toast("Position closed");view()}
+ else if(d.a)ticket(d.a,"BUY",d.c?"CNC":"MIS");else if(d.hs)ticket(d.hs,"SELL","CNC");
+ else if(d.cx){DLP2.cancel(A,+d.cx);save();view()}
+ else if(b.id==="xa"){for(const p of Object.values(A.pos))if(p.q&&Q[p.s]?.price>0)DLP2.exitPos(A,p.s,Q[p.s].price,"Exit all");save();view()}
+ else if(b.id==="rs"&&confirm("Reset the practice account to ₹10,00,000 and erase all orders and trades?")){Object.assign(A,DLP2.fresh());save();view()}};
+// ---- order ticket ----
+function est(){const q=+$("tq").value||0,px=+$("tpr").value||Q[tsym]?.price||0,prod=$("tr").value;if(!(q>0&&px>0)){$("est").textContent="";return}
+ const m=DLP2.margin(prod,q,px),c=DLP2.charges(prod,sd,q,px).total;$("est").textContent=`Margin about ${inr(m)} · Charges about ${inr(c,2)} · Available ${inr(DLP2.summary(A,Q).avail)}`}
+function fields(){const t=$("tt").value,mis=$("tr").value==="MIS";$("pw").style.display=t==="LIMIT"||t==="SL"?"":"none";$("gw").style.display=t==="SL"||t==="SL-M"?"":"none";
+ for(const i of["sw","xw","rw","rb"])$(i).style.display=mis?"":"none";est()}
+async function price(){const s=$("ts").value.trim().toUpperCase();tsym=s;if(!s)return;
+ try{const j=await(await fetch("/api/ltp?symbols="+encodeURIComponent(s))).json();if(j.quotes&&j.quotes[s]){Q[s]=j.quotes[s];if(tsym===s)$("tp").textContent="Last price "+inr(Q[s].price,2)+(Q[s].src==="nse-close"?" (last close)":"")}else $("tp").textContent="No price found for "+s}catch(e){$("tp").textContent="Could not fetch the price."}est()}
+function ticket(s,side,prod,sl){tsym=s||"";$("ts").value=s||"";$("tr").value=prod||"MIS";setSide(side||"BUY");$("tt").value="MARKET";$("err").textContent="";$("tsl").value=sl||"";$("ttg").value="";$("tpr").value="";$("tg").value="";$("tp").textContent="";fields();$("tk").classList.add("o");if(s)price()}
+function setSide(s){sd=s;document.querySelectorAll("[data-sd]").forEach(b=>b.classList.toggle("on",b.dataset.sd===s));$("go").textContent=s+" "+(tsym||"")}
+document.querySelectorAll("[data-sd]").forEach(b=>b.onclick=()=>{setSide(b.dataset.sd);est()});
+$("nw").onclick=()=>ticket();$("cx").onclick=()=>$("tk").classList.remove("o");$("ts").onchange=()=>{price();setSide(sd)};
+for(const i of["tr","tt"])$(i).onchange=fields;for(const i of["tq","tpr"])$(i).oninput=est;
+$("sz").onclick=()=>{const px=Q[tsym]?.price,sl=+$("tsl").value,rk=+$("trk").value;if(!(px&&sl&&rk&&sl!==px))return $("err").textContent="Enter the stock, a stop-loss and the risk amount.";$("tq").value=Math.max(1,Math.floor(rk/Math.abs(px-sl)));est()};
+$("go").onclick=()=>{const px=Q[tsym]?.price,r=DLP2.place(A,{s:$("ts").value,side:sd,prod:$("tr").value,type:$("tt").value,q:$("tq").value,price:$("tpr").value,trigger:$("tg").value,sl:$("tsl").value,tg:$("ttg").value},px);
+ if(r.err){$("err").textContent=r.err;return}save();$("tk").classList.remove("o");tab=r.o.status==="COMPLETE"?(r.o.prod==="CNC"?"Holdings":"Positions"):"Orders";
+ toast(r.o.status==="COMPLETE"?`${sd} ${r.o.q} ${r.o.s} done at ${inr(r.o.avg,2)}`:`Order placed and waiting (${r.o.type})`);view()};
+// ---- live prices ----
+async function poll(){const set=new Set([...Object.keys(A.pos).filter(s=>A.pos[s].q),...Object.keys(A.hold),...A.orders.filter(o=>o.status==="OPEN").map(o=>o.s)]);if(tsym)set.add(tsym);
+ if(set.size)try{const j=await(await fetch("/api/ltp?symbols="+encodeURIComponent([...set].slice(0,40).join(",")))).json();Object.assign(Q,j.quotes||{});
+  const m=DLP2.tick(A,Object.fromEntries(Object.entries(Q).map(([k,v])=>[k,v.price])));if(m.length){save();toast(m[0]+(m.length>1?` (+${m.length-1} more)`:""))}}catch(e){}
+ view()}
+const u=new URLSearchParams(location.search);view();poll();setInterval(()=>{if(document.visibilityState==="visible")poll()},6000);
+if(u.get("s")){ticket(u.get("s").toUpperCase(),u.get("side")==="SELL"?"SELL":"BUY","MIS",u.get("sl"));$("chl").href="chart.html?s="+encodeURIComponent(u.get("s"))}
+</script></html>

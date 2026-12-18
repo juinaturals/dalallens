@@ -59,7 +59,7 @@ function list(){const v=vis();window.V=v;
 $("list").onclick=e=>{const c=e.target.closest("[data-i]");if(c)open(+c.dataset.i)};
 function open(i){const o=V[i];if(!o)return;cur=i;list();$("rv").hidden=false;$("nm").textContent=`${o.s}: ${o.name}`;
  $("ck").innerHTML=o.ck.map(([t,ok])=>`<li>${ok==null?"➖":ok?"✅":"❌"} ${esc(t)}</li>`).join("");$("nt").value=(PR[o.s]||{}).n||"";
- $("full").href="chart.html?s="+encodeURIComponent(o.s);const stp=o.bias==="bull"&&o.stop?`&sl=${(+o.stop).toFixed(2)}`:"";$("pt").href="trade.html?s="+encodeURIComponent(o.s)+stp;
+ $("full").href="chart.html?s="+encodeURIComponent(o.s);const stp=o.bias==="bull"&&o.stop?`&sl=${(+o.stop).toFixed(2)}`:"";$("pt").href="paper.html?s="+encodeURIComponent(o.s)+(o.bias==="bear"?"&side=SELL":"")+stp;
  chart?.remove();chart=LightweightCharts.createChart($("ch"),{autoSize:true,layout:{background:{color:"#10161d"},textColor:"#9fb0c2"},grid:{vertLines:{visible:false},horzLines:{color:"#1d2833"}}});
  const m=chart.addCandlestickSeries(),B=o.B,from=Math.max(0,B.length-140);m.setData(B.slice(from).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close})));
  const ln={priceLineVisible:false,lastValueVisible:false};

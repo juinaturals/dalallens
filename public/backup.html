@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DalalLens backup</title>
+<style>body{margin:0 auto;max-width:600px;padding:16px;background:#10161d;color:#dbe4ee;font:15px system-ui,sans-serif}button,a.b,input{font:inherit;color:inherit;background:#1b2530;border:1px solid #33414f;border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block;margin:4px 0}.p{background:#2563eb;border-color:#2563eb}.k{color:#93a4b8;font-size:13px}</style>
+<a class="b" href="./">← Back</a><h2>Backup and restore</h2>
+<p class="k">Your holdings, watchlist, alerts, drawings, notes, paper trades and settings live only in this browser. Save a backup file now and then, and restore it on a new phone or after clearing the browser.</p>
+<p id="n" class="k"></p><button class="p" id="ex">Download backup</button><br>
+<label class="k">Restore from a backup file<br><input type="file" id="im" accept="application/json"></label><p id="m" role="status"></p>
+<script>
+const keys=()=>Object.keys(localStorage).filter(k=>/^dl_/.test(k)),$=i=>document.getElementById(i);
+$("n").textContent=keys().length+" saved items on this device.";
+$("ex").onclick=()=>{const o={app:"dalallens",at:new Date().toISOString(),data:Object.fromEntries(keys().map(k=>[k,localStorage.getItem(k)]))},a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="dalallens-backup-"+o.at.slice(0,10)+".json";a.click();$("m").textContent="Backup downloaded."};
+$("im").onchange=async e=>{try{const o=JSON.parse(await e.target.files[0].text());if(o.app!=="dalallens"||!o.data)throw 0;
+ if(!confirm("Restore "+Object.keys(o.data).length+" items? This replaces matching items on this device."))return;
+ for(const[k,v]of Object.entries(o.data))if(/^dl_/.test(k))localStorage.setItem(k,v);$("m").textContent="Restored. Reload the portal to see your data."}catch(x){$("m").textContent="That is not a DalalLens backup file."}};
+</script></html>
