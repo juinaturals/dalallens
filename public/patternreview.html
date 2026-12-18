@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DalalLens pattern review</title>
+<style>
+:root{--bg:#10161d;--c:#18212b;--b:#2a3542;--m:#93a4b8;--g:#22c55e;--r:#ef4444;--a:#2563eb}
+body{margin:0 auto;max-width:900px;padding:12px 12px 40px;background:var(--bg);color:#dbe4ee;font:15px system-ui,sans-serif}
+select,button,a.b,textarea{background:#1b2530;color:inherit;border:1px solid #33414f;border-radius:8px;padding:8px 10px;font:inherit;text-decoration:none}
+button.on{background:var(--a);border-color:var(--a)}#go{background:var(--a)}.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.k{color:var(--m);font-size:13px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:10px 12px;margin:8px 0;cursor:pointer}.card.sel{border-color:var(--a)}
+.up{color:var(--g)}.dn{color:var(--r)}.pill{font-size:12px;border:1px solid var(--b);border-radius:20px;padding:1px 8px;margin-left:4px}
+#ch{height:320px}#rv{position:sticky;top:0;background:var(--bg);z-index:5;padding-bottom:6px}textarea{width:100%;box-sizing:border-box;min-height:56px}
+li{list-style:none;margin:3px 0}ul{padding:0}
+</style>
+<h2 style="margin:4px 0">Pattern review</h2>
+<div class="row"><select id="u" aria-label="Stocks"><option value="hold">My holdings</option><option value="watch">My watchlist</option><option value="act">Most traded 100</option><option value="top">Best performers 100</option><option value="low">Weakest performers 100</option></select>
+<select id="tf" aria-label="Timeframe"><option value="1d">Daily</option><option value="1wk">Weekly</option><option value="1mo">Monthly</option></select>
+<button id="go">Scan now</button></div>
+<div class="row" id="f"></div>
+<p class="k" id="st">Choose stocks and scan. Each match is a pattern present on the latest candle.</p>
+<div id="rv" hidden><div id="ch"></div><h3 id="nm" style="margin:6px 0"></h3><ul id="ck"></ul><textarea id="nt" placeholder="Your review notes" aria-label="Notes"></textarea>
+<div class="row"><button data-v="good">✓ Looks good</button><button data-v="watch">👁 Watch</button><button data-v="reject">✕ Reject</button><button id="nx">Next ▶</button><a class="b" id="full" target="_blank">Full chart</a><a class="b" id="pt" target="_blank">Paper trade</a></div></div>
+<div id="list"></div>
+<p class="k">A study list from past prices and fixed rules. Not advice to buy or sell; patterns often fail.</p>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="patterns.js"></script><script src="detect.js"></script>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const jl=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+let rows=[],cur=-1,chart,F={bias:"all",kind:"all",un:false},PR=jl("dl_prev",{});
+const f=n=>n==null?"–":(+n).toFixed(1),BULLC=/hammer|morning|piercing|soldiers|bullish|bull/i,BEARC=/shooting|evening|crows|dark cloud|bearish|bear/i;
+const FIL=[["bias","all","All"],["bias","bull","Bullish"],["bias","bear","Bearish"],["bias","wait","Waiting"],["kind","chart","Chart patterns"],["kind","candle","Candles"],["un",true,"Unreviewed only"]];
+function chips(){$("f").innerHTML=FIL.map(([k,v,t])=>`<button data-k="${k}" data-v="${v}" class="${F[k]===v||(k==="kind"&&v==="chart"&&0)?"on":""}">${t}</button>`).join("")}
+$("f").onclick=e=>{const b=e.target.closest("button");if(!b)return;const k=b.dataset.k,v=b.dataset.v==="true"?true:b.dataset.v;if(k==="un")F.un=!F.un;else F[k]=F[k]===v&&k==="kind"?"all":v;chips();list()};
+async function table(){const r=await fetch("/dd.bin"),j=JSON.parse(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text());
+ return Object.entries(j.rows).map(([s,a])=>{const o={s};j.cols.forEach((c,i)=>o[c]=a[i]);return o}).filter(o=>o.tov>=5&&o.px>=20)}
+const syms=a=>(a||[]).map(x=>typeof x==="string"?x:x.s||x.symbol).filter(Boolean);
+async function pool(u){
+ if(u==="hold")return syms(jl("dl_holds",[]));if(u==="watch")return syms(jl("dl_watch",[]));
+ const t=(await table()).filter(o=>o.r1m!=null);t.sort((a,b)=>u==="act"?b.tov-a.tov:u==="low"?a.r1m-b.r1m:b.r1m-a.r1m);return t.slice(0,100).map(o=>o.s)}
+function check(r,x,B){const px=B.at(-1).close,v=B.slice(-21,-1).reduce((s,b)=>s+(b.volume||0),0)/20,bull=x.bias==="bull";
+ const rr=x.target!=null&&x.stop!=null?Math.abs(x.target-px)/(Math.abs(px-x.stop)||1e9):null;
+ return[["Trend agrees with the pattern",x.bias==="wait"?null:bull?/up/i.test(r.trend):/down/i.test(r.trend)],["Latest volume is at least 1.2 times its 20-bar average",v>0?B.at(-1).volume>=1.2*v:null],
+ ["Reward is at least 1.5 times the risk"+(rr?` (now ${rr.toFixed(1)})`:""),rr==null?null:rr>=1.5],["Price is within 5% of the trigger",x.trigger?Math.abs(x.trigger-px)/px<=.05:null],["Pattern has already broken its trigger",!!x.confirmed]]}
+async function scan(){
+ $("go").disabled=true;rows=[];cur=-1;$("list").innerHTML="";$("rv").hidden=true;
+ try{const S=await pool($("u").value);if(!S.length){$("st").textContent="No stocks in that list yet. Add some in the portal first.";return}
+  let n=0,bad=0;const q=[...S];
+  await Promise.all(Array.from({length:5},async()=>{let s;while(s=q.shift()){try{
+   const j=await(await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${$("tf").value}`)).json(),B=j.bars,r=DLDetect.analyse(B);if(!r)throw 0;
+   r.list.forEach(x=>{const bias=x.dir>0?"bull":x.dir<0?"bear":"wait",o={s,B,r,name:x.name,kind:"chart",bias,trigger:x.trigger,target:x.target,stop:x.stop,confirmed:x.confirmed,shape:x.shape,price:B.at(-1).close};o.ck=check(r,o,B);rows.push(o)});
+   r.candles.forEach(name=>{const bias=BULLC.test(name)?"bull":BEARC.test(name)?"bear":"wait",o={s,B,r,name,kind:"candle",bias,price:B.at(-1).close};o.ck=check(r,o,B);rows.push(o)});
+  }catch(e){bad++}$("st").textContent=`Checked ${++n} of ${S.length}${bad?`, ${bad} without data`:""}`}}));
+  $("st").textContent=`${rows.length} live matches in ${S.length-bad} stocks. Best-scoring checklist first.`;
+ }catch(e){$("st").textContent="The scan could not load. Check your connection and try again."}
+ $("go").disabled=false;list()}
+const score=o=>o.ck.filter(c=>c[1]).length;
+function vis(){return rows.filter(o=>(F.bias==="all"||o.bias===F.bias)&&(F.kind==="all"||o.kind===F.kind)&&!(F.un&&PR[o.s])).sort((a,b)=>score(b)-score(a)||b.confirmed-a.confirmed)}
+function list(){const v=vis();window.V=v;
+ $("list").innerHTML=v.map((o,i)=>{const p=PR[o.s];return`<div class="card${i===cur?" sel":""}" data-i="${i}"><b>${esc(o.s)}</b> ₹${f(o.price)} <span class="${o.bias==="bull"?"up":o.bias==="bear"?"dn":""}">${o.bias==="bull"?"Bullish":o.bias==="bear"?"Bearish":"Waiting"}</span>
+ ${p?`<span class="pill">${{good:"✓ good",watch:"👁 watch",reject:"✕ rejected"}[p.v]}</span>`:""}<br><span class="k">${esc(o.name)} · ${o.kind==="chart"?(o.confirmed?"confirmed":"forming"):"candle"} · checks ${score(o)}/5${o.target?` · target ₹${f(o.target)} · fails ₹${f(o.stop)}`:""}</span></div>`}).join("")||'<p class="k">No matches for these filters.</p>'}
+$("list").onclick=e=>{const c=e.target.closest("[data-i]");if(c)open(+c.dataset.i)};
+function open(i){const o=V[i];if(!o)return;cur=i;list();$("rv").hidden=false;$("nm").textContent=`${o.s}: ${o.name}`;
+ $("ck").innerHTML=o.ck.map(([t,ok])=>`<li>${ok==null?"➖":ok?"✅":"❌"} ${esc(t)}</li>`).join("");$("nt").value=(PR[o.s]||{}).n||"";
+ $("full").href="chart.html?s="+encodeURIComponent(o.s);const stp=o.bias==="bull"&&o.stop?`&sl=${(+o.stop).toFixed(2)}`:"";$("pt").href="trade.html?s="+encodeURIComponent(o.s)+stp;
+ chart?.remove();chart=LightweightCharts.createChart($("ch"),{autoSize:true,layout:{background:{color:"#10161d"},textColor:"#9fb0c2"},grid:{vertLines:{visible:false},horzLines:{color:"#1d2833"}}});
+ const m=chart.addCandlestickSeries(),B=o.B,from=Math.max(0,B.length-140);m.setData(B.slice(from).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close})));
+ const ln={priceLineVisible:false,lastValueVisible:false};
+ (o.shape||[]).forEach(l=>{const mp=new Map(l.filter(v=>B[v.i]).map(v=>[B[v.i].time,v.p]));chart.addLineSeries({...ln,color:"#e879f9",lineWidth:2}).setData([...mp].sort((a,b)=>a[0]-b[0]).map(([time,value])=>({time,value})))});
+ [[o.trigger,"Trigger","#d9a441"],[o.target,"Target","#22c55e"],[o.stop,"Fails","#ef4444"]].forEach(([price,title,color])=>price&&m.createPriceLine({price,title,color,lineWidth:1}));
+ $("rv").scrollIntoView()}
+$("rv").onclick=e=>{const b=e.target.closest("[data-v]"),o=V[cur];if(!o)return;
+ if(b){PR[o.s]={v:b.dataset.v,n:$("nt").value,p:o.name,t:Date.now()};localStorage.setItem("dl_prev",JSON.stringify(PR));list();return}
+ if(e.target.id==="nx"){const k=V.findIndex((x,i)=>i>cur&&!PR[x.s]);open(k>=0?k:Math.min(cur+1,V.length-1))}};
+$("nt").onchange=()=>{const o=V[cur];if(o&&PR[o.s]){PR[o.s].n=$("nt").value;localStorage.setItem("dl_prev",JSON.stringify(PR))}};
+$("go").onclick=scan;chips();
+</script></html>
