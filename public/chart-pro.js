@@ -121,6 +121,16 @@
     if (el._dl) el._dl.destroy();
     el.innerHTML = "";
     const state = { tf: opts.tf || "D", overlays: Object.assign({}, DEFAULT_OVERLAYS, opts.overlays || {}) };
+    const layoutKey = opts.layoutKey || null;
+    if (layoutKey) {
+      const saved = layouts.load(layoutKey);
+      if (saved) {
+        const c = layouts.clean(saved);
+        if (opts.tfChips !== false) state.tf = c.tf;
+        Object.assign(state.overlays, c.overlays);
+      }
+    }
+    const remember = () => { if (layoutKey) layouts.save(layoutKey, state); };
     const H = opts.height || 360;
     const wrap = document.createElement("div");
     wrap.style.width = "100%";
@@ -251,11 +261,17 @@
       bar.innerHTML = "";
       const chip = (on, label, fn) => { const b = document.createElement("button"); b.className = "chip " + (on ? "on" : ""); b.textContent = label; b.onclick = fn; bar.appendChild(b); };
       if (opts.tfChips !== false) {
-        [["D", "Daily"], ["W", "Weekly"], ["M", "Monthly"]].forEach(([v, n]) => chip(state.tf === v, n, () => { state.tf = v; build(); toolbar(); }));
+        [["D", "Daily"], ["W", "Weekly"], ["M", "Monthly"]].forEach(([v, n]) => chip(state.tf === v, n, () => { state.tf = v; remember(); build(); toolbar(); }));
       }
       const items = [["sma20", "SMA 20"], ["sma50", "SMA 50"], ["sma200", "SMA 200"], ["ema21", "EMA 21"], ["bb", "Bollinger"], ["vol", "Volume"], ["rsi", "RSI"], ["macd", "MACD"]];
-      if (!opts.symbol) items.forEach(([k, n]) => chip(!!state.overlays[k], n, () => { state.overlays[k] = !state.overlays[k]; build(); toolbar(); }));
+      if (!opts.symbol) items.forEach(([k, n]) => chip(!!state.overlays[k], n, () => { state.overlays[k] = !state.overlays[k]; remember(); build(); toolbar(); }));
       if (opts.symbol) chip(false, "⤢ Full screen", () => window.open("chart.html?s=" + encodeURIComponent(typeof opts.symbol === "object" ? opts.symbol.s : opts.symbol), "_blank"));
+      if (layoutKey) chip(false, "Reset layout", () => {
+        layouts.reset(layoutKey);
+        state.tf = opts.tf || "D";
+        state.overlays = Object.assign({}, DEFAULT_OVERLAYS, opts.overlays || {});
+        build(); toolbar();
+      });
       state.refresh = toolbar;
       if (opts.onToolbar && !opts.symbol) opts.onToolbar(bar, state, host);
     }
@@ -267,6 +283,21 @@
     return ctl;
   }
 
-  window.DLChart = { mount, aggregate, sma, ema, bollinger, rsi, macd, dayStr };
+  // Chart layouts: the timeframe and indicator toggles a user picked are remembered per chart key in this browser.
+  const LAYOUT_PREFIX = "dl_layout:";
+  const layouts = {
+    load(key) { try { const j = JSON.parse(localStorage.getItem(LAYOUT_PREFIX + key)); return j && typeof j === "object" ? j : null; } catch (e) { return null; } },
+    save(key, s) { try { localStorage.setItem(LAYOUT_PREFIX + key, JSON.stringify({ v: 1, tf: s.tf, overlays: s.overlays })); return true; } catch (e) { return false; } },
+    reset(key) { try { localStorage.removeItem(LAYOUT_PREFIX + key); } catch (e) {} },
+    // Keep only values the chart understands; anything else falls back to defaults.
+    clean(saved) {
+      const tf = ["D", "W", "M"].includes(saved.tf) ? saved.tf : "D";
+      const overlays = {};
+      if (saved.overlays && typeof saved.overlays === "object") for (const k of Object.keys(DEFAULT_OVERLAYS)) if (typeof saved.overlays[k] === "boolean") overlays[k] = saved.overlays[k];
+      return { tf, overlays };
+    }
+  };
+
+  window.DLChart = { mount, aggregate, sma, ema, bollinger, rsi, macd, dayStr, layouts };
   if (typeof module !== "undefined") module.exports = window.DLChart;
 })();
