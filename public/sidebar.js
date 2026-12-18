@@ -6,43 +6,44 @@ const G=[["Home",[T("Pulse","📊")]],
 ["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️")]],
 ["News",[T("News","📰"),T("News Impact","🛰️")]],
 ["Charts and trading",[T("Charts","🕯️"),L("chart.html","Chart any stock","📉"),L("trade.html","Paper trading","🎮"),L("patternreview.html","Pattern review","✅"),L("patterns.html","Pattern scanner","🔍"),L("risk.html","Portfolio risk","🛡️")]]];
-const ls0=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}},ss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-const wide=()=>matchMedia("(min-width:900px)").matches;
-const shut=new Set((ls0("dl_sbshut","")||"").split("|").filter(Boolean)),badge={};
+const shut=new Set((localStorage.getItem("dl_sbshut")||"").split("|").filter(Boolean)),badge={};
+const ss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const css=document.createElement("style");css.textContent=`
 nav#nav,a[href$=".html"][style*="fixed"],button[onclick*="trade.html"][style*="fixed"]{display:none!important}
-body{padding-left:54px}body.sbo{padding-left:220px}
-#sb{position:fixed;left:0;top:0;bottom:0;width:54px;z-index:35;background:var(--card);border-right:1px solid var(--bd);overflow:hidden auto;padding:6px 0 calc(12px + env(safe-area-inset-bottom));transition:width .18s}
-body.sbo #sb{width:220px}
-#sb button,#sb a{display:flex;align-items:center;gap:12px;width:100%;padding:10px 17px;border:0;background:none;color:var(--tx);font:inherit;font-size:14px;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer;position:relative;border-radius:0}
-#sb .i{width:20px;text-align:center;flex:none;font-size:17px}#sb .l{display:none}body.sbo #sb .l{display:inline}
-#sb .sgh{display:none;font-size:11px;text-transform:uppercase;letter-spacing:.6px;opacity:.65;padding:12px 17px 4px}
-body.sbo #sb .sgh{display:flex;justify-content:space-between}body.sbo #sb .sg.shut .si{display:none}
+header{padding-left:56px!important}
+#sbt{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 10px);z-index:37;width:40px;height:40px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:20px;cursor:pointer;position:fixed}
+#sbt[data-n]:not([data-n="0"])::after{content:"";position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;background:var(--dn,#d33)}
+#sb{position:fixed;left:0;top:0;bottom:0;width:240px;max-width:84vw;z-index:36;background:var(--card);border-right:1px solid var(--bd);overflow:hidden auto;padding:58px 0 calc(12px + env(safe-area-inset-bottom));transform:translateX(-102%);visibility:hidden;transition:transform .18s,visibility .18s;box-shadow:6px 0 24px #0005}
+body.sbo #sb{transform:none;visibility:visible}
+#sb button,#sb a{display:flex;align-items:center;gap:12px;width:100%;padding:11px 17px;border:0;background:none;color:var(--tx);font:inherit;font-size:14px;text-align:left;text-decoration:none;white-space:nowrap;cursor:pointer;position:relative;border-radius:0}
+#sb .i{width:20px;text-align:center;flex:none;font-size:17px}
+#sb .sgh{display:flex;justify-content:space-between;font-size:11px;text-transform:uppercase;letter-spacing:.6px;opacity:.65;padding:12px 17px 4px;cursor:pointer}
+#sb .sg.shut .si{display:none}
 #sb .on{background:color-mix(in srgb,var(--ac) 15%,transparent);box-shadow:inset 3px 0 var(--ac);font-weight:600}
-#sb .bd{position:absolute;left:30px;top:5px;min-width:16px;height:16px;border-radius:8px;background:var(--dn,#d33);color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px}
-#sb hr{border:0;border-top:1px solid var(--bd);margin:4px 10px}
-#sbs{display:none}
-@media(max-width:899px){body.sbo{padding-left:54px}body.sbo #sbs{display:block;position:fixed;inset:0;z-index:34;background:#0006}main{padding-bottom:16px!important}#toasts{bottom:18px!important;left:70px!important}}`;
+#sb .bd{margin-left:auto;min-width:18px;height:18px;border-radius:9px;background:var(--dn,#d33);color:#fff;font-size:11px;line-height:18px;text-align:center;padding:0 5px}
+#sbs{display:none}body.sbo #sbs{display:block;position:fixed;inset:0;z-index:35;background:#0006}
+main{padding-bottom:16px!important}#toasts{bottom:18px!important}`;
 document.head.append(css);
 const sb=document.createElement("aside");sb.id="sb";sb.setAttribute("aria-label","Main menu");
 const scrim=document.createElement("div");scrim.id="sbs";scrim.onclick=()=>set(false);
-document.body.append(sb,scrim);
-function set(v){document.body.classList.toggle("sbo",v);ss("dl_sb",v?"1":"0");const b=sb.querySelector(".tg");if(b)b.setAttribute("aria-expanded",v)}
+const tg=document.createElement("button");tg.id="sbt";tg.textContent="☰";tg.setAttribute("aria-label","Open menu");tg.setAttribute("aria-expanded","false");tg.onclick=()=>set(!open());
+document.body.append(sb,scrim,tg);
 const open=()=>document.body.classList.contains("sbo");
+function set(v){document.body.classList.toggle("sbo",v);tg.textContent=v?"✕":"☰";tg.setAttribute("aria-expanded",v);tg.setAttribute("aria-label",v?"Close menu":"Open menu")}
+addEventListener("keydown",e=>{if(e.key==="Escape"&&open())set(false)});
 function build(){
- sb.innerHTML=`<button class="tg" aria-label="Expand or collapse menu" aria-expanded="${open()}"><span class="i">☰</span><span class="l"><b>Menu</b></span></button><hr>`+
- G.map(([n,it])=>`<div class="sg${shut.has(n)?" shut":""}"><div class="sgh" data-g="${n}" role="button" tabindex="0">${n}<span>${shut.has(n)?"▸":"▾"}</span></div><div class="si">`+
- it.map(x=>x.t?`<button data-t="${x.t}" title="${x.t}"><span class="i">${x.i}</span><span class="l">${x.t}</span><b class="bd" hidden></b></button>`
-  :`<a href="${x.u}" title="${x.n}"><span class="i">${x.i}</span><span class="l">${x.n}</span></a>`).join("")+`</div></div>`).join("");
- sb.querySelector(".tg").onclick=()=>set(!open());
+ sb.innerHTML=G.map(([n,it])=>`<div class="sg${shut.has(n)?" shut":""}"><div class="sgh" data-g="${n}" role="button" tabindex="0">${n}<span>${shut.has(n)?"▸":"▾"}</span></div><div class="si">`+
+ it.map(x=>x.t?`<button data-t="${x.t}"><span class="i">${x.i}</span><span>${x.t}</span><b class="bd" hidden></b></button>`
+  :`<a href="${x.u}"><span class="i">${x.i}</span><span>${x.n}</span></a>`).join("")+`</div></div>`).join("");
  sb.querySelectorAll(".sgh").forEach(h=>{const f=()=>{const n=h.dataset.g;shut.has(n)?shut.delete(n):shut.add(n);ss("dl_sbshut",[...shut].join("|"));build();paint()};h.onclick=f;h.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});
- sb.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{go(b.dataset.t);if(!wide())set(false)});
+ sb.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{go(b.dataset.t);set(false)});
 }
 function paint(){
- sb.querySelectorAll("[data-t]").forEach(b=>{const on=b.dataset.t===window.tab||b.dataset.t===(typeof tab!=="undefined"&&tab);b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
-  const n=badge[b.dataset.t],e=b.querySelector(".bd");e.hidden=!n;e.textContent=n>9?"9+":n||""})}
+ sb.querySelectorAll("[data-t]").forEach(b=>{const on=b.dataset.t===(typeof tab!=="undefined"&&tab);b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current");
+  const n=badge[b.dataset.t],e=b.querySelector(".bd");e.hidden=!n;e.textContent=n>9?"9+":n||""});
+ tg.dataset.n=Object.values(badge).reduce((s,x)=>s+(x||0),0)}
 window.dlSbBadge=(t,n)=>{badge[t]=n;paint()};
-build();set(ls0("dl_sb",wide()?"1":"0")==="1");paint();
+build();paint();
 const n0=nav;nav=function(){n0();paint()};
 const g0=go;go=function(t){g0(t);paint()};
 })();
