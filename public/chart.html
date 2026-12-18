@@ -49,6 +49,10 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 @media (orientation:landscape) and (max-height:500px){.top{flex-wrap:nowrap;overflow-x:auto}.top>*{flex:none}.pp,.note{display:none}.pt span{flex-basis:auto}.rail button{height:28px;flex:none}}
 .max .pp{max-height:18%}
 .xx{position:fixed;top:calc(env(safe-area-inset-top) + 5px);right:6px;z-index:70;width:38px;height:34px;font-size:18px;background:#16202a;border-color:#2a3a4b}
+.mid>.pt{width:200px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;overflow-y:auto;border-top:0;border-left:1px solid #1d2833}.mid>.pt[hidden]{display:none}.mid>.pt input{width:100%}.mid>.pt>*{flex:none}
+.big{position:fixed!important;inset:0;z-index:100;overflow:auto;background:#0f1216;display:flex!important;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.big>*{flex:none}.big>.mid{order:-1;height:78dvh!important}.big .mid>.c{height:100%!important}.bx{position:fixed;right:70px;top:calc(6px + env(safe-area-inset-top,0px));z-index:110}
+@media (orientation:landscape){.big>.mid{height:100dvh!important}}
 </style>
 <div id="grid"></div><datalist id="syms"></datalist><div id="toast" role="status" aria-live="polite"></div>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
@@ -58,12 +62,14 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 <script src="chart-logic.js"></script>
 <script src="chart-extra.js"></script>
 <script src="paper-core.js"></script>
+<script src="flow.js"></script>
+<script src="pro-tools.js"></script>
 <script>
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search),CL=ChartLogic;
 const TF=[["1m","1m"],["5m","5m"],["15m","15m"],["60m","1H"],["1d","D"],["1wk","W"],["1mo","M"]];
-const TYPES=["Candles","Heikin Ashi","Bars","Line","Area"];
-const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak","Stochastic","ADX","ATR","Ichimoku"];
+const TYPES=["Candles","Heikin Ashi","Bars","Line","Area","Hollow","Baseline","Renko"];
+const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak","Delta (est.)","CVD (est.)","Stochastic","ADX","ATR","Ichimoku","WMA20","Donchian","Keltner","Value area","CCI","Williams %R","MFI","OBV","ROC"];
 const DEFAULT_ON=["SMA50","SMA200","Volume","Pattern"];
 const NAMES={};
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y)/n);
@@ -105,7 +111,7 @@ function panel(sym){
   <button data-log title="Log scale">Log</button>
   <button data-lay>1 chart</button>
   <button data-max>Maximize</button>
-  <button data-fs title="Turn the chart sideways">⟳ Landscape</button>
+  <button data-fs title="Chart fills the screen">⛶ Full view</button>
   <button data-info aria-pressed="false">Hide info</button>
   <button data-paper aria-pressed="false">Paper trade</button>
   <button data-shot title="Save picture">Save</button>
@@ -127,6 +133,9 @@ function panel(sym){
    <button data-d="t" title="Trend line" aria-label="Trend line">╱</button>
    <button data-d="f" title="Fibonacci retracement" aria-label="Fibonacci">Fib</button>
    <button data-d="m" title="Measure: % and days between two points" aria-label="Measure">%</button>
+   <button data-d="n" title="Text note" aria-label="Text note">Aa</button>
+   <button data-d="u" title="Buy arrow" aria-label="Buy arrow">▲</button>
+   <button data-d="d" title="Sell arrow" aria-label="Sell arrow">▼</button>
    <button data-d="v" title="Anchored VWAP from one bar" aria-label="Anchored VWAP">VW</button>
    <button data-d="b" title="Rectangle zone" aria-label="Rectangle">▭</button>
    <button data-d="y" title="Ray" aria-label="Ray">↗</button>
@@ -137,10 +146,15 @@ function panel(sym){
   <div class="c" data-box></div>
  </div>
  <div class="pt" data-ptbox hidden>
+  <button data-depth>Market depth</button><div data-dpbox style="font-size:12px"></div>
   <input type="number" min="1" value="10" data-q aria-label="Quantity" placeholder="Qty">
   <input type="number" data-sl aria-label="Stop-loss" placeholder="Stop-loss">
   <input type="number" data-tg aria-label="Target" placeholder="Target">
-  <button data-buy>Buy</button><button data-sell>Sell</button>
+  <input type="number" min="0.1" max="50" step="0.1" data-tr aria-label="Trailing stop percent" placeholder="Trail SL %">
+  <input type="number" data-lm aria-label="Limit buy price" placeholder="Limit price">
+  <button data-pick="data-sl">⌖ SL</button><button data-pick="data-tg">⌖ Target</button><button data-pick="data-lm">⌖ Limit</button>
+  <button data-mod>Update SL/Target</button><button data-cx>Cancel limit</button>
+  <button data-buy>Buy</button><button data-sell>Sell</button><button data-short>Short</button><button data-cover>Cover</button>
   <span data-acct></span>
  </div>
  <div class="hint" data-hint></div>
@@ -149,7 +163,7 @@ function panel(sym){
  <div class="note" data-note></div>`;
  grid.append(el);
  const $=s=>el.querySelector(s),box=$("[data-box]"),lg=$("[data-lg]"),pp=$("[data-pp]"),inp=$(".inp-sym"),cmpInp=$("[data-cmp]"),type=$('[data-k="type"]'),hint=$("[data-hint]"),rbar=$("[data-rbar]");
- let magnet=false,rsOn=false,tf="1d",full=[],B=[],ch=null,main=null,draw="",first=null,marks=[],key="",run=0,sel=0,logMode=false,idx=new Map(),symNow=sym,cmpSym="",cmpBars=[],rep=null,timer=null,syncOn=true,n=1;
+ let MK=[],pick="",magnet=false,rsOn=false,tf="1d",full=[],B=[],ch=null,main=null,draw="",first=null,marks=[],key="",run=0,sel=0,logMode=false,idx=new Map(),symNow=sym,cmpSym="",cmpBars=[],rep=null,timer=null,syncOn=true,n=1;
  let second=null;
  const on=new Set(DEFAULT_ON);
  if(MAX){
@@ -212,11 +226,46 @@ function panel(sym){
  }
  function order(side){
   const last=B.at(-1);if(!last)return;const a=account(),q=+$("[data-q]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0;
-  if(side==="BUY"&&((sl&&sl>=last.close)||(tg&&tg<=last.close))){toast("Stop-loss must be below the price and target above it.");return}
-  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="BUY"?{sl,tg}:{});
+  const trail=+$("[data-tr]").value||0,lm=+$("[data-lm]").value||0,at=side==="BUY"&&lm>0&&lm<last.close?lm:last.close,extra={sl,tg,trail,peak:0};
+  if(trail<0||trail>50){toast("Trailing stop must be between 0 and 50%.");return}
+  if(side==="BUY"&&((sl&&sl>=at)||(tg&&tg<=at))){toast("Stop-loss must be below the price and target above it.");return}
+  if(at<last.close){if(!Number.isInteger(q)||q<1){toast("Enter a whole quantity of 1 or more.");return}(a.orders=a.orders||[]).push({s:symNow,q,price:at,extra});keep(a);render();toast("Limit buy placed at "+fmt(at)+" (practice)");return}
+  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="BUY"?extra:{});
   if(err){toast(err);return}
   keep(a);render();toast((side==="BUY"?"Bought ":"Sold ")+q+" "+symNow+" at "+fmt(last.close)+" (practice)");
  }
+ el.querySelectorAll("[data-pick]").forEach(x=>x.onclick=()=>{if(cmpSym||type.value==="Renko"){toast("Switch to a price chart first.");return}pick=x.dataset.pick;draw="";first=null;paintTop();toast("Tap the chart at the price you want.")});
+ // Terminal layout: order panel on the right when the screen is wide or sideways.
+ const side=matchMedia("(min-width:900px), (orientation:landscape)"),ticket=$("[data-ptbox]"),home=ticket.parentNode,after=ticket.nextSibling;
+ const dock=()=>{if(side.matches)$(".mid").append(ticket);else home.insertBefore(ticket,after&&after.parentNode===home?after:null)};
+ side.addEventListener("change",dock);dock();
+ el.querySelector("[data-depth]").onclick=async()=>{const o=$("[data-dpbox]");o.textContent="Loading…";
+  try{const j=await(await fetch("/api/depth?symbol="+encodeURIComponent(symNow))).json();if(j.error){o.textContent=j.error;return}
+   const t=(x)=>x.map(r=>fmt(r.price)+" × "+r.qty).join("<br>");o.innerHTML="<b style='color:#22c55e'>Bids</b><br>"+t(j.bids)+"<br><b style='color:#ef4444'>Asks</b><br>"+t(j.asks)}catch(e){o.textContent="Depth could not be loaded."}};
+ let drag=null,ghost=null;
+ box.addEventListener("pointerdown",e=>{if(!main||cmpSym||type.value==="Renko"||draw||pick)return;const a=account(),last=B.at(-1);if(!last)return;
+  const y=e.clientY-box.getBoundingClientRect().top,p=a.pos[symNow],c=[];
+  if(p){if(p.sl)c.push(["sl",p.sl]);if(p.tg)c.push(["tg",p.tg])}(a.orders||[]).forEach((o,i)=>{if(o.s===symNow)c.push(["o"+i,o.price])});
+  const hit=c.find(([,v])=>Math.abs(main.priceToCoordinate(v)-y)<14);if(!hit)return;
+  drag={k:hit[0],v:hit[1]};e.stopPropagation();e.preventDefault();box.setPointerCapture(e.pointerId)},true);
+ box.addEventListener("pointermove",e=>{if(!drag)return;const v=main.coordinateToPrice(e.clientY-box.getBoundingClientRect().top);if(!(v>0))return;drag.v=Math.round(v*100)/100;
+  if(ghost)main.removePriceLine(ghost);ghost=main.createPriceLine({price:drag.v,title:"Move to "+fmt(drag.v),color:"#e5e7eb",lineWidth:2,lineStyle:1})},true);
+ box.addEventListener("pointerup",()=>{if(!drag)return;const d=drag;drag=null;if(ghost){main.removePriceLine(ghost);ghost=null}
+  const a=account(),last=B.at(-1).close,p=a.pos[symNow];let bad="";
+  if(d.k==="sl"||d.k==="tg"){const long=p.q>0,ok=d.k==="sl"?(long?d.v<last:d.v>last):(long?d.v>last:d.v<last);if(!ok)bad=d.k==="sl"?"Stop-loss must be on the losing side of the price.":"Target must be on the winning side of the price.";else{p[d.k]=d.v;if(d.k==="sl")p.trail=0}}
+  else{const o=a.orders[+d.k.slice(1)];if(d.v>=last)bad="A limit buy must be below the price.";else o.price=d.v}
+  if(bad)toast(bad);else{keep(a);toast("Moved to "+fmt(d.v)+" (practice)")}render()},true);
+ $("[data-mod]").onclick=()=>{const last=B.at(-1),a=account(),p=a.pos[symNow];if(!last||!p){toast("No position to update.");return}
+  const sl=+$("[data-sl]").value||p.sl||0,tg=+$("[data-tg]").value||p.tg||0,trail=+$("[data-tr]").value||0;
+  if((p.q>0?(sl&&sl>=last.close)||(tg&&tg<=last.close):(sl&&sl<=last.close)||(tg&&tg>=last.close))||trail<0||trail>50){toast("Check stop-loss, target and trail.");return}
+  Object.assign(p,{sl,tg,trail,peak:0});keep(a);render();toast("Updated (practice)")};
+ $("[data-cx]").onclick=()=>{const a=account();a.orders=(a.orders||[]).filter(o=>o.s!==symNow);keep(a);render();toast("Limit orders cancelled")};
+ const shortSide=side=>{const last=B.at(-1),a=account();if(!last||cmpSym||type.value==="Renko"){toast("Switch to a price chart first.");return}
+  const q=+$("[data-q]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0,trail=+$("[data-tr]").value||0;
+  if(side==="SHORT"&&((sl&&sl<=last.close)||(tg&&tg>=last.close))){toast("For a short, stop-loss goes above the price and target below it.");return}
+  const err=DLPaper.trade(a,side,symNow,q,last.close,side==="SHORT"?{sl,tg,trail,peak:0}:{});if(err){toast(err);return}
+  keep(a);render();toast((side==="SHORT"?"Shorted ":"Covered ")+q+" "+symNow+" at "+fmt(last.close)+" (practice)")};
+ $("[data-short]").onclick=()=>shortSide("SHORT");$("[data-cover]").onclick=()=>shortSide("COVER");
  $("[data-buy]").onclick=()=>order("BUY");
  $("[data-sell]").onclick=()=>order("SELL");
  $("[data-paper]").onclick=e=>{const box=$("[data-ptbox]");box.hidden=!box.hidden;e.currentTarget.setAttribute("aria-pressed",!box.hidden);paintPaper()};
@@ -260,8 +309,11 @@ function panel(sym){
    header();
    return;
   }
-  main=ch[type.value==="Bars"?"addBarSeries":type.value==="Line"?"addLineSeries":type.value==="Area"?"addAreaSeries":"addCandlestickSeries"]({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
-  main.setData(line?b.map(x=>({time:x.time,value:x.close})):b);
+  if(type.value==="Renko"){main=ch.addCandlestickSeries();main.setData(DLPro.renko(B));ch.timeScale().applyOptions({visible:false});lg.textContent="Renko (box = ATR 14). Indicators, drawings and tap-to-set are off in this view.";setupSync();header();return}
+  main=ch[type.value==="Baseline"?"addBaselineSeries":type.value==="Bars"?"addBarSeries":type.value==="Line"?"addLineSeries":type.value==="Area"?"addAreaSeries":"addCandlestickSeries"]({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
+  main.setData(line||type.value==="Baseline"?b.map(x=>({time:x.time,value:x.close})):b);
+  if(type.value==="Hollow")main.applyOptions({upColor:"transparent",borderVisible:true,borderUpColor:"#26a69a",borderDownColor:"#ef5350"});
+  if(type.value==="Baseline")main.applyOptions({baseValue:{type:"price",price:B[0]?.close||0}});
   const c=B.map(x=>x.close);
   const add=(a,color,id="right")=>ch.addLineSeries({color,lineWidth:1,priceScaleId:id,priceLineVisible:false,lastValueVisible:false}).setData(pts(B,a));
   if(on.has("SMA20"))add(sma(c,20),"#3b82f6");
@@ -269,21 +321,27 @@ function panel(sym){
   if(on.has("SMA200"))add(sma(c,200),"#a855f7");
   if(on.has("EMA21"))add(ema(c,21),"#06b6d4");
   if(on.has("BB")){const m=sma(c,20),sd=m.map((v,i)=>v==null?null:Math.sqrt(c.slice(i-19,i+1).reduce((s,x)=>s+(x-v)**2,0)/20));[2,-2].forEach(k=>add(m.map((v,i)=>v==null?null:v+k*sd[i]),"#8b8f98"))}
-  const subs=["Volume","RSI","MACD","Stochastic","ADX","ATR"].filter(x=>on.has(x)),h=Math.min(.17,.6/(subs.length||1));
+  for(const k of["WMA20","Donchian","Keltner"])if(on.has(k))DLPro.OVER[k].forEach(f=>add(f(B),"#94a3b8"));
+  if(on.has("Value area")&&B.length){const v=DLPro.profile(B.slice(-200));[["POC",v.poc,"#f59e0b"],["VAH",v.vah,"#64748b"],["VAL",v.val,"#64748b"]].forEach(([title,price,color])=>main.createPriceLine({price,title,color,lineWidth:1}))}
+  const subs=["Volume","RSI","MACD","Stochastic","ADX","ATR","Delta (est.)","CVD (est.)",...["CCI","Williams %R","MFI","OBV","ROC"]].filter(x=>on.has(x)),h=Math.min(.17,.6/(subs.length||1));
   ch.priceScale("right").applyOptions({scaleMargins:{top:.05,bottom:subs.length*h+.02}});
   subs.forEach((k,i)=>{const top=1-(subs.length-i)*h;
    if(k==="Volume")ch.addHistogramSeries({priceScaleId:k,priceFormat:{type:"volume"}}).setData(B.map(x=>({time:x.time,value:x.volume,color:x.close>=x.open?"#26a69a66":"#ef535066"})));
+   else if(DLPro.SUB[k]&&["CCI","Williams %R","MFI","OBV","ROC"].includes(k))add(DLPro.SUB[k](B),"#60a5fa",k);
    else if(k==="RSI")add(rsi(c),"#60a5fa",k);
    else if(k==="Stochastic"){const v=DLExtra.stoch(B);add(v.k,"#60a5fa",k);add(v.d,"#e0a847",k)}
    else if(k==="ADX"){const v=DLExtra.adx(B);add(v.adx,"#e5e7eb",k);add(v.plus,"#26a69a",k);add(v.minus,"#ef5350",k)}
    else if(k==="ATR")add(DLExtra.atr(B),"#f59e0b",k);
+   else if(k==="Delta (est.)")add(DLFlow.delta(B),"#22c55e",k);
+   else if(k==="CVD (est.)")add(DLFlow.cvd(B),"#38bdf8",k);
    else{const f=ema(c,12),s=ema(c,26),m=f.map((v,i)=>v-s[i]);add(m,"#60a5fa",k);add(ema(m,9),"#e0a847",k)}
    ch.priceScale(k).applyOptions({scaleMargins:{top,bottom:Math.max(0,1-top-h+.01)}})});
   if(on.has("Ichimoku")){const v=DLExtra.ichimoku(B,tf==="1d");
    [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
-  marks.forEach(mark);
+  MK=[];marks.forEach(mark);
   {const a=account(),hit=DLPaper.triggers(a,{[symNow]:B.at(-1).close});
-   if(hit.length){keep(a);toast(symNow+" sold: stop-loss or target reached (practice)")}
+   keep(a);if(hit.length){toast(symNow+" sold: stop-loss or target reached (practice)")}
+   for(const o of a.orders||[])if(o.s===symNow)main.createPriceLine({price:o.price,title:"Limit buy × "+o.q,color:"#f59e0b",lineWidth:1,lineStyle:2});
    const p=a.pos[symNow];
    if(p)[[p.avg,"Bought","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
@@ -334,11 +392,13 @@ function panel(sym){
    lg.innerHTML=`<span class="${up?"up":"dn"}">O ${fmt(x.open)}  H ${fmt(x.high)}  L ${fmt(x.low)}  C ${fmt(x.close)}</span>  ${p?`<span class="${x.close>=p?"up":"dn"}">${((x.close/p-1)*100).toFixed(2)}%</span>  `:""}Vol ${Number(x.volume).toLocaleString("en-IN")}${rv?"  RSI "+(rv[i]?.toFixed(1)??"–"):""}${found?`  <b>${esc(found.trim())}</b>`:""}`};
   show(B.length-1);
   ch.subscribeCrosshairMove(p=>{const i=p&&p.time!=null?idx.get(p.time):undefined;show(i===undefined?B.length-1:i)});
-  ch.subscribeClick(p=>{if(!draw||!p.point||!p.time)return;
+  ch.subscribeClick(p=>{if(pick&&p.point){const v=main.coordinateToPrice(p.point.y);if(v>0){$("["+pick+"]").value=v.toFixed(2);toast("Price set. Review, then Buy or Update.")}pick="";return}
+   if(!draw||!p.point||!p.time)return;
    let price=main.coordinateToPrice(p.point.y);
    if(magnet){const bi=idx.get(p.time);if(bi!=null)price=CL.snapToBar(B[bi],price)}
    const pt={time:p.time,value:Math.round(price*100)/100};
    const put=m=>{marks.push(m);mark(m);save()};
+   if("nud".includes(draw)){const t=draw==="n"?(prompt("Note text")||"").trim().slice(0,30):"";if(draw==="n"&&!t){finish();return}put({k:draw,t,p:[pt]});finish();return}
    if(draw==="h"){put({k:"h",p:[pt]});finish();return}
    if(draw==="v"){put({k:"v",p:[pt]});finish();return}
    if(!first){first=pt;second=null;setHint(draw==="m"?"Now tap the second point to measure":"Now tap the second point");return}
@@ -359,6 +419,7 @@ function panel(sym){
   if(m.k==="h")main.createPriceLine({price:a.value,color:"#facc15",lineWidth:1,title:"Level"});
   else if(m.k==="f")[0,.236,.382,.5,.618,.786,1].forEach(r=>main.createPriceLine({price:b.value-(b.value-a.value)*r,title:"Fib "+(r*100).toFixed(1)+"%",color:"#a78bfa",lineWidth:1,lineStyle:2}));
   else if(m.k==="v"){const arr=CL.anchoredVwap(B,m.p[0].time);ch.addLineSeries({color:"#f472b6",lineWidth:2,priceLineVisible:false,lastValueVisible:false,title:"VWAP from anchor"}).setData(pts(B,arr))}
+  else if("nud".includes(m.k)){MK.push({time:a.time,position:m.k==="d"?"aboveBar":"belowBar",shape:m.k==="n"?"square":m.k==="d"?"arrowDown":"arrowUp",color:m.k==="d"?"#ef4444":m.k==="u"?"#22c55e":"#facc15",text:m.t||""});main.setMarkers(MK.slice().sort((x,y)=>x.time-y.time))}
   else if("byc".includes(m.k))DLExtra.drawShape(ch,B,m);
   else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m.p)}
  function save(){try{localStorage.setItem(key,JSON.stringify(marks))}catch(e){}}
@@ -416,7 +477,7 @@ function panel(sym){
  };
 
  el.querySelectorAll("[data-tf]").forEach(b=>b.onclick=()=>{tf=b.dataset.tf;paintTop();load()});
- const TOOL_HINT={h:"Tap the price for the level",t:"Tap the start point of the trend line",f:"Tap the start of the Fibonacci range",m:"Tap the start point to measure",v:"Tap the bar to anchor VWAP",b:"Tap one corner of the zone",y:"Tap the start of the ray",c:"Tap the start of the channel line"};
+ const TOOL_HINT={n:"Tap the bar for your note",u:"Tap the bar for a buy arrow",d:"Tap the bar for a sell arrow",h:"Tap the price for the level",t:"Tap the start point of the trend line",f:"Tap the start of the Fibonacci range",m:"Tap the start point to measure",v:"Tap the bar to anchor VWAP",b:"Tap one corner of the zone",y:"Tap the start of the ray",c:"Tap the start of the channel line"};
  el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{if(cmpSym){setHint("Turn off Compare to draw.");return}const v=b.dataset.d;draw=(draw===v&&v)?"":v;first=null;setHint(v?TOOL_HINT[v]:"");paintTop()});
  $("[data-undo]").onclick=()=>{if(!marks.length){setHint("Nothing to undo.");return}marks=CL.undoDrawing(marks);save();render();paintTop()};
  $("[data-magnet]").onclick=()=>{magnet=!magnet;paintTop()};
@@ -444,10 +505,11 @@ function panel(sym){
  $("[data-shot]").onclick=()=>{if(!ch)return;const a=document.createElement("a");a.href=ch.takeScreenshot().toDataURL();a.download=symNow+".png";a.click()};
  const fullView=v=>{el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
  $("[data-fs]").onclick=async()=>{
+  const v=!el.classList.contains("big");fullView(v);
   try{
-   if(document.fullscreenElement){await document.exitFullscreen();return}
-   await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape");
-  }catch(e){toast("Your browser cannot turn the screen itself. Switch off rotation lock and turn the phone sideways.")}
+   if(v){await document.documentElement.requestFullscreen();await screen.orientation.lock("landscape")}
+   else if(document.fullscreenElement)await document.exitFullscreen();
+  }catch(e){if(v)toast("Turn your phone sideways (switch off rotation lock) for a wider chart.")}
  };
  $("[data-max]").onclick=()=>{
   const p=new URLSearchParams({max:1,s:symNow,tf,type:type.value,ind:[...on].join(","),log:logMode?1:0});
