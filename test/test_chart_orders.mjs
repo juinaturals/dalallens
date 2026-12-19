@@ -1,0 +1,20 @@
+// Offline checks for the engine calls behind the chart's order ticket: limit, short, cover, cancel, SL/target.
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const here = dirname(fileURLToPath(import.meta.url));
+const sb = { console, Math, Date, JSON, Object, Array, Number, String, Set, Map, isFinite, localStorage: { getItem: () => null, setItem() {} } };
+sb.globalThis = sb; vm.createContext(sb); vm.runInContext(readFileSync(join(here, "../public/paper2.js"), "utf8"), sb);
+const P = sb.DLP2; let fails = 0; const check = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+let a = P.fresh();
+let r = P.place(a, { s: "TCS", side: "BUY", prod: "MIS", type: "LIMIT", price: 95, q: 10 }, 100);
+check(r.o.status === "OPEN", "limit buy below price waits");
+check(P.tick(a, { TCS: 94 }, Date.now(), true).length === 1 && a.pos.TCS.q === 10, "limit buy fills when price reaches it");
+r = P.place(a, { s: "INFY", side: "BUY", prod: "MIS", type: "LIMIT", price: 50, q: 5 }, 60); const id = r.o.id;
+check(P.cancel(a, id) && a.orders.find((o) => o.id === id).status === "CANCELLED", "cancel pending limit");
+r = P.place(a, { s: "SBIN", side: "SELL", prod: "MIS", type: "MARKET", q: 20, sl: 105, tg: 90 }, 100);
+check(a.pos.SBIN.q === -20 && a.pos.SBIN.sl === 105, "short with stop-loss above and target below");
+P.exitPos(a, "SBIN", 95, "Cover"); check(!a.pos.SBIN.q && a.realised !== 0, "cover closes the short");
+a.pos.TCS.sl = 90; check(P.tick(a, { TCS: 89 }, Date.now(), true).some((m) => /Stop-loss/.test(m)) && !a.pos.TCS.q, "stop-loss exits the position");
+console.log(fails ? fails + " FAILED" : "all passed"); process.exit(fails ? 1 : 0);
