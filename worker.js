@@ -6,6 +6,7 @@
 
 import "./public/engine.js";
 import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage, briefMessage } from "./public/alerts-core.mjs";
+import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -541,7 +542,7 @@ const livePrice = async (s) => (await livePrices([s])).get(s) ?? null;
 async function tgSend(env, text) {
   if (!env.TG_TOKEN || !env.TG_CHAT) return { ok: false, step: "secrets", error: "TG_TOKEN or TG_CHAT is not set on this Worker." };
   try {
-    const r = await ft(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHAT, text, disable_web_page_preview: true }) }, 10000);
+    const r = await ft(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHAT, text, parse_mode: "HTML", disable_web_page_preview: true }) }, 10000);
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok !== false) return { ok: true };
     const d = String(j.description || "HTTP " + r.status).slice(0, 200);
@@ -601,6 +602,72 @@ async function runAlerts(env, opt = {}) {
   return res;
 }
 
+// ---- Telegram market feed ----
+// Your stocks (morning brief list and alert symbols) first, then the whole market. Facts only, no buy or sell advice.
+const SHARP_DAY_PCT = 5, SHARP_5MIN_PCT = 2, SHARP_MIN_VOLUME = 100000, SHARP_DAILY_CAP = 40;
+const assetJson = async (env, name) => { try { const r = await env.ASSETS.fetch(new Request(SITE(env) + "/" + name)); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+async function myStocks(kv) {
+  const mine = new Set(((await kv.get("briefprefs", "json")) || {}).syms || []);
+  for (const key of await alertKeys(kv)) for (const a of ((await kv.get(key, "json")) || [])) if (a && a.sym) mine.add(a.sym);
+  return mine;
+}
+// Every 5 minutes in market hours: stocks that moved a lot today or in the last ~5 minutes. Each stock is sent at most once per hour per direction.
+async function runSharpMoves(env) {
+  const kv = kvOf(env);
+  if (!kv || !isOpen()) return { skipped: "market closed" };
+  let all;
+  try { all = await cached("nseall", 60, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length)); }
+  catch (e) { return { skipped: "NSE not reachable" }; }
+  const now = Date.now(), prev = await kv.get("m:snap", "json");
+  const before = prev && now - prev.t < 12 * 60000 ? prev.p : null;
+  const mine = await myStocks(kv), snap = {}, rows = [];
+  for (const x of all.stocks) {
+    if (x.ser !== "EQ" || !(Number(x.p) > 0)) continue;
+    snap[x.s] = +x.p;
+    const day = x.chp == null || !isFinite(+x.chp) ? null : +x.chp;
+    const five = before && before[x.s] ? (+x.p / before[x.s] - 1) * 100 : null;
+    const sharp = (day != null && Math.abs(day) >= SHARP_DAY_PCT) || (five != null && Math.abs(five) >= SHARP_5MIN_PCT);
+    if (!sharp) continue;
+    if (!mine.has(x.s) && (Number(x.v) || 0) < SHARP_MIN_VOLUME) continue;
+    rows.push({ s: x.s, chp: day, five, price: +x.p, mine: mine.has(x.s), dir: (five != null ? five : day) >= 0 ? "up" : "down" });
+  }
+  await kv.put("m:snap", JSON.stringify({ t: now, p: snap })).catch(() => {});
+  const hour = Math.floor(now / 3600000), fresh = [];
+  for (const r of rows.sort((a, b) => Number(b.mine) - Number(a.mine) || Math.abs(b.chp || 0) - Math.abs(a.chp || 0))) {
+    const k = "m:sent:" + hour + ":" + r.s + ":" + r.dir;
+    if (await kv.get(k)) continue;
+    fresh.push({ ...r, k });
+    if (fresh.length >= 12) break;
+  }
+  if (!fresh.length) return { sent: 0 };
+  // Daily cap so a very volatile day cannot flood the chat (sharp-move messages only).
+  const dayKey = "m:count:" + new Date(now + 19800000).toISOString().slice(0, 10);
+  const used = Number((await kv.get(dayKey)) || 0);
+  if (used >= SHARP_DAILY_CAP) return { sent: 0, skipped: "daily cap reached" };
+  const t = await tgSend(env, sharpMovesMessage({ at: now, moves: fresh, site: SITE(env) }));
+  if (t.ok) {
+    for (const r of fresh) await kv.put(r.k, "1", { expirationTtl: 7200 }).catch(() => {});
+    await kv.put(dayKey, String(used + 1), { expirationTtl: 2 * 86400 }).catch(() => {});
+  }
+  return t.ok ? { sent: fresh.length } : { sent: 0, tgError: t };
+}
+
+// End of day table: your stocks, top movers in the market, and the nightly reversal signals.
+async function runEndOfDay(env) {
+  const kv = kvOf(env);
+  let all = null;
+  try { all = await cached("nseall", 900, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length)); } catch (e) { all = null; }
+  const eq = all ? all.stocks.filter((x) => x.ser === "EQ" && Number(x.p) > 0 && x.chp != null && isFinite(+x.chp)) : [];
+  const byChg = [...eq].sort((a, b) => +b.chp - +a.chp).map((x) => ({ s: x.s, chp: +x.chp, price: +x.p }));
+  const mine = kv ? await myStocks(kv) : new Set();
+  const holdings = byChg.filter((r) => mine.has(r.s));
+  const rev = (await assetJson(env, "reversals.json"))?.rows || [];
+  const reversals = rev.filter((r) => r && r.s && r.side && (Number(r.sc) || 0) > 0).sort((a, b) => (b.sc || 0) - (a.sc || 0)).slice(0, 5).map((r) => ({ s: r.s, side: r.side, sc: r.sc, price: r.p }));
+  const ist = new Date(Date.now() + 19800000);
+  const text = endOfDayMessage({ dateText: ist.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }), gainers: byChg.slice(0, 5), losers: byChg.slice(-5).reverse(), reversals, holdings, site: SITE(env) });
+  return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
+}
+
 // Weekday summary after the close: pending alerts nearest to firing, and what fired today.
 async function runDigest(env) {
   const kv = kvOf(env);
@@ -610,7 +677,9 @@ async function runDigest(env) {
   const pending = lists.filter((a) => !a.fired), prices = await livePrices(pending.map((a) => a.sym));
   const ist = new Date(Date.now() + 19800000), day0 = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 19800000;
   const text = digestMessage(pending.map((a) => ({ ...a, price: prices.get(a.sym) ?? null })), lists.filter((a) => a.fired && a.firedAt >= day0), ist.toISOString().slice(0, 10), SITE(env));
-  return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
+  const sent = text ? await tgSend(env, text) : { ok: true, skipped: "nothing to report" };
+  await runEndOfDay(env).catch(() => null);
+  return sent;
 }
 
 // Morning brief to Telegram. The portal saves which stocks you hold (owner passcode needed); the 09:00 IST run reads the nightly scan and results calendar.
@@ -624,6 +693,12 @@ async function runBrief(env) {
   const ist = new Date(Date.now() + 19800000), todayISO = ist.toISOString().slice(0, 10);
   const dateText = ist.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const text = briefMessage({ syms: prefs.syms, patterns, calendar, todayISO, dateText, site: SITE(env) });
+  const items = [];
+  for (const s of (prefs.syms || []).slice(0, 6)) {
+    try { for (const it of (await news(s + " share")).slice(0, 2)) { let src = ""; try { src = new URL(it.link).hostname.replace(/^www\./, ""); } catch (e) {} items.push({ s, title: it.title, src }); } } catch (e) { /* no news for this stock */ }
+  }
+  const news_ = newsMessage({ dateText, items, site: SITE(env) });
+  if (news_) await tgSend(env, news_);
   return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
 }
 async function briefPrefs(rq, env, ip) {
@@ -690,6 +765,7 @@ export default {
     if (event && event.cron === BRIEF_CRON) { await runBrief(env); return; }
     if (event && event.cron === DIGEST_CRON) { await runDigest(env); return; }
     await runAlerts(env);
+    await runSharpMoves(env).catch((e) => console.log("sharp moves", (e && e.message) || "error"));
   },
   async fetch(rq, env) {
     const url = new URL(rq.url), p = url.pathname;
