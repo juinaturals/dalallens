@@ -30,6 +30,7 @@
       rows,
       notes,
       caveats,
+      status: "Unvalidated. The Pass tier did not beat the Caution tier in this study, so the tiers are not confirmed to rank as designed.",
       reading: "This is a check on past data. It shows whether the gate's groups had different outcomes before. It is not proof the gate will help, and it is not advice to buy or sell.",
     };
   }

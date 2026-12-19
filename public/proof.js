@@ -20,7 +20,14 @@ function pump() {
 }
 function get(k) { if (!(k in DATA)) { DATA[k] = null; Q.push(k); pump(); } return DATA[k]; }
 
+// Option 2A: the history check is not validated yet, so every reason it gives says so.
+const GATE_NOTE = " The history check is unvalidated: the gate study did not show the tiers ranking as designed.";
 function gate(k) {
+  const g = gateRaw(k);
+  if (!g || !g.why || g.unvalidatedNote) return g;
+  return { ...g, why: g.why + GATE_NOTE, unvalidatedNote: true };
+}
+function gateRaw(k) {
   const p = get(k);
   if (!p) return { state: "wait", why: "Checking this stock's price history before suggesting a buy." };
   if (!p.ok) return { state: "nodata", why: "Not history-checked: " + p.reason };

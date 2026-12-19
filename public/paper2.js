@@ -43,7 +43,7 @@ function place(a,i,ltp){
  const p=a.pos[s],reduces=prod==="MIS"&&p&&p.q&&Math.sign(p.q)!==(side==="BUY"?1:-1)&&q<=Math.abs(p.q);
  if(!(prod==="CNC"&&side==="SELL")&&!reduces){const px=type==="LIMIT"||type==="SL"?i.price:ltp,need=margin(prod,q,px)+(prod==="CNC"?charges(prod,side,q,px).total:0),have=a.cash-used(a);
   if(need>have)return{err:"Not enough margin. Needed ₹"+Math.round(need).toLocaleString("en-IN")+", available ₹"+Math.round(have).toLocaleString("en-IN")+"."}}
- const o={id:++a.id,t:Date.now(),s,side,prod,type,q,price:+i.price||0,trigger:+i.trigger||0,sl:prod==="MIS"?+i.sl||0:0,tg:prod==="MIS"?+i.tg||0:0,status:"OPEN",note:i.note||""};
+ const o={id:++a.id,t:Date.now(),s,side,prod,type,q,price:+i.price||0,trigger:+i.trigger||0,sl:prod==="MIS"?+i.sl||0:0,tg:prod==="MIS"?+i.tg||0:0,status:"OPEN",note:i.note||"",gtc:!!i.gtc};
  a.orders.unshift(o);exec(a,o,ltp);return{o}}
 const cancel=(a,id)=>{const o=a.orders.find(x=>x.id===id&&x.status==="OPEN");if(o)o.status="CANCELLED";return!!o};
 function exitPos(a,s,ltp,note){const p=a.pos[s];if(!p||!p.q)return;const o={id:++a.id,t:Date.now(),s,side:p.q>0?"SELL":"BUY",prod:"MIS",type:"MARKET",q:Math.abs(p.q),price:0,trigger:0,sl:0,tg:0,status:"OPEN"};a.orders.unshift(o);fill(a,o,ltp,note)}
@@ -55,6 +55,8 @@ function tick(a,prices,now=Date.now(),replay=false){
   const stale=!replay&&p.d&&p.d!==t.day,hit=p.q>0?(p.sl&&l<=p.sl?"Stop-loss":p.tg&&l>=p.tg?"Target":""):(p.sl&&l>=p.sl?"Stop-loss":p.tg&&l<=p.tg?"Target":"");
   if(hit||over||stale){exitPos(a,p.s,l,hit||"Auto square-off");msg.push(p.s+": "+(hit||"auto square-off")+" at ₹"+l.toFixed(2))}}
  if(over)a.orders.forEach(o=>{if(o.status==="OPEN"&&o.prod==="MIS")o.status="CANCELLED"});
+ // Day orders expire: unfilled orders from an earlier session, and today's ones after the 3:20 pm cutoff. GTC orders stay open.
+ if(!replay)a.orders.forEach(o=>{if(o.status!=="OPEN"||o.gtc)return;const od=ist(o.t);if(od.day!==t.day||(over&&od.hm<15*60+20))o.status="EXPIRED"});
  return msg}
 function summary(a,Q){const L=s=>Q[s]?.price,P=s=>Q[s]?.prev;
  const pos=Object.values(a.pos).map(p=>{const l=L(p.s)??p.avg,un=p.q?(l-p.avg)*p.q:0;return{...p,ltp:l,un,pnl:un+p.rl,chg:P(p.s)&&p.q?(l/P(p.s)-1)*100:null}});

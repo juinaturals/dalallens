@@ -188,6 +188,7 @@ function panel(sym){
   <button data-pick="data-sl">⌖ SL</button><button data-pick="data-tg">⌖ Target</button><button data-pick="data-lm">⌖ Limit</button>
   <button data-mod>Update SL/Target</button><button data-cx>Cancel limit</button>
   <select data-prod aria-label="Product"><option value="MIS">Intraday</option><option value="CNC">Delivery</option></select>
+  <label class="k"><input type="checkbox" data-gtc> GTC (limit only; stays open across sessions)</label>
   <button data-buy>Buy</button><button data-sell>Sell</button><button data-short>Short</button><button data-cover>Cover</button>
   <span data-acct></span>
  </div>
@@ -263,7 +264,7 @@ function panel(sym){
   if(short&&ps.value!=="MIS"){ps.value="MIS";toast("Short selling is Intraday only, so Intraday is selected. Tap Short again.");return}
   const prod=ps.value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0,lm=+$("[data-lm]").value||0,tr=+$("[data-tr]").value||0;
   if(prod==="MIS"&&(buy?(sl&&sl>=px)||(tg&&tg<=px):(sl&&sl<=px)||(tg&&tg>=px))){toast(buy?"Stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
-  const r=DLP2.place(a,{s:symNow,side,prod,type:lm?"LIMIT":"MARKET",price:lm,q:+$("[data-q]").value,sl,tg},px);
+  const r=DLP2.place(a,{s:symNow,side,prod,type:lm?"LIMIT":"MARKET",price:lm,q:+$("[data-q]").value,sl,tg,gtc:!!$("[data-gtc]")?.checked},px);
   if(r.err){toast(r.err);return}
   if(tr>0&&prod==="MIS")r.o.trail=tr;
   keep(a);render();

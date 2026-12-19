@@ -23,6 +23,7 @@ li{margin:4px 0}
     const s=DLGate.summarize(d);
     if(!s.ok){out.innerHTML='<p>'+esc(s.message)+'</p>';return}
     out.innerHTML=`
+      <div class="box" style="border:1px solid #d97706"><b>${esc(s.status)}</b></div>
       <div class="box"><p class="k">Period ${esc(s.period)} · checked ${esc(s.at)} · ${esc(s.stocks)} stocks · ${esc(s.samples)} samples · outcome over ${esc(s.horizon)}</p>
       <p>${esc(s.reading)}</p></div>
       <h2>Results by group (3-month outcome)</h2>
