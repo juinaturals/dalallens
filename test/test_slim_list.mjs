@@ -32,7 +32,7 @@ async function run(responses) {
   const ctx = {
     console, Math, Date, JSON, Number, String, Object, Array, Promise, Set, Map, Intl, setTimeout,
     localStorage: { getItem: k => store[k] ?? null, setItem() {} },
-    document: { getElementById: el }, TABS: [], ICON: {}, tab: "Plan", nav() {}, $: id => el(id), render() {},
+    document: { getElementById: el }, TABS: [], ICON: {}, tab: "Build plan", nav() {}, $: id => el(id), render() {},
     DLBuildPlan: mod.exports,
     fetch: url => { urls.push(url); const r = responses[url]; if (r instanceof Error) return Promise.reject(r); return Promise.resolve(r || { ok: false, json: async () => ({}) }); },
   };

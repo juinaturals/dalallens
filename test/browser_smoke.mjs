@@ -56,6 +56,14 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["pho
   }
 
   await page.screenshot({ path: `${out}/${name}-overview.png`, fullPage: true });
+
+  // More menu and Build plan (added with the More-menu fix)
+  await page.evaluate(() => go("Pulse"));
+  const moreTabs = await page.evaluate(() => moreTabs().slice());
+  check(moreTabs.includes("Build plan") && moreTabs.includes("News Impact"), `${name}: More menu lists Build plan and News Impact (${moreTabs.length} tabs)`);
+  await page.evaluate(() => go("Build plan"));
+  const planText = await page.locator("#app").innerText();
+  check(planText.includes("Build a portfolio plan"), `${name}: Build plan screen opens`);
   await page.close();
 }
 await browser.close();
