@@ -96,11 +96,11 @@
   }
 
   window.DLPlan = { go, gapRefresh };
-  if (typeof TABS !== "undefined" && !TABS.includes("Plan")) TABS.push("Plan");
-  if (typeof ICON !== "undefined") ICON["Plan"] = "🧭";
+  if (typeof TABS !== "undefined" && !TABS.includes("Build plan")) TABS.push("Build plan");
+  if (typeof ICON !== "undefined") ICON["Build plan"] = "🧭";
   const rPrev = render;
   render = function () {
-    if (tab === "Plan") {
+    if (tab === "Build plan") {
       nav(); $("app").innerHTML = view();
       if (!S.gapAt || Date.now() - S.gapAt > 30000) gapRefresh();
       return;

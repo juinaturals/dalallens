@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>DalalLens phone check</title>
+<title>DalalLens checks</title>
 <style>
  body{font:15px/1.5 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;margin:0;padding:14px;background:#f4f6f8;color:#111827}
  h1{font-size:20px;margin:4px 0 8px}.card{background:#fff;border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;margin:10px 0}
@@ -11,7 +11,7 @@
  .k{color:#667085;font-size:12px}#frameBox{position:fixed;left:0;top:0;width:390px;height:844px;opacity:.01;pointer-events:none;z-index:-1}
  iframe{width:390px;height:844px;border:0}pre{white-space:pre-wrap;font-size:11px;background:#fff;border:1px solid #e4e7ec;border-radius:8px;padding:8px;max-height:220px;overflow:auto}
 </style></head><body>
-<h1>DalalLens phone check</h1>
+<h1>DalalLens checks</h1>
 <p class="k">Runs on this phone, against this site. Takes about a minute. Then tap <b>Share report</b> and send it to the person checking.</p>
 <div><button id="run">Run checks</button><button class="alt" id="copy" disabled>Copy report</button><button class="alt" id="share" disabled>Share report</button></div>
 <div class="card" id="sum">Not run yet.</div>
@@ -32,7 +32,7 @@
  function why(x){return x.err||(x.status?"HTTP "+x.status:"no response")}
  function report(){
   const sc=s=>s.width+"x"+s.height;
-  return{app:"DalalLens phone check",checkVersion:"2 (frame fix)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
+  return{app:"DalalLens phone check",checkVersion:"3 (features of batches 1-5 added)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
  }
  async function get(path,ms=20000){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
@@ -119,15 +119,75 @@
    }
   }catch(e){add("Consistency","Holdings and actions","WARN",e.message)}
   add("App","Errors while using the app",errs.length?"FAIL":"PASS",errs.length?errs.join(" | "):"none");
+  return f;
  }
  function findBtn(doc,name){const re=new RegExp("^"+name+"\\b","i");return [...doc.querySelectorAll("button,[role=tab],a")].find(x=>re.test(x.textContent.trim()))||null}
  function labels(doc){return [...doc.querySelectorAll("button")].map(b=>b.textContent.trim().slice(0,20)).filter(Boolean).slice(0,30)}
  function btn_(doc,name){const b=findBtn(doc,name);if(b)b.click()}
  function rowText(root,sym){const tr=[...root.querySelectorAll("tr")].find(t=>{const b=t.querySelector("td b");return b&&b.textContent.trim()===sym});return tr?tr.innerText.toLowerCase():""}
+
+ // ---- features added in batches 1-5, checked inside the app frame ----
+ async function featureChecks(f){
+  const w=f.contentWindow,doc=f.contentDocument,G="Features";
+  const ce=[];
+  // TABS is a top-level const in the app, so it is not a window property: read it with eval
+  const tabList=x=>{try{return x.eval("TABS").slice()}catch(e){return[]}};
+  w.addEventListener("error",e=>ce.push(String(e.message).slice(0,160)));
+  w.addEventListener("unhandledrejection",e=>ce.push("promise: "+String((e.reason&&e.reason.message)||e.reason).slice(0,160)));
+
+  // 1. Build plan engine (pure maths, no network)
+  const B=w.DLBuildPlan;
+  if(!B||!B.plan){add(G,"Build plan engine loaded","FAIL","buildplan-core.js is not loaded");}
+  else{
+   add(G,"Build plan engine loaded","PASS","risk levels: "+Object.keys(B.RISK).join(", "));
+   const p=B.plan({amount:10000,years:10,risk:"balanced",stocks:[{sym:"TCS",sector:"IT"},{sym:"INFY",sector:"IT"}]});
+   if(p.error){add(G,"Plan builds for a sample input","FAIL",p.error);}
+   else{
+    const total=p.core.pct+p.satellites.reduce((a,x)=>a+x.pct,0);
+    add(G,"Plan splits the money to 100%",Math.abs(total-100)<0.01?"PASS":"FAIL","total "+total.toFixed(2)+"%");
+    add(G,"Each single stock within its cap",p.satellites.every(x=>x.pct<=B.RISK.balanced.maxStock+1e-9)?"PASS":"FAIL","cap "+B.RISK.balanced.maxStock+"%");
+    add(G,"Projections at 8, 10 and 12% grow above the amount invested",p.projections.length===3&&p.projections.every(x=>x.value>x.invested)?"PASS":"FAIL",p.projections.map(x=>x.annualPct+"%: "+x.value).join(", "));
+   }
+   const low=B.plan({amount:100,years:10,risk:"balanced",stocks:[]});
+   add(G,"Plan rejects an amount under ₹500",low.error?"PASS":"FAIL",low.error||"accepted");
+   const gap=B.gapView([],{},{},"balanced");
+   add(G,"Holdings check with no holdings gives a clear note",gap.total===0&&gap.notes.length?"PASS":"FAIL",gap.notes[0]||"");
+  }
+
+  // 2. More menu lists the tabs that modules add
+  const need=["Build plan","News Impact"];
+  const inTabs=need.filter(t=>tabList(w).includes(t));
+  if(typeof w.moreTabs!=="function"){add(G,"More menu function present","FAIL","moreTabs is missing");}
+  else{
+   const m=w.moreTabs();
+   const ok=inTabs.length===need.length&&need.every(t=>m.includes(t));
+   add(G,"More menu lists Build plan and News Impact",ok?"PASS":"FAIL",m.length+" tabs in More; registered: "+inTabs.join(", "));
+  }
+
+  // 3. Every tab opens without an error (phone width)
+  for(const t of tabList(w)){
+   const before=ce.length;
+   try{w.go(t);await wait(700)}catch(e){ce.push(t+": "+e.message)}
+   const txt=((doc.getElementById("app")||{}).innerText||"").trim();
+   const newErr=ce.slice(before);
+   add("Tabs",t,newErr.length?"FAIL":(txt.length?"PASS":"WARN"),newErr.length?newErr.join(" | ").slice(0,200):(txt.length?txt.length+" characters on screen":"empty (may need holdings or data)"));
+  }
+
+  // 4. Slim list file used by the Plan screen
+  const L=await get("/data-list.json");
+  const lok=!!(L.json&&Array.isArray(L.json.stocks)&&L.json.stocks.length>1000&&L.json.stocks.every(x=>!("hist" in x)));
+  add("Data files","Slim list (data-list.json): over 1,000 stocks, no price history",lok?"PASS":"WARN",lok?L.json.stocks.length+" stocks":(L.ok?"shape not as expected":why(L)+" (the weekly scoring job writes it; the Plan screen falls back to data.json)"));
+
+  // 5. Chart engine
+  add("Charts","Unified chart engine loaded",w.DLChart&&w.DLChart.mount?"PASS":"FAIL",w.DLChart?"ok":"DLChart is missing");
+  add("Charts","Chart library (LightweightCharts) loads when a chart opens",w.LightweightCharts?"PASS":"INFO","loads on first use; not an error if it has not been opened yet");
+
+  add("Features","Errors while running the feature checks",ce.length?"FAIL":"PASS",ce.length?ce.slice(0,5).join(" | "):"none");
+ }
  $("run").onclick=async()=>{
   R.length=0;render();$("run").disabled=true;$("sum").textContent="Running… keep this page open.";
   try{await apiChecks()}catch(e){add("Data","checks","FAIL",e.message)}
-  try{await appChecks()}catch(e){add("Layout","app checks","FAIL",e.message)}
+  try{const f=await appChecks();if(f)await featureChecks(f)}catch(e){add("Features","feature checks","FAIL",e.message)}
   $("run").disabled=false;$("copy").disabled=false;$("share").disabled=false;render();
  };
  $("copy").onclick=async()=>{try{await navigator.clipboard.writeText($("out").textContent);$("copy").textContent="Copied"}catch(e){alert("Select the report text below and copy it.")}};

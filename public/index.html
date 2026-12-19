@@ -609,7 +609,7 @@ EXTRA.splice(0, EXTRA.length, "Alerts", "Builder", "All NSE", "Company", "Upcomi
 TABS.splice(0, TABS.length, ...MAIN, ...EXTRA);
 const small = () => matchMedia("(max-width:720px)").matches;
 nav = function () {
-  const hide = (t) => (PM.includes(t) ? "" : " x"), moreOn = small() ? !PM.includes(tab) : EXTRA.includes(tab);
+  const hide = (t) => (PM.includes(t) ? "" : " x"), moreOn = moreTabs().includes(tab);
   $("nav").innerHTML = PRI.map((t) => '<button class="' + (t == tab ? "on" : "") + hide(t) + '" onclick="go(\'' + t + '\')"><i>' + ICON[t] + "</i><span>" + t + "</span></button>").join("") +
     '<button class="' + (moreOn ? "on" : "") + '" onclick="openMore()"><i>⋯</i><span>More</span></button>';
 };
@@ -628,9 +628,10 @@ function ov2(html, cls) {
   d.innerHTML = '<div class="sheet ' + (cls || "") + '" role="dialog" aria-modal="true" style="max-width:560px">' + html + "</div>"; document.body.appendChild(d);
 }
 function closeOv() { const d = $("ov2"); if (d) d.remove(); }
+function moreTabs() { const bar = small() ? PM : PRI; return TABS.filter((t, i) => !bar.includes(t) && TABS.indexOf(t) === i); }
 function openMore() {
   // Phones show 4 tabs in the bar, so everything else lives here. Desktop shows every primary tab in the bar.
-  const list = small() ? PRI.filter((t) => !PM.includes(t)).concat(EXTRA) : EXTRA;
+  const list = moreTabs();
   const tile = (t) => '<button class="tile' + (t == tab ? " on" : "") + '" onclick="closeOv();go(\'' + t + '\')"><i>' + (ICON[t] || "📄") + "</i>" + t + "</button>";
   ov2('<div class="sh"><h3 aria-label="All tools">All tools</h3><button class="shx" aria-label="Close" onclick="closeOv()">✕</button></div><div class="sb"><div class="tiles">' + list.map(tile).join("") + "</div></div>", "more");
 }
@@ -3652,6 +3653,8 @@ window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInt
 <script src="tools.js"></script>
 <script src="brief.js"></script>
 <script src="planner.js"></script>
+<script src="buildplan-core.js"></script>
+<script src="buildplan.js"></script>
 <script src="sidebar.js"></script>
 <a href="risk.html" style="position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;background:#0b6b5c;color:#fff;padding:10px 14px;border-radius:24px;text-decoration:none;font-weight:600">Portfolio risk</a>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
