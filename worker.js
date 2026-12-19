@@ -5,7 +5,7 @@
 // Daily fundamentals come from public/data.json, built by the GitHub Action.
 
 import "./public/engine.js";
-import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage } from "./public/alerts-core.mjs";
+import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage, briefMessage } from "./public/alerts-core.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -480,6 +480,7 @@ async function history(sym) {
 // ---- Server-side alerts. Needs the KV binding named ALERTS (the old name DALALLENS_ALERTS is accepted too). Without it, alerts stay in the browser. ----
 const kvOf = (env) => env.ALERTS || env.DALALLENS_ALERTS || null;
 const SITE = (env) => String(env.SITE_URL || "https://dalallens.juinaturals.com");
+const BRIEF_CRON = "30 3 * * 1-5";   // 09:00 IST on weekdays: the morning brief. Must match wrangler.jsonc exactly.
 const DIGEST_CRON = "7 10 * * 1-5";   // 15:37 IST on weekdays, just after the close. Must match wrangler.jsonc exactly.
 const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => res(null), ms); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(null); }); });
 
@@ -612,6 +613,39 @@ async function runDigest(env) {
   return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
 }
 
+// Morning brief to Telegram. The portal saves which stocks you hold (owner passcode needed); the 09:00 IST run reads the nightly scan and results calendar.
+async function runBrief(env) {
+  const kv = kvOf(env);
+  if (!kv) return { skipped: "no ALERTS binding" };
+  const prefs = await kv.get("briefprefs", "json");
+  if (!prefs || !prefs.on || !(prefs.syms || []).length) return { skipped: "morning brief is not switched on" };
+  const get = async (name) => { try { const r = await env.ASSETS.fetch(new Request(SITE(env) + "/" + name)); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const [patterns, calendar] = await Promise.all([get("patterns-daily.json"), get("calendar.json")]);
+  const ist = new Date(Date.now() + 19800000), todayISO = ist.toISOString().slice(0, 10);
+  const dateText = ist.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const text = briefMessage({ syms: prefs.syms, patterns, calendar, todayISO, dateText, site: SITE(env) });
+  return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
+}
+async function briefPrefs(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const bad = adminError(rq, env); if (bad) return bad;
+  const kv = kvOf(env); if (!kv) return R({ error: "Server alerts are not switched on (no ALERTS binding)." }, 503);
+  if (limited("bp" + ip, 12)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const b = await rq.json().catch(() => ({}));
+  const syms = [...new Set((Array.isArray(b.syms) ? b.syms : []).map((s) => String(s).toUpperCase()).filter((s) => /^[A-Z0-9&_.-]{1,20}$/.test(s)))].slice(0, 80);
+  const on = b.on !== false;
+  await kv.put("briefprefs", JSON.stringify({ syms, on, at: Date.now() }));
+  return R({ ok: true, count: syms.length, on });
+}
+async function briefSend(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const bad = adminError(rq, env); if (bad) return bad;
+  if (limited("bs" + ip, 6)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const r = await runBrief(env);
+  if (r.ok || r.skipped) return R({ ok: true, ...r });
+  return R({ ok: false, step: r.step, error: r.error, hint: TG_HINT[r.step] }, 200);
+}
+
 // Owner-only tools. Off until the ADMIN_PASSCODE secret is added.
 function adminError(rq, env) {
   if (!env.ADMIN_PASSCODE) return R({ error: "Add a secret named ADMIN_PASSCODE in Cloudflare (any password you choose), then try again.", need: "setup" }, 501);
@@ -635,8 +669,25 @@ async function alertsRun(rq, env, ip) {
   return R({ ok: true, simulate: !!(b && b.simulate), ...r });
 }
 
+// Cross-device sync: one JSON blob per secret code, stored in the same KV namespace as alerts. The code is the only key.
+async function syncApi(rq, env, url) {
+  const c = url.searchParams.get("c") || "";
+  if (!/^[a-z0-9]{20,40}$/.test(c) || !env.ALERTS) return R({ error: "Sync is not available" }, 400);
+  const key = "sync:" + c;
+  if (rq.method === "GET") return new Response((await env.ALERTS.get(key)) || "{}", { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (rq.method === "PUT") {
+    const t = await rq.text();
+    if (t.length > 1000000) return R({ error: "Too much data to sync" }, 413);
+    try { if (typeof JSON.parse(t).keys !== "object") throw 0; } catch (e) { return R({ error: "Bad data" }, 400); }
+    await env.ALERTS.put(key, t);
+    return R({ ok: true });
+  }
+  return R({ error: "Method not allowed" }, 405);
+}
+
 export default {
   async scheduled(event, env, ctx) {
+    if (event && event.cron === BRIEF_CRON) { await runBrief(env); return; }
     if (event && event.cron === DIGEST_CRON) { await runDigest(env); return; }
     await runAlerts(env);
   },
@@ -647,8 +698,11 @@ export default {
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (p === "/api/ai/research") return aiResearch(rq, env, ip);
     if (p === "/api/alerts") return alertsApi(rq, env, ip);
+    if (p === "/api/sync") return syncApi(rq, env, url);
     if (p === "/api/alerts/run") return alertsRun(rq, env, ip);
     if (p === "/api/telegram/test") return telegramTest(rq, env, ip);
+    if (p === "/api/brief/prefs") return briefPrefs(rq, env, ip);
+    if (p === "/api/brief/send") return briefSend(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
     if (p === "/api/health") {
