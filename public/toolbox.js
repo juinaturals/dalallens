@@ -99,6 +99,7 @@
       const t = e.target.closest("button,a"); if (!t) return;
       if (t.dataset.shx !== undefined) return close();
       if (t.dataset.tab) { tab = t.dataset.tab; return draw(); }
+      if (t.dataset.pick) { close(); return; }
       if (t.dataset.tool !== undefined) { api.setDraw(t.dataset.tool); close(); return; }
       if (t.dataset.act) { const a = t.dataset.act; if (a === "undo") api.undo(); else if (a === "clear") api.clearMarks(); else if (a === "magnet") api.toggleMagnet(); else if (a === "hide") api.toggleDrawings(); return draw(); }
       if (t.dataset.sel) { api.selectMark(+t.dataset.sel); return close(); }

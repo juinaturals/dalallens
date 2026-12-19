@@ -222,7 +222,7 @@ function panel(sym){
   $("[data-lay]").textContent=n===1?"1 chart":n+" charts";
   el.querySelectorAll("[data-pop] input").forEach(c=>c.checked=on.has(c.value));
  };
- const setHint=t=>{hint.textContent=t?(draw||first?t+"  ·  tap here to cancel":t):""};
+ const setHint=t=>{hint.textContent=t?(draw||first||pick||moving?t+"  ·  tap here to cancel":t):""};
  hint.onclick=()=>el.cancel();
  const get=async s=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${tf}${tf==="1d"?"&recent=1":""}`);return r.ok?r.json():null};
  const resolveBars=async s=>{let d=null;try{if(/^[A-Z0-9&-]{1,20}(\.BO)?$/.test(s))d=await get(s)||(s.endsWith(".BO")?null:await get(s+".BO"));if(!d){const r=await fetch("/api/resolve?q="+encodeURIComponent(s));if(r.ok){const x=await r.json();s=x.symbol;d=await get(s)}}}catch(e){}return{s,d}};
@@ -254,18 +254,39 @@ function panel(sym){
  function paintPaper(){
   const last=B.at(-1);if(!last)return;const a=account(),S=DLP2.summary(a,{[symNow]:{price:last.close}}),inr=v=>"₹"+Math.round(v).toLocaleString("en-IN"),c=v=>v>=0?"up":"dn";
   const p=S.pos.find(x=>x.s===symNow&&x.q)||S.hold.find(x=>x.s===symNow);
+  const po=a.pos[symNow],oo=a.orders.filter(o=>o.status==="OPEN"&&o.s===symNow),extra=(po&&po.q&&po.sl?` · SL ${fmt(po.sl)}`:"")+(po&&po.q&&po.tg?` · Target ${fmt(po.tg)}`:"")+(po&&po.q&&po.trail?` · Trail ${po.trail}%`:"")+(oo.length?` · ${oo.length} pending order${oo.length>1?"s":""}`:"");
   const row=p?`${p.q} ${p.prod||"CNC"} @ ${fmt(p.avg)} · <b class="${c(p.pnl)}">P&amp;L ${inr(p.pnl)} (${((last.close/p.avg-1)*100*(p.q<0?-1:1)).toFixed(1)}%)</b>`:"No position";
-  $("[data-acct]").innerHTML=`${rep!=null?"Replay practice · ":""}${row} · Total <b class="${c(S.total)}">${inr(S.total)}</b> · Margin ${inr(S.avail)} · <a href="paper.html?s=${encodeURIComponent(symNow)}">Open terminal</a>`;
+  $("[data-acct]").innerHTML=`${rep!=null?"Replay practice · ":""}${row}${extra} · Total <b class="${c(S.total)}">${inr(S.total)}</b> · Margin ${inr(S.avail)} · <a href="paper.html?s=${encodeURIComponent(symNow)}">Open terminal</a>`;paintDepth();
  }
- function order(side){
-  const last=B.at(-1);if(!last)return;const a=account(),px=last.close,prod=$("[data-prod]").value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0;
-  if(prod==="MIS"&&(side==="BUY"?(sl&&sl>=px)||(tg&&tg<=px):(sl&&sl<=px)||(tg&&tg>=px))){toast(side==="BUY"?"Stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
-  const r=DLP2.place(a,{s:symNow,side,prod,type:"MARKET",q:+$("[data-q]").value,sl,tg},px);
+ function order(side,short){
+  const last=B.at(-1);if(!last)return;const a=account(),px=last.close,ps=$("[data-prod]"),buy=side==="BUY";
+  if(short&&ps.value!=="MIS"){ps.value="MIS";toast("Short selling is Intraday only, so Intraday is selected. Tap Short again.");return}
+  const prod=ps.value,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0,lm=+$("[data-lm]").value||0,tr=+$("[data-tr]").value||0;
+  if(prod==="MIS"&&(buy?(sl&&sl>=px)||(tg&&tg<=px):(sl&&sl<=px)||(tg&&tg>=px))){toast(buy?"Stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
+  const r=DLP2.place(a,{s:symNow,side,prod,type:lm?"LIMIT":"MARKET",price:lm,q:+$("[data-q]").value,sl,tg},px);
   if(r.err){toast(r.err);return}
-  keep(a);render();toast((side==="BUY"?"Bought ":"Sold ")+r.o.q+" "+symNow+" at "+fmt(px)+" (practice)");
+  if(tr>0&&prod==="MIS")r.o.trail=tr;
+  keep(a);render();
+  toast(r.o.status==="COMPLETE"?(buy?"Bought ":short?"Shorted ":"Sold ")+r.o.q+" "+symNow+" at "+fmt(r.o.avg)+" (practice)":r.o.status==="REJECTED"?r.o.note:"Limit "+side.toLowerCase()+" order placed at "+fmt(lm)+". It fills when the price reaches it (checked whenever this chart updates).");
  }
+ // Trailing stop: the stop follows the price by Trail SL %. It only ever moves in your favour.
+ function trailFix(a){const p=a.pos[symNow],l=B.at(-1)?.close;if(!p)return;if(!p.q){p.trail=0;return}
+  if(!(p.trail>0)||!(l>0))return;const n=Math.round((p.q>0?l*(1-p.trail/100):l*(1+p.trail/100))*100)/100;
+  if(!p.sl||(p.q>0?n>p.sl:n<p.sl))p.sl=n}
+ function trailLink(a){let ch2=false;a.orders.forEach(o=>{if(o.trail&&o.status==="COMPLETE"&&!o.trailSet){o.trailSet=1;const p=a.pos[o.s];if(p&&p.q&&Math.sign(p.q)===(o.side==="BUY"?1:-1)){p.trail=o.trail;ch2=true}}});return ch2}
  $("[data-buy]").onclick=()=>order("BUY");
  $("[data-sell]").onclick=()=>order("SELL");
+ $("[data-short]").onclick=()=>order("SELL",true);
+ $("[data-cover]").onclick=()=>{const last=B.at(-1);if(!last)return;const a=account(),p=a.pos[symNow];if(!p||p.q>=0){toast("No short position on "+symNow+" to cover.");return}
+  DLP2.exitPos(a,symNow,last.close,"Cover");keep(a);render();toast("Covered "+symNow+" at "+fmt(last.close)+" (practice)")};
+ $("[data-cx]").onclick=()=>{const a=account(),open=a.orders.filter(o=>o.status==="OPEN"&&o.s===symNow);if(!open.length){toast("No pending order on "+symNow+".");return}
+  open.forEach(o=>DLP2.cancel(a,o.id));keep(a);render();toast("Cancelled "+open.length+" pending order"+(open.length>1?"s":""))};
+ $("[data-mod]").onclick=()=>{const last=B.at(-1);if(!last)return;const a=account(),p=a.pos[symNow];
+  if(!p||!p.q){toast("Update SL/Target works on an open Intraday position. Buy or Short first.");return}
+  const px=last.close,sl=+$("[data-sl]").value||0,tg=+$("[data-tg]").value||0,tr=+$("[data-tr]").value||0,long=p.q>0;
+  if(!sl&&!tg&&!tr){toast("Type a stop-loss, target or Trail SL % first.");return}
+  if((sl&&(long?sl>=px:sl<=px))||(tg&&(long?tg<=px:tg>=px))){toast(long?"For a long, stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
+  if(sl)p.sl=sl;if(tg)p.tg=tg;if(tr)p.trail=tr;keep(a);render();toast("Updated stop-loss and target for "+symNow)};
  $("[data-paper]").onclick=e=>{const box=$("[data-ptbox]");box.hidden=!box.hidden;e.currentTarget.setAttribute("aria-pressed",!box.hidden);paintPaper()};
  const hideInfo=v=>{el.classList.toggle("noinfo",v);const b=$("[data-info]");b.textContent=v?"Show info":"Hide info";b.setAttribute("aria-pressed",v)};
  try{hideInfo(localStorage.getItem("dl_noinfo")==="1")}catch(e){}
@@ -353,10 +374,11 @@ function panel(sym){
    [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
   MK=[];PM=[];if(!hideDraw)marks.forEach(mark);
   if(window.DLScan){if(on.has("Candle patterns"))PM=DLScan.markers(DLScan.candles(B,{last:90}),B);if(on.has("RSI divergence"))PM=PM.concat(DLScan.divMarkers(B));if(PM.length)setMk()}
-  {const a=account(),m=DLP2.tick(a,{[symNow]:B.at(-1).close},Date.now(),rep!=null);
-   if(m.length){keep(a);toast(m[0])}
+  {const a=account();trailFix(a);const m=DLP2.tick(a,{[symNow]:B.at(-1).close},Date.now(),rep!=null);
+   if(trailLink(a)||m.length){keep(a);if(m.length)toast(m[0])}
    const p=a.pos[symNow]?.q?a.pos[symNow]:a.hold[symNow];
-   if(p)[[p.avg,"Avg","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
+   if(p)[[p.avg,"Avg","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})});
+   a.orders.filter(o=>o.status==="OPEN"&&o.s===symNow&&o.price>0).forEach(o=>main.createPriceLine({price:o.price,title:"Limit "+o.side+" "+o.q,color:"#f59e0b",lineWidth:1,lineStyle:2}))}
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   alertLines(level);
   if(on.has("Auto S/R")&&window.DLScan)DLScan.levels(B).forEach(z=>level(z.price,(z.kind==="support"?"S ":"R ")+z.touches+"x",z.kind==="support"?"#22c55e":"#ef4444"));
@@ -368,7 +390,7 @@ function panel(sym){
    if(!r)pp.textContent="Not enough candles to detect patterns.";
    else{
     const m=r.list[sel]||r.list[0];
-    pp.innerHTML=`<p>${esc(r.trend)}.${r.candles.length?" Last candles: "+esc(r.candles.join(", "))+".":""}</p>`+(r.list.map((x,i)=>`<button data-pick="${i}" aria-pressed="${x===m}">${esc(x.name)}</button>`).join("")||"<p>No chart pattern right now.</p>");
+    pp.innerHTML=`<p>${esc(r.trend)}.${r.candles.length?" Last candles: "+esc(r.candles.join(", "))+".":""}</p>`+(r.list.map((x,i)=>`<button data-pat="${i}" aria-pressed="${x===m}">${esc(x.name)}</button>`).join("")||"<p>No chart pattern right now.</p>");
     if(m){
      found="  "+m.name;const o={priceLineVisible:false,lastValueVisible:false};
      m.shape.forEach(l=>{const mp=new Map(l.map(v=>[B[v.i].time,v.p]));ch.addLineSeries({...o,color:"#e879f9",lineWidth:3}).setData([...mp].map(([time,value])=>({time,value})))});
@@ -407,7 +429,11 @@ function panel(sym){
    lg.innerHTML=`<span class="${up?"up":"dn"}">O ${fmt(x.open)}  H ${fmt(x.high)}  L ${fmt(x.low)}  C ${fmt(x.close)}</span>  ${p?`<span class="${x.close>=p?"up":"dn"}">${((x.close/p-1)*100).toFixed(2)}%</span>  `:""}Vol ${Number(x.volume).toLocaleString("en-IN")}${rv?"  RSI "+(rv[i]?.toFixed(1)??"–"):""}${found?`  <b>${esc(found.trim())}</b>`:""}`};
   show(B.length-1);
   ch.subscribeCrosshairMove(p=>{const i=p&&p.time!=null?idx.get(p.time):undefined;show(i===undefined?B.length-1:i)});
-  ch.subscribeClick(p=>{if(pick&&p.point){const v=main.coordinateToPrice(p.point.y);if(v>0){$("["+pick+"]").value=v.toFixed(2);toast("Price set. Review, then Buy or Update.")}pick="";return}
+  ch.subscribeClick(p=>{if(pick&&p.point){const v=main.coordinateToPrice(p.point.y);if(v>0){$("["+pick+"]").value=v.toFixed(2);toast("Price set. Review, then Buy or Update.")}pick="";setHint("");return}
+   if(moving&&p.point&&p.time){moving=false;setHint("");const m=marks[selI];
+    if(m){const price=main.coordinateToPrice(p.point.y),ni=idx.get(p.time),oi=B.findIndex(x=>x.time>=m.p[0].time);
+     if(ni!=null&&oi>=0&&price>0){const di=ni-oi,dv=price-m.p[0].value;m.p=m.p.map(q=>{const j=Math.max(0,Math.min(B.length-1,B.findIndex(x=>x.time>=q.time)+di));return{time:B[j].time,value:Math.round((q.value+dv)*100)/100}});save();render()}}
+    return}
    if(!draw&&p.point){selI=hitTest(p.point.x,p.point.y);return}
    if(!draw||!p.point||!p.time)return;
    let price=main.coordinateToPrice(p.point.y);
@@ -540,8 +566,8 @@ function panel(sym){
  };
  $("[data-lay]").onclick=()=>layout(n===1?2:n===2?4:1);
  cmpInp.onchange=async()=>{rsOn=false;cmpSym=cmpInp.value.trim().toUpperCase();if(!cmpSym){cmpBars=[];render();return}await loadCompare();cmpInp.value=cmpSym;render();paintTop()};
- el.onclick=e=>{const pick=e.target.closest("[data-pick]");if(pick){sel=+pick.dataset.pick;render();paintTop()}};
- el.cancel=()=>{if(draw||first)finish()};
+ el.onclick=e=>{const b=e.target.closest("[data-pat]");if(b){sel=+b.dataset.pat;render();paintTop()}};
+ el.cancel=()=>{if(draw||first)finish();if(pick||moving){pick="";moving=false;setHint("")}};
  // Keyboard shortcuts for the active panel: T trend, H level, F Fibonacci, M measure, V anchored VWAP,
  // U undo, L log, G magnet, R replay, Left and Right arrows step through replay.
  el.key=e=>{
@@ -584,10 +610,11 @@ function panel(sym){
  function ebar(){
   if(ebarEl)return ebarEl;
   const b=ebarEl=document.createElement("div");b.className="ebar";b.hidden=true;
-  b.innerHTML=COLORS.map(c=>`<i data-c="${c}" style="background:${c}" title="Colour"></i>`).join("")+`<u data-w>Width</u><u data-del>Delete</u><u data-done>Done</u>`;
+  b.innerHTML=COLORS.map(c=>`<i data-c="${c}" style="background:${c}" title="Colour"></i>`).join("")+`<u data-mv>Move</u><u data-w>Width</u><u data-del>Delete</u><u data-done>Done</u>`;
   b.onclick=e=>{e.stopPropagation();const m=marks[selI];if(!m)return;const t=e.target;
    if(t.dataset.c){m.c=t.dataset.c;save();render()}
    else if(t.dataset.w!==undefined){m.w=((m.w||2)%4)+1;save();render()}
+   else if(t.dataset.mv!==undefined){moving=true;setHint("Tap where the first point of this drawing should go")}
    else if(t.dataset.del!==undefined){marks.splice(selI,1);selI=-1;save();render()}
    else if(t.dataset.done!==undefined){selI=-1;b.hidden=true}};
   el.append(b);return b}
@@ -608,6 +635,18 @@ function panel(sym){
  $("[data-railtog]").onclick=e=>{const v=el.classList.toggle("norail");e.currentTarget.textContent=v?"»":"«"};
  if(innerWidth<900){$("[data-ptbox]").hidden=true;$("[data-paper]").setAttribute("aria-pressed","false")}
  // ----- API used by the toolbox (toolbox.js) -----
+ let depthOn=false,moving=false;
+ $("[data-depth]").onclick=()=>{depthOn=!depthOn;$("[data-depth]").setAttribute("aria-pressed",depthOn);paintDepth()};
+ function paintDepth(){
+  const box=$("[data-dpbox]");if(!box)return;if(!depthOn){box.innerHTML="";return}
+  const last=B.at(-1);if(!last){box.textContent="";return}
+  const ltp=last.close,z=B.slice(-60),step=Math.max(.05,Math.round(ltp*.0004/.05)*.05);
+  const vol=(lo,hi)=>{let t=0;z.forEach(x=>{const r=x.high-x.low;if(!(x.volume>0))return;const ov=Math.min(hi,x.high)-Math.max(lo,x.low);if(r>0?ov>0:(x.close>=lo&&x.close<=hi))t+=x.volume*(r>0?ov/r:1)});return Math.round(t/z.length)};
+  const asks=[],bids=[];for(let k=1;k<=5;k++){asks.push([ltp+k*step,vol(ltp+(k-1)*step,ltp+k*step)]);bids.push([ltp-k*step,vol(ltp-k*step,ltp-(k-1)*step)])}
+  const mx=Math.max(1,...asks.map(r=>r[1]),...bids.map(r=>r[1])),tb=bids.reduce((t,r)=>t+r[1],0),ta=asks.reduce((t,r)=>t+r[1],0);
+  const row=(r,c)=>`<div style="display:flex;gap:6px;align-items:center"><span style="width:5.5em">${fmt(r[0])}</span><span style="flex:1;height:8px;background:#243140"><i style="display:block;height:8px;width:${Math.round(r[1]/mx*100)}%;background:${c}"></i></span><span style="width:6em;text-align:right">${r[1].toLocaleString("en-IN")}</span></div>`;
+  box.innerHTML=`<div style="min-width:250px;max-width:340px;padding:4px 0"><div class="note" style="padding:0 0 3px">Estimated from the last 60 candles' volume near the price. NSE's live order book is not in free data.</div>${asks.slice().reverse().map(r=>row(r,"#ef5350")).join("")}<div style="padding:2px 0"><b>${fmt(ltp)}</b></div>${bids.map(r=>row(r,"#26a69a")).join("")}<div class="note" style="padding:3px 0 0">Volume per bar, below vs above the price: ${tb.toLocaleString("en-IN")} vs ${ta.toLocaleString("en-IN")}${ta?" ("+(tb/ta).toFixed(2)+"x)":""}</div></div>`}
+ el.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{if(!ch||cmpSym){toast("Turn off Compare first.");return}pick=b.dataset.pick;draw="";first=null;paintTop();setHint("Tap the chart at the price you want")});
  const api={TOOLS,TFS:TF,TYPES,
   on:()=>on,toggleInd:n=>{on.has(n)?on.delete(n):on.add(n);render();paintTop()},
   tf:()=>tf,setTf:v=>{tf=v;paintTop();load()},type:()=>type.value,setType:v=>{type.value=v;render()},
