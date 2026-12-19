@@ -84,5 +84,14 @@ with _t.TemporaryDirectory() as td:
     f.write_text(json.dumps(good)); prev = Path(td) / "p.json"; prev.write_text(json.dumps(good))
     rc = V.main([str(f), str(prev), "2000"]); ok(rc == 0, "validator passes a good file end to end")
     rc = V.main([str(Path(td) / "missing.json")]); ok(rc != 0, "a missing file is blocked")
+import tempfile as _tf2
+with _tf2.TemporaryDirectory() as td2:
+    a = Path(td2) / "all.json"; pr = Path(td2) / "progress.json"
+    a.write_text(json.dumps([["A", "a", 1, 0, 0, 0], ["B", "b", 1, 0, 0, 0], ["C", "c", 1, 0, 0, 0]]))
+    pr.write_text(json.dumps({"nodata": {"B": 1}}))
+    ok(V.expected(a, pr) == 2, "expected count = listed minus no-data stocks")
+    ok(V.expected(a, Path(td2) / "missing.json") == 3, "expected count falls back to all listed if progress is missing")
+real_expected = V.expected()
+ok(real_expected > 2000, f"real expected count is {real_expected} (listed minus no-data)")
 print("ALL PASS" if fails == 0 else f"{fails} FAILED")
 sys.exit(1 if fails else 0)
