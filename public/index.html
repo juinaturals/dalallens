@@ -2028,7 +2028,7 @@ function ideaCard(r, P, cfg, rg) {
     ? `<b>${r.h === "long" ? `Buy ${z.q} in three parts (first ${z.first})` : `Buy ${z.q} in two parts (first ${z.first}, the rest once it holds above the entry)`}</b> · ${cash(z.val)} · ${f(z.pct, 1)}% of ${cash(z.cap)}${r.h === "long" ? "" : `<br><span class="k">If stopped out you lose about ${cash(z.risk)} (${f(z.riskPct, 2)}% of capital).</span>`}`
     : `<b>No new buy.</b> ${esc(z.note || "Too small for your capital at this stop distance.")}`;
   const hg = window.DLProof ? DLProof.gate(r.c.s) : { state: "pass" };
-  const hist = hg.state === "block" ? `<p class="wn" style="margin:4px 0;font-size:12px">⚠ History check: this stock's own price history does not support buying now. Size down or wait.</p>`
+  const hist = hg.state === "block" ? `<p class="k" style="margin:4px 0;font-size:12px">History check (information only): this stock's own price history has been weak. The decision is yours.</p>`
     : hg.state === "caution" ? `<p class="k" style="margin:4px 0;font-size:12px">History check: mixed, so start with one part only.</p>` : "";
   return `<div class="card idc"><div class="idh"><div class="idn ${bandCls[r.band]}" title="Conviction score out of 100"><b>${r.conv}</b><span>${r.band}</span></div>
   <div style="flex:1;min-width:0"><b style="cursor:pointer" data-s="${esc(r.c.s)}" onclick="openStock(this.dataset.s)">${esc(r.c.s)}</b> <span class="k">${esc(r.c.name || "")}${r.c.sector ? " · " + esc(r.c.sector) : ""}</span>${r.tech ? ' <span class="tag">Chart only</span>' : ""}${tr ? ' <span class="tag s">Tracked</span>' : ""}<br>${px1(r.a.price)} <span class="k">${when}</span></div></div>
@@ -2077,8 +2077,8 @@ function ideasView() {
   // History check labels every idea and removes none. Ideas it flags stay listed with a warning,
   // and are left out of "What to do now" so the action list never recommends them.
   const hstate = (r) => (window.DLProof ? DLProof.gate(r.c.s).state : "pass");
-  const flagged = ranked.filter((r) => hstate(r) === "block").length;
-  const actionable = ranked.filter((r) => hstate(r) !== "block");
+  const flagged = window.DLGateEnforced ? ranked.filter((r) => hstate(r) === "block").length : 0;
+  const actionable = window.DLGateEnforced ? ranked.filter((r) => hstate(r) !== "block") : ranked;
   const picks = ranked;
   const out = res.filter((r) => r.out);
   ID.last = picks;
@@ -3627,6 +3627,7 @@ render();
 </script>
 <script src="history-codec.js"></script>
 <script src="history-load.js"></script>
+<script src="evidence-core.js"></script>
 <script src="patterns.js"></script>
 <script src="chart-tools.js"></script>
 <script src="chart-pro.js"></script>

@@ -142,7 +142,8 @@ function build(){
   if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";
   if(/GOLD|SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
   // Proof check (proof.js): a buy must be supported by the stock's own price history. Sells are never blocked.
-  if(x.act==="TOP UP"&&window.DLProof){const g=window.DLProof.gate(x.h.s);if(g.state==="wait"||g.state==="block"){if(g.state==="wait")pending++;x.act="HOLD";x.q=0;x.why=g.why}else if(g.state==="caution"){x.q=Math.max(1,Math.floor(x.q/3));x.why="Below target weight with a healthy trend. "+g.why}else x.why+=" "+g.why}
+  if(x.act==="TOP UP"&&window.DLProof&&!window.DLGateEnforced){const g=window.DLProof.gate(x.h.s);x.why+=" History check (information only): "+({pass:"passed",caution:"mixed",block:"weak",wait:"not checked yet",nodata:"no data"}[g.state]||g.state)+"."}
+  else if(x.act==="TOP UP"&&window.DLProof){const g=window.DLProof.gate(x.h.s);if(g.state==="wait"||g.state==="block"){if(g.state==="wait")pending++;x.act="HOLD";x.q=0;x.why=g.why}else if(g.state==="caution"){x.q=Math.max(1,Math.floor(x.q/3));x.why="Below target weight with a healthy trend. "+g.why}else x.why+=" "+g.why}
   x.stop=x.a.ctx.stopWide;x.risk=x.stop>0&&x.stop<p?(p-x.stop)*x.h.q:0;
  }
  return{L,total,sec,pending,missing,missingWhy,cost:L.reduce((t,x)=>t+x.h.c,0),lots};

@@ -40,7 +40,7 @@
     const GROUP = [["all", "All checks"], ["pass", "Pass (gate allows)"], ["caution", "Caution"], ["block", "Blocked"]];
     const rowsFor = (part) => GROUP.filter(([k]) => d[part][k]).map(([k, label]) => {
       const v = d[part][k];
-      return { key: k, label, n: v.n, win: pct(v.win), median: pct(v.median), avg: pct(v.avg), worst: pct(v.worst) };
+      return { key: k, label, n: v.n, win: pct(v.win), median: pct(v.median), avg: pct(v.avg), worst: pct(v.worst), worstDD: pct(v.worstDD) };
     });
     const years = (d.byYear || []).map((y) => ({
       year: y.year,

@@ -21,7 +21,12 @@ function pump() {
 function get(k) { if (!(k in DATA)) { DATA[k] = null; Q.push(k); pump(); } return DATA[k]; }
 
 // Option 2A: the history check is not validated yet, so every reason it gives says so.
-const GATE_NOTE = " The history check is unvalidated: the gate study did not show the tiers ranking as designed.";
+// The history check is information only. Its result is shown next to each stock, but it no longer changes a buy decision,
+// because the out-of-sample study did not show that blocked buys did worse in the test period (see public/gate-oos.json).
+// Set to true to bring back the old behaviour (blocked buys become Wait; caution sizes down).
+const GATE_ENFORCED = false;
+if (typeof window !== "undefined") window.DLGateEnforced = GATE_ENFORCED;
+const GATE_NOTE = " The history check is information only and is not validated out of sample.";
 function gate(k) {
   const g = gateRaw(k);
   if (!g || !g.why || g.unvalidatedNote) return g;
@@ -32,8 +37,8 @@ function gateRaw(k) {
   if (!p) return { state: "wait", why: "Checking this stock's price history before suggesting a buy." };
   if (!p.ok) return { state: "nodata", why: "Not history-checked: " + p.reason };
   const v = p.verdict;
-  if (v.verdict === "block") return { state: "block", why: "Buy held back by the history check. " + v.summary };
-  if (v.verdict === "caution") return { state: "caution", why: "History is mixed or thin, so start with one part only. " + v.summary };
+  if (v.verdict === "block") return { state: "block", why: "History check: weak history on this stock. " + v.summary };
+  if (v.verdict === "caution") return { state: "caution", why: "History check: mixed or thin history. " + v.summary };
   return { state: "pass", why: "History check passed. " + v.summary };
 }
 
@@ -235,7 +240,7 @@ if (typeof calls === "function") {
   const c0 = calls;
   calls = function (a, own) {
     const out = c0(a, own), g = a && a.symbol ? gate(a.symbol) : null;
-    if (!g || g.state !== "block") return out;
+    if (!GATE_ENFORCED || !g || g.state !== "block") return out;
     return out.map(([n, w, [c, why]]) => (/^(Buy|Accumulate|Buy on dips|Hold \/ add)$/.test(c) ? [n, w, [own ? "Hold, don’t add" : "Wait", "The history check does not support buying now. " + why]] : [n, w, [c, why]]));
   };
 }

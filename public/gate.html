@@ -38,16 +38,16 @@ li{margin:4px 0}
     const s=DLGate.oosSummary(o);
     const sec=document.createElement('div');
     if(!s.ok){sec.innerHTML='<h2>Out-of-sample check</h2><p>'+esc(s.message)+'</p>';out.appendChild(sec);return}
-    const tr=(x)=>`<tr><td>${esc(x.label)}</td><td>${esc(x.n)}</td><td>${esc(x.win)}</td><td>${esc(x.median)}</td><td>${esc(x.avg)}</td><td>${esc(x.worst)}</td></tr>`;
+    const tr=(x)=>`<tr><td>${esc(x.label)}</td><td>${esc(x.n)}</td><td>${esc(x.win)}</td><td>${esc(x.median)}</td><td>${esc(x.avg)}</td><td>${esc(x.worst)}</td><td>${esc(x.worstDD)}</td></tr>`;
     const yr=(y)=>`<tr><td>${esc(y.year)}</td><td>${esc(y.allMedian)}</td><td>${esc(y.blockMedian)}</td><td>${esc(y.blockSamples)}</td><td>${y.blockWorse?'Yes':'No'}</td></tr>`;
     sec.innerHTML=`
       <h2>Out-of-sample check</h2>
       <div class="box" style="border:1px solid #2563eb"><b>${esc(s.verdict)}</b><p class="k">${esc(s.passVerdict)}</p></div>
       <div class="box"><p class="k">Period ${esc(s.period)} · test from ${esc(s.testFrom)} · checked ${esc(s.at)} · ${esc(s.stocks)} stocks · ${esc(s.source)}</p><p>${esc(s.status)}</p></div>
       <h2>Training period (before ${esc(s.testFrom)})</h2>
-      <table><tr><th>Group</th><th>Samples</th><th>Win rate</th><th>Median</th><th>Average</th><th>Worst</th></tr>${s.train.map(tr).join('')}</table>
+      <table><tr><th>Group</th><th>Samples</th><th>Win rate</th><th>Median</th><th>Average</th><th>Worst return</th><th>Worst drawdown</th></tr>${s.train.map(tr).join('')}</table>
       <h2>Test period (${esc(s.testFrom)} onwards)</h2>
-      <table><tr><th>Group</th><th>Samples</th><th>Win rate</th><th>Median</th><th>Average</th><th>Worst</th></tr>${s.test.map(tr).join('')}</table>
+      <table><tr><th>Group</th><th>Samples</th><th>Win rate</th><th>Median</th><th>Average</th><th>Worst return</th><th>Worst drawdown</th></tr>${s.test.map(tr).join('')}</table>
       <h2>By calendar year</h2>
       <table><tr><th>Year</th><th>All days, median</th><th>Blocked, median</th><th>Blocked samples</th><th>Blocked worse by the margin</th></tr>${s.years.map(yr).join('')}</table>
       <h2>What stands out</h2><ul>${s.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
