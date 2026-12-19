@@ -109,7 +109,7 @@
     btn_(doc,"Overview");await wait(300);
     const rc=doc.getElementById("researchcard");
     const MX={"TOP UP":"add","REDUCE":"trim","EXIT":"exit","HOLD":"hold"};
-    if(!rc){add("Consistency","Today actions match the research table","WARN","research card not on this page, so nothing was compared");}
+    if(!rc){add("Consistency","Today actions match the research table",L.length?"WARN":"INFO",L.length?"research card not on this page, so nothing was compared":"no holdings on this phone, so there is nothing to compare");}
     else{
      const compared=L.filter(x=>MX[x.act]&&rowText(rc,x.h.s));
      const bad=compared.filter(x=>!rowText(rc,x.h.s).includes(MX[x.act]));

@@ -34,7 +34,43 @@
       reading: "This is a check on past data. It shows whether the gate's groups had different outcomes before. It is not proof the gate will help, and it is not advice to buy or sell.",
     };
   }
-  const api = { summarize, pct };
+  // Out-of-sample check (public/gate-oos.json, from scripts/gate_oos.mjs): training period vs test period.
+  function oosSummary(d) {
+    if (!d || !d.train || !d.test) return { ok: false, message: "No out-of-sample check has been saved yet. Run the Gate out-of-sample workflow." };
+    const GROUP = [["all", "All checks"], ["pass", "Pass (gate allows)"], ["caution", "Caution"], ["block", "Blocked"]];
+    const rowsFor = (part) => GROUP.filter(([k]) => d[part][k]).map(([k, label]) => {
+      const v = d[part][k];
+      return { key: k, label, n: v.n, win: pct(v.win), median: pct(v.median), avg: pct(v.avg), worst: pct(v.worst) };
+    });
+    const years = (d.byYear || []).map((y) => ({
+      year: y.year,
+      allMedian: pct(y.all && y.all.median), blockMedian: pct(y.block && y.block.median),
+      blockSamples: y.block ? y.block.n : 0, blockWorse: !!y.blockWorse,
+    }));
+    const notes = [];
+    if (d.materialPoints != null) notes.push("A difference counts only if it is at least " + d.materialPoints + " point of median return over 3 months, with at least " + (d.minSamples || 30) + " samples in each group.");
+    if (d.yearsWithBlockSample) notes.push("Blocked buys were worse by that margin in " + (d.yearsBlockWorse || 0) + " of " + d.yearsWithBlockSample + " calendar years with enough blocked samples.");
+    if (d.sampleEvery > 1) notes.push("This run used every " + d.sampleEvery + "th stock, not the whole list, so the samples are fewer than a full run gives.");
+    const caveats = (d.limits || []).slice();
+    return {
+      ok: true,
+      at: d.at || "unknown",
+      source: d.source || "",
+      period: d.period ? d.period.from + " to " + d.period.to : "unknown",
+      testFrom: d.testFrom || "",
+      stocks: d.stocks,
+      samples: d.samples || {},
+      train: rowsFor("train"),
+      test: rowsFor("test"),
+      years,
+      verdict: d.verdict || "",
+      passVerdict: d.passVerdict || "",
+      notes,
+      caveats,
+      status: "Out-of-sample check. It tests whether a pattern seen in the training period still held in the test period. It is not proof the gate helps, and it is not advice to buy or sell.",
+    };
+  }
+  const api = { summarize, oosSummary, pct };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DLGate = api;
 })(typeof window !== "undefined" ? window : globalThis);

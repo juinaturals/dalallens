@@ -1,3 +1,4 @@
+import { esc } from "./tg-format.mjs";
 // Server-side price alerts (pure logic, no Cloudflare APIs). Used by worker.js and tested offline.
 // An alert fires once, the first time the price crosses its level. Crossing needs the previous price on the other side.
 
@@ -80,7 +81,7 @@ export function alreadyPastNote(a, price) {
 
 export function alertMessage(a, price, site, test) {
   const url = site ? site.replace(/\/$/, "") + "/chart.html?s=" + encodeURIComponent(a.sym) : "";
-  return (test ? "🧪 TEST (not a real trigger)\n" : "🔔 ") + a.sym + " crossed " + (a.op === "above" ? "above " : "below ") + num2(a.value) + "\nNow " + Number(price).toFixed(2) + (url ? "\n" + url : "");
+  return (test ? "🧪 TEST (not a real trigger)\n" : "🔔 ") + esc(a.sym) + " crossed " + (a.op === "above" ? "above " : "below ") + num2(a.value) + "\nNow " + Number(price).toFixed(2) + (url ? "\n" + esc(url) : "");
 }
 
 // Percent the price must move to reach the level (positive = needs to rise).
@@ -94,14 +95,14 @@ export function digestMessage(pending, firedToday, dateText, site) {
   const unpriced = pending.length - pending.filter((r) => r.price != null).length;
   if (!pending.length && !firedToday.length) return "";
   const L = ["📊 DalalLens end of day · " + dateText];
-  if (firedToday.length) L.push("", "Fired today: " + firedToday.map((a) => a.sym + " " + (a.op === "above" ? "≥" : "≤") + " " + num2(a.value)).join(", "));
+  if (firedToday.length) L.push("", "Fired today: " + firedToday.map((a) => esc(a.sym) + " " + (a.op === "above" ? "≥" : "≤") + " " + num2(a.value)).join(", "));
   if (rows.length) {
     L.push("", "Waiting (nearest first):");
-    for (const r of rows) L.push(r.sym + " " + (r.op === "above" ? "≥" : "≤") + " " + num2(r.value) + " · now " + num2(r.price) + " · " + (r.away >= 0 ? "+" : "") + r.away.toFixed(1) + "% to go");
+    for (const r of rows) L.push(esc(r.sym) + " " + (r.op === "above" ? "≥" : "≤") + " " + num2(r.value) + " · now " + num2(r.price) + " · " + (r.away >= 0 ? "+" : "") + r.away.toFixed(1) + "% to go");
   }
   if (pending.length > rows.length + unpriced) L.push("+" + (pending.length - rows.length - unpriced) + " more");
   if (unpriced) L.push("(" + unpriced + " without a price today)");
-  if (site) L.push("", site.replace(/\/$/, "") + "/");
+  if (site) L.push("", esc(site.replace(/\/$/, "")) + "/");
   return L.join("\n");
 }
 
@@ -120,13 +121,13 @@ export function briefMessage(o) {
   if (rows.length) {
     out.push("", "Patterns on your holdings:");
     for (const r of rows) {
-      const l = (r.l || []).slice(0, 2).map((x) => `${x.n} (${x.d > 0 ? "bullish" : "bearish"}, ${x.c ? "broke trigger" : "forming"}; trigger ${f(x.tr)}, target ${f(x.tg)}, fails ${f(x.st)})`);
-      out.push(`• ${r.s} ₹${f(r.px)}: ` + (l.length ? l.join("; ") : "candles: " + (r.c || []).slice(0, 2).join(", ")));
+      const l = (r.l || []).slice(0, 2).map((x) => `${esc(x.n)} (${x.d > 0 ? "bullish" : "bearish"}, ${x.c ? "broke trigger" : "forming"}; trigger ${f(x.tr)}, target ${f(x.tg)}, fails ${f(x.st)})`);
+      out.push(`• ${esc(r.s)} ₹${f(r.px)}: ` + (l.length ? l.join("; ") : "candles: " + (r.c || []).slice(0, 2).map(esc).join(", ")));
     }
     const old = p.asof && (new Date(o.todayISO + "T00:00:00Z").getTime() / 1000 - p.asof) > 6 * 86400;
     if (old) out.push("(Pattern scan is from " + new Date(p.asof * 1000).toISOString().slice(0, 10) + ", older than usual.)");
   }
-  if (cal.length) { out.push("", "Results in the next 7 days:"); for (const c of cal) out.push(`• ${c.s}: ${day(c.d)}`); }
-  out.push("", "A reading aid, not investment advice." + (o.site ? " " + o.site : ""));
+  if (cal.length) { out.push("", "Results in the next 7 days:"); for (const c of cal) out.push(`• ${esc(c.s)}: ${day(c.d)}`); }
+  out.push("", "A reading aid, not investment advice." + (o.site ? " " + esc(o.site) : ""));
   return out.join("\n").slice(0, 3900);
 }
