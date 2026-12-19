@@ -1,4 +1,4 @@
-import { esc } from "./tg-format.mjs";
+import { esc, table } from "./tg-format.mjs";
 // Server-side price alerts (pure logic, no Cloudflare APIs). Used by worker.js and tested offline.
 // An alert fires once, the first time the price crosses its level. Crossing needs the previous price on the other side.
 
@@ -106,7 +106,7 @@ export function digestMessage(pending, firedToday, dateText, site) {
   return L.join("\n");
 }
 
-// Morning brief for Telegram: patterns from the nightly scan on your holdings, and results dates in the next 7 days.
+// Morning brief for Telegram, in short tables: patterns on your stocks (strongest first), then the levels, then results in the next 7 days.
 // Returns "" when there is nothing to say, so no empty message is sent.
 export function briefMessage(o) {
   const set = new Set((o.syms || []).map(String)), p = o.patterns || {}, rows0 = Array.isArray(p.rows) ? p.rows : [];
@@ -115,19 +115,26 @@ export function briefMessage(o) {
     .sort((a, b) => b.conf - a.conf).slice(0, 10);
   const day = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const lim = new Date(new Date(o.todayISO + "T00:00:00Z").getTime() + 7 * 864e5).toISOString().slice(0, 10);
-  const cal = (o.calendar || []).filter((c) => set.has(c.s) && c.d >= o.todayISO && c.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 10);
+  const cal = (o.calendar || []).filter((c) => set.has(c.s) && c.d >= o.todayISO && c.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8);
   if (!rows.length && !cal.length) return "";
-  const out = ["☀️ DalalLens morning brief, " + o.dateText];
+  const out = ["☀️ DalalLens morning brief, " + esc(o.dateText)];
   if (rows.length) {
-    out.push("", "Patterns on your holdings:");
-    for (const r of rows) {
-      const l = (r.l || []).slice(0, 2).map((x) => `${esc(x.n)} (${x.d > 0 ? "bullish" : "bearish"}, ${x.c ? "broke trigger" : "forming"}; trigger ${f(x.tr)}, target ${f(x.tg)}, fails ${f(x.st)})`);
-      out.push(`• ${esc(r.s)} ₹${f(r.px)}: ` + (l.length ? l.join("; ") : "candles: " + (r.c || []).slice(0, 2).map(esc).join(", ")));
+    out.push("", "Patterns on your stocks");
+    out.push(table([{ h: "Stock", a: "l" }, { h: "Price", a: "r" }, { h: "Pattern", a: "l" }, { h: "Status", a: "l" }], rows.map((r) => {
+      const x = (r.l || [])[0], extra = (r.l || []).length > 1 ? " +" + ((r.l || []).length - 1) : "";
+      return [r.s, "₹" + f(r.px), x ? x.n + extra : "candles", x ? (x.d > 0 ? "bull" : "bear") + (x.c ? ", broke" : ", forming") : (r.c || [])[0] || "-"];
+    })));
+    const lv = rows.filter((r) => (r.l || []).length);
+    if (lv.length) {
+      out.push("", "Levels (trigger, target, stop)");
+      out.push(table([{ h: "Stock", a: "l" }, { h: "Trigger", a: "r" }, { h: "Target", a: "r" }, { h: "Stop", a: "r" }], lv.map((r) => {
+        const x = r.l[0]; return [r.s, f(x.tr), f(x.tg), f(x.st)];
+      })));
     }
     const old = p.asof && (new Date(o.todayISO + "T00:00:00Z").getTime() / 1000 - p.asof) > 6 * 86400;
     if (old) out.push("(Pattern scan is from " + new Date(p.asof * 1000).toISOString().slice(0, 10) + ", older than usual.)");
   }
-  if (cal.length) { out.push("", "Results in the next 7 days:"); for (const c of cal) out.push(`• ${esc(c.s)}: ${day(c.d)}`); }
+  if (cal.length) { out.push("", "Results in the next 7 days:"); for (const c of cal) out.push("• " + esc(c.s) + ": " + day(c.d)); }
   out.push("", "A reading aid, not investment advice." + (o.site ? " " + esc(o.site) : ""));
-  return out.join("\n").slice(0, 3900);
+  return out.join("\n");
 }

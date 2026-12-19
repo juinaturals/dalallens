@@ -4,6 +4,8 @@
 "use strict";
 const MIN = 300;                                  // about 14 months of daily bars
 const HZ = [[21, "1 month"], [63, "3 months"], [126, "6 months"], [252, "1 year"]];
+const minOf = (a) => { let m = Infinity; for (const x of a) if (x < m) m = x; return a.length ? m : null; };
+const maxOf = (a) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return a.length ? m : null; };
 const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const avg = (a) => (a.length ? a.reduce((t, x) => t + x, 0) / a.length : null);
 const ist = (t) => new Date((t + 19800) * 1000);
@@ -76,7 +78,7 @@ function outcome(S, j, h) { return pct(S.c[j + 1 + h], S.c[j + 1]); }
 function stats(list) {
   if (!list.length) return { n: 0 };
   const r = list.map((x) => x.r), ex = list.map((x) => x.ex).filter((x) => x != null);
-  return { n: r.length, win: (r.filter((x) => x > 0).length / r.length) * 100, median: med(r), avg: avg(r), worst: Math.min(...r), best: Math.max(...r), vsNifty: med(ex) };
+  return { n: r.length, win: (r.filter((x) => x > 0).length / r.length) * 100, median: med(r), avg: avg(r), worst: minOf(r), best: maxOf(r), vsNifty: med(ex) };
 }
 
 function analogs(S, F, bm) {
@@ -253,7 +255,7 @@ function resultsSeason(S, quarterEnds) {
   return {
     rows, n: rows.length,
     up: rs.length ? (rs.filter((x) => x > 0).length / rs.length) * 100 : null,
-    median: med(rs), worst: rs.length ? Math.min(...rs) : null, best: rs.length ? Math.max(...rs) : null,
+    median: med(rs), worst: minOf(rs), best: maxOf(rs),
     ordinary: med(ord), vsOrdinary: rs.length && ord.length ? med(rs) - med(ord) : null,
   };
 }
