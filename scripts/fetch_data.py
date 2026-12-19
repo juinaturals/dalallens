@@ -10,6 +10,41 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = Path(os.environ.get("DATA_FILE", ROOT / "public" / "data.json"))
 HIST_DAYS = 250
 
+# Full-universe options (all default to the old behaviour: universe.csv, one shard, no sample).
+UNIVERSE_SOURCE = os.environ.get("UNIVERSE", "csv").strip().lower()
+SHARD_INDEX = int(os.environ.get("SHARD_INDEX", "0") or 0)
+SHARD_COUNT = int(os.environ.get("SHARD_COUNT", "1") or 1)
+SAMPLE = int(os.environ.get("SAMPLE", "0") or 0)
+
+
+def universe_rows(source=None, index=None, count=None, sample=None, csv_path=None, all_path=None):
+    """The stocks this run scores. csv = universe.csv (36 today). all = public/all.json (listed NSE, no .BO).
+    Shards split the list by position (row i goes to shard i % count). sample keeps the first N per shard."""
+    source = (source or UNIVERSE_SOURCE).lower()
+    index = SHARD_INDEX if index is None else index
+    count = SHARD_COUNT if count is None else count
+    sample = SAMPLE if sample is None else sample
+    if count < 1 or not (0 <= index < count):
+        raise ValueError("bad shard: index %s of %s" % (index, count))
+    if source == "all":
+        raw = json.loads(Path(all_path or ROOT / "public" / "all.json").read_text(encoding="utf-8"))
+        rows, seen = [], set()
+        for r in raw:
+            sym = str(r[0]).strip().upper() if r else ""
+            if not sym or sym.endswith(".BO") or sym in seen:
+                continue
+            seen.add(sym)
+            rows.append({"symbol": sym, "name": str(r[1]).strip() if len(r) > 1 else sym, "sector": ""})
+    elif source == "csv":
+        with open(csv_path or ROOT / "universe.csv", newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+    else:
+        raise ValueError("UNIVERSE must be csv or all")
+    rows = [r for i, r in enumerate(rows) if i % count == index]
+    if sample:
+        rows = rows[:sample]
+    return rows
+
 
 def num(x, d=2):
     try:
@@ -153,10 +188,10 @@ def main():
     nifty_ret6m = nifty_6m()
 
     stocks, failed = [], []
-    with open(ROOT / "universe.csv", newline="", encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
+    rows = universe_rows()
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    (OUT.parent / "universe.json").write_text(json.dumps([{k: r[k].strip() for k in ("symbol", "name", "sector")} for r in rows], separators=(",", ":")), encoding="utf-8")
+    if UNIVERSE_SOURCE == "csv" and SHARD_COUNT == 1 and not SAMPLE:
+        (OUT.parent / "universe.json").write_text(json.dumps([{k: r[k].strip() for k in ("symbol", "name", "sector")} for r in rows], separators=(",", ":")), encoding="utf-8")
     for i, row in enumerate(rows, 1):
         sym = row["symbol"].strip()
         try:
