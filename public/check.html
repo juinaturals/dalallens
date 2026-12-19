@@ -29,6 +29,7 @@
   $("sum").innerHTML=`<b>${n.PASS} pass · ${n.WARN} warning · ${n.FAIL} fail · ${n.INFO} info</b><div class="k">${n.FAIL?"Failures need attention. Send the report.":"No failures. Warnings are usually data not yet built or services blocked."}</div>`;
   $("out").textContent=JSON.stringify(report(),null,1);
  }
+ function why(x){return x.err||(x.status?"HTTP "+x.status:"no response")}
  function report(){
   const sc=s=>s.width+"x"+s.height;
   return{app:"DalalLens phone check",checkVersion:"2 (frame fix)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
@@ -40,23 +41,27 @@
    const buf=await r.arrayBuffer();                       // read the body once
    const ct=r.headers.get("content-type")||"";
    let json=null;if(r.ok&&ct.includes("json")){try{json=JSON.parse(new TextDecoder().decode(buf))}catch(e){json=null}}
-   return{ok:r.ok,status:r.status,json,len:buf.byteLength};
-  }catch(e){return{ok:false,status:0,err:String(e.message||e)}}finally{clearTimeout(t)}
+   const chal=r.headers.get("cf-mitigated")==="challenge"||(!r.ok&&/challenge|cf-chl|Just a moment/i.test(new TextDecoder().decode(buf).slice(0,4000)));
+   let err="";
+   if(chal) err="Cloudflare challenge: this browser was asked to verify. Add the WAF skip rule for /api/* (see CLOUDFLARE-FIX.md).";
+   else if(r.ok&&path.startsWith("/api/")&&!json) err="Got a web page instead of data (possibly a login page).";
+   return{ok:r.ok,status:r.status,json,len:buf.byteLength,err,challenge:chal};
+  }catch(e){return{ok:false,status:0,err:"Network request failed before any response (blocked, or redirected to a login page). "+String(e.message||e)}}finally{clearTimeout(t)}
  }
  async function apiChecks(){
   const h=await get("/api/health");
-  add("Data","Health endpoint",h.json&&h.json.ok===true?"PASS":"FAIL",h.status?"HTTP "+h.status:h.err);
+  add("Data","Health endpoint",h.json&&h.json.ok===true?"PASS":"FAIL",h.json&&h.json.ok===true?"ok":why(h));
   const l=await get("/api/nse/ltp?symbols=TCS,INFY");
   add("Live NSE","Prices for TCS and INFY",l.ok&&l.json&&JSON.stringify(l.json).includes("TCS")?"PASS":(l.ok?"WARN":"WARN"),l.ok?"answered":(l.status?"HTTP "+l.status:l.err)+" (outside market hours, or NSE blocked)");
   const n=await get("/api/nifty");
   const nok=n.json&&Array.isArray(n.json.t)&&Array.isArray(n.json.c)&&n.json.t.length===n.json.c.length&&n.json.t.length>100;
-  add("Market","Nifty history has matching dates and closes",nok?"PASS":"FAIL",nok?n.json.t.length+" days":(n.status?"HTTP "+n.status:"shape not as expected"));
+  add("Market","Nifty history has matching dates and closes",nok?"PASS":"FAIL",nok?n.json.t.length+" days":(n.ok?"shape not as expected":why(n)));
   const h10=await get("/api/series/RELIANCE");
   add("Data","10 years of history for the proof check",h10.json&&Array.isArray(h10.json.c)&&h10.json.c.length>1000?"PASS":"FAIL",h10.json&&h10.json.c?h10.json.c.length+" days":(h10.status?"HTTP "+h10.status:h10.err));
   const m=await get("/api/macro");
   add("Market","Macro (gold, dollar, yield, crude)",m.json&&Object.keys(m.json).length>=3?"PASS":"WARN",m.json?Object.keys(m.json).slice(0,6).join(", "):(m.status?"HTTP "+m.status:m.err));
   const s=await get("/api/stock/RELIANCE");
-  add("Stocks","Single stock (RELIANCE) price",s.json&&s.json.price>0?"PASS":"FAIL",s.json?"price "+s.json.price:"HTTP "+s.status);
+  add("Stocks","Single stock (RELIANCE) price",s.json&&s.json.price>0?"PASS":"FAIL",s.json&&s.json.price>0?"price "+s.json.price:why(s));
   const nw=await get("/api/news?q=NSE%20stocks");
   add("News","News service",nw.ok?"PASS":"WARN",nw.ok?"answered":"HTTP "+nw.status+" (news service may be blocked from the server; not a portal fault)");
   const d=await get("/dq/R/RELIANCE.bin");
