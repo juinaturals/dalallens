@@ -6,7 +6,8 @@ const core = readFileSync(new URL("../public/gate-core.js", import.meta.url), "u
 const study = JSON.parse(readFileSync(new URL("../public/gate-study.json", import.meta.url), "utf8"));
 let fails = 0;
 const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
-ok(/const GATE_NOTE = " The history check is unvalidated/.test(proof), "gate reasons carry the unvalidated note");
+ok(/const GATE_NOTE = " The history check is information only and is not validated out of sample/.test(proof), "gate reasons carry the information-only note");
+ok(/const GATE_ENFORCED = false/.test(proof) && /if \(!GATE_ENFORCED \|\| !g/.test(proof), "history check does not change buy decisions unless the switch is on");
 ok(/function gate\(k\) \{[\s\S]*?gateRaw\(k\)/.test(proof), "public gate() wraps the raw check");
 ok(/unvalidatedNote/.test(proof), "note is not added twice");
 const mod = { exports: {} };
