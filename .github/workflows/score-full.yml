@@ -78,7 +78,7 @@ jobs:
       - name: Check the scores before publishing
         id: check
         run: |
-          COUNT=$(python -c "import json;print(len(json.load(open('public/all.json'))))")
+          COUNT=$(python -c "import sys;sys.path.insert(0,'scripts');import validate_scores as V;print(V.expected())")
           if python scripts/validate_scores.py merged/data-full.json public/data-full.json "$COUNT"; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
           else
