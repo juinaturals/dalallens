@@ -50,9 +50,44 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 .max .pp{max-height:18%}
 .xx{position:fixed;top:calc(env(safe-area-inset-top) + 5px);right:6px;z-index:70;width:38px;height:34px;font-size:18px;background:#16202a;border-color:#2a3a4b}
 .mid>.pt{width:200px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;overflow-y:auto;border-top:0;border-left:1px solid #1d2833}.mid>.pt[hidden]{display:none}.mid>.pt input{width:100%}.mid>.pt>*{flex:none}
-.big{position:fixed!important;inset:0;z-index:100;overflow:auto;background:#0f1216;display:flex!important;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-.big>*{flex:none}.big>.mid{order:-1;height:78dvh!important}.big .mid>.c{height:100%!important}.bx{position:fixed;right:70px;top:calc(6px + env(safe-area-inset-top,0px));z-index:110}
-@media (orientation:landscape){.big>.mid{height:100dvh!important}}
+.big{position:fixed!important;inset:0;z-index:100;background:#0d1218;display:flex!important;flex-direction:column;overflow:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.big>.top{order:0;flex-wrap:nowrap;overflow-x:auto;padding:4px 120px 4px 6px;gap:4px;-webkit-overflow-scrolling:touch}.big>.top>*{flex:none}
+.big>.top .back,.big>.top [data-max],.big>.top [data-lay],.big>.top .moreb{display:none}
+.big>.rbar{order:1;overflow-x:auto}.big>.mid{order:2;flex:1;height:auto!important;min-height:0}.big>.lg{order:3}
+.big>.pt,.big>.pp,.big>.note{display:none}
+.bx{position:fixed;right:6px;top:calc(4px + env(safe-area-inset-top,0px));z-index:110;background:#7f1d1d;border-color:#b91c1c}
+/* top bar: on narrow screens only the main controls show; More reveals the rest */
+.moreb{display:none}
+@media (max-width:900px){.p:not(.more):not(.big) .sec{display:none}.moreb{display:inline-block}}
+/* tool rail with labels */
+.rail{width:46px;gap:2px;padding:3px 2px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.rail button{width:42px;height:42px;padding:1px;flex:none;flex-direction:column;gap:0;line-height:1.05}
+.rail button b{font-size:15px;font-weight:600}.rail button small{font-size:8.5px;color:#8ea0b3;max-width:42px;overflow:hidden;text-overflow:ellipsis}
+.rail button[aria-pressed=true] small{color:#dbeafe}
+.rail hr{width:30px;border:0;border-top:1px solid #243140;margin:2px auto;flex:none}
+.p.norail .rail>*:not(.rt){display:none}.p.norail .rail{width:26px}.rail .rt{height:26px;min-height:26px;width:22px}
+@media (max-width:700px){.rail button{width:42px;height:42px}}
+@media (orientation:landscape) and (max-height:500px){.rail button{height:40px}}
+/* hint floats over the chart */
+.c .hint{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:8;max-width:90%;text-align:center;background:#16202af0;border:1px solid #facc1566;border-radius:16px;padding:5px 12px;cursor:pointer;font-size:12px}.c .hint:empty{display:none}
+/* toolbox sheet */
+.sheet{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:min(760px,100vw);max-height:72dvh;z-index:120;background:#111a23;border:1px solid #2a3a4b;border-radius:14px 14px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 30px #000a}
+.sheet[hidden]{display:none}
+.big .pop{position:fixed;left:0;right:0;top:auto;bottom:0;max-height:60vh;overflow:auto;border-radius:12px 12px 0 0;min-width:0;z-index:130}
+.sh-h{display:flex;gap:6px;align-items:center;padding:6px;border-bottom:1px solid #243140;flex:none}.sh-tabs{display:flex;gap:2px;overflow-x:auto;flex:1}.sh-tabs button{flex:none}
+.sh-b{overflow:auto;padding:8px 12px 14px;-webkit-overflow-scrolling:touch}
+.sh-b h4{margin:12px 0 6px;font-size:12px;color:#9fb0c2;text-transform:uppercase;letter-spacing:.04em}.sh-n{color:#8ea0b3;font-size:12px;margin:4px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+.card{display:flex;gap:10px;align-items:center;text-align:left;background:#16202a;border:1px solid #243140;padding:7px 9px;white-space:normal;min-height:46px}.card.on{border-color:#2563eb;background:#16294a}
+.card b{min-width:30px;text-align:center;font-size:16px}.card span{display:flex;flex-direction:column}.card small{color:#8ea0b3;font-size:11px;line-height:1.25}
+.sheet .row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.sheet .row button,.btnl{background:#16202a;border:1px solid #2a3a4b;color:#dbe4ee;text-decoration:none;border-radius:5px;padding:5px 9px;font-size:12px}.sheet .row button.on,.sheet [aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff}
+.li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #1d2833;font-size:12.5px}.li.col{flex-direction:column;align-items:stretch;gap:2px}.li small{color:#8ea0b3}.li .row{margin:4px 0 2px}
+.lnk{background:none;border:0;color:#60a5fa;padding:0;min-height:0;text-decoration:underline}
+.tg{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:9px;background:#243140;color:#b8c6d4;margin-left:2px}.tg.up{background:#0f3d38;color:#4ade80}.tg.dn{background:#4a1d1d;color:#f87171}
+.bias{padding:8px 10px;border-radius:8px;background:#16202a;border:1px solid #243140;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.bias.up{border-color:#26a69a}.bias.dn{border-color:#ef5350}.bias b{font-size:15px}.bias small{flex-basis:100%;color:#8ea0b3}
+.sheet .pt{display:flex!important;position:static;width:auto;border:0;background:transparent;flex-direction:row;padding:0}
+@media (orientation:landscape) and (max-height:500px){.sheet{left:auto;right:0;top:0;bottom:0;transform:none;max-height:none;width:min(440px,72vw);border-radius:12px 0 0 12px}}
+
 .ebar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 60px);z-index:60;display:flex;gap:8px;align-items:center;background:#16202a;border:1px solid #2a3a4b;border-radius:10px;padding:6px 10px}.ebar{flex-wrap:wrap;max-width:94vw;justify-content:center}.ebar i{width:20px;height:20px;border-radius:50%;border:2px solid #fff4;cursor:pointer}.ebar u{text-decoration:none;padding:2px 7px;border:1px solid #2a3a4b;border-radius:6px;cursor:pointer;font-size:12px}
 .ebar[hidden],.cfgp[hidden]{display:none}
 .cfgp{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:80;background:#16202a;border:1px solid #2a3a4b;border-radius:12px;padding:14px;width:min(340px,92vw);display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center}
@@ -68,14 +103,18 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 <script src="paper2.js"></script>
 <script src="flow.js"></script>
 <script src="pro-tools.js"></script>
+<script src="pattern-scan.js"></script>
+<script src="toolbox.js"></script>
 <script>
 if(!window.LightweightCharts)document.getElementById("grid").textContent="The chart library did not load. Check your connection and reload.";
 const L=LightweightCharts,grid=document.getElementById("grid"),q=new URLSearchParams(location.search),CL=ChartLogic;
 const TF=[["1m","1m"],["5m","5m"],["15m","15m"],["60m","1H"],["1d","D"],["1wk","W"],["1mo","M"]];
 const TYPES=["Candles","Heikin Ashi","Bars","Line","Area","Hollow","Baseline","Renko","Line Break","Point & Figure","Kagi"];
-const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak","Volume profile","Delta (est.)","CVD (est.)","Stochastic","ADX","ATR","Ichimoku","WMA20","Donchian","Keltner","Value area","CCI","Williams %R","MFI","OBV","ROC"];
+const IND=["SMA20","SMA50","SMA200","EMA21","BB","Volume","RSI","MACD","Pivots","Pattern","VWAP","Supertrend","Volume profile peak","Volume profile","Delta (est.)","CVD (est.)","Stochastic","ADX","ATR","Ichimoku","WMA20","Donchian","Keltner","Value area","CCI","Williams %R","MFI","OBV","ROC","Candle patterns","Auto S/R","52W High/Low","RSI divergence"];
 const DEFAULT_ON=["SMA50","SMA200","Volume","Pattern"];
 const NAMES={};
+const TOOLS=[["","↖","Cursor","Normal mode. Pan and zoom the chart. Tap a drawing to select it, then change colour or delete."],["h","─","Level","Horizontal line at one price: support, resistance or your entry. Tap once."],["t","╱","Trend","Trend line through two points. Tap the start, then the end."],["y","↗","Ray","Trend line that keeps going to the right. Tap two points."],["c","∥","Channel","Two parallel lines holding price. Tap two points, then where the parallel line passes."],["w","⑂","Pitchfork","Andrews pitchfork: three lines of likely support and resistance. Tap three points."],["f","Fib","Fib","Fibonacci retracement: pullback levels (38.2%, 50%, 61.8%) between a low and a high. Tap both."],["b","▭","Zone","Shaded rectangle for a demand or supply area. Tap two corners."],["m","%","Measure","Shows % change and days between two taps."],["n","Aa","Note","Text label on a candle. Tap the bar, then type."],["u","▲","Buy mark","Green up arrow on a candle to mark a buy."],["d","▼","Sell mark","Red down arrow on a candle to mark a sell."],["v","VW","Anch. VWAP","Volume-weighted average price starting from the candle you tap."],["p","R:R","Position","Long or short plan: tap entry, stop-loss, then target. Shows risk to reward."]];
+const RAIL=TOOLS.map(t=>`<button data-d="${t[0]}" title="${t[2]}: ${t[3]}" aria-label="${t[2]}"><b>${t[1]}</b><small>${t[2]}</small></button>`).join("")+`<hr><button data-undo title="Undo last drawing" aria-label="Undo"><b>↶</b><small>Undo</small></button><button data-clear title="Clear all drawings on this stock" aria-label="Clear drawings"><b>✕</b><small>Clear</small></button><button data-scan title="Scan this chart for patterns and signals" aria-label="Patterns"><b>🔍</b><small>Patterns</small></button><button data-tbtab="help" title="Guide: what every button does" aria-label="Guide"><b>?</b><small>Guide</small></button><button class="rt" data-railtog title="Collapse tools" aria-label="Collapse tools">«</button>`;
 const CFG={s1:20,s2:50,s3:200,e1:21,bb:20,bbk:2,rsi:14,st:14};try{Object.assign(CFG,JSON.parse(localStorage.getItem("dl_cfg")))}catch(e){}
 const sma=(a,n)=>a.map((_,i)=>i<n-1?null:a.slice(i-n+1,i+1).reduce((x,y)=>x+y)/n);
 const ema=(a,n)=>{let e=a[0];return a.map(v=>e+=(v-e)*2/(n+1))};
@@ -104,23 +143,26 @@ function panel(sym){
   <div class="seg" data-tfs>${TF.map(([v,t])=>`<button data-tf="${v}">${t}</button>`).join("")}</div>
   <select data-k="type" aria-label="Chart type">${TYPES.map(t=>`<option>${t}</option>`).join("")}</select>
   <button data-ind aria-haspopup="true">Indicators</button>
-  <button data-cfg title="Indicator lengths">⚙ Settings</button>
-  <button data-tpl aria-haspopup="true">Templates</button>
-  <button data-magnet aria-pressed="false" title="Snap drawings to open, high, low or close">Magnet</button>
-  <input class="inp-cmp" list="syms" placeholder="Compare" aria-label="Compare with another stock" data-cmp>
-  <button data-rs aria-pressed="false" title="Relative strength vs Nifty">vs Nifty</button>
-  <button data-replay>Replay</button>
-  <button data-alert>Alert</button>
-  <button data-sync aria-pressed="true">Sync</button>
-  <div class="spacer"></div>
-  <button data-fit title="Fit to screen">Fit</button>
-  <button data-log title="Log scale">Log</button>
-  <button data-lay>1 chart</button>
-  <button data-max>Maximize</button>
+  <button data-scan title="Scan for chart and candlestick patterns">🔍 Patterns</button>
+  <button data-toolbox title="All charting tools in one place">☰ Toolbox</button>
   <button data-fs title="Chart fills the screen">⛶ Full view</button>
-  <button data-info aria-pressed="false">Hide info</button>
-  <button data-paper aria-pressed="true">Paper trade</button>
-  <button data-shot title="Save picture">Save</button>
+  <button class="moreb" data-more aria-pressed="false">More ▾</button>
+  <button class="sec" data-cfg title="Indicator lengths">⚙ Settings</button>
+  <button class="sec" data-tpl aria-haspopup="true">Templates</button>
+  <button class="sec" data-magnet aria-pressed="false" title="Snap drawings to open, high, low or close">Magnet</button>
+  <input class="inp-cmp sec" list="syms" placeholder="Compare" aria-label="Compare with another stock" data-cmp>
+  <button class="sec" data-rs aria-pressed="false" title="Relative strength vs Nifty">vs Nifty</button>
+  <button class="sec" data-replay>Replay</button>
+  <button class="sec" data-alert>Alert</button>
+  <button class="sec" data-sync aria-pressed="true">Sync</button>
+  <div class="spacer"></div>
+  <button class="sec" data-fit title="Fit to screen">Fit</button>
+  <button class="sec" data-log title="Log scale">Log</button>
+  <button class="sec" data-lay>1 chart</button>
+  <button class="sec" data-max>Maximize</button>
+  <button class="sec" data-info aria-pressed="false">Hide info</button>
+  <button class="sec" data-paper aria-pressed="true">Paper trade</button>
+  <button class="sec" data-shot title="Save picture">Save</button>
   <div class="pop tpl" data-tplpop></div>
   <div class="pop" data-pop>${IND.map(x=>`<label><input type="checkbox" value="${esc(x)}" style="width:auto;text-transform:none"> ${esc(x)}</label>`).join("")}</div>
  </div>
@@ -133,25 +175,8 @@ function panel(sym){
   <button data-rb="exit">Exit replay</button>
  </div>
  <div class="mid">
-  <div class="rail" aria-label="Drawing tools">
-   <button data-d="" title="Cursor (Esc)" aria-label="Cursor">↖</button>
-   <button data-d="h" title="Horizontal level" aria-label="Level">─</button>
-   <button data-d="t" title="Trend line" aria-label="Trend line">╱</button>
-   <button data-d="f" title="Fibonacci retracement" aria-label="Fibonacci">Fib</button>
-   <button data-d="m" title="Measure: % and days between two points" aria-label="Measure">%</button>
-   <button data-d="n" title="Text note" aria-label="Text note">Aa</button>
-   <button data-d="u" title="Buy arrow" aria-label="Buy arrow">▲</button>
-   <button data-d="d" title="Sell arrow" aria-label="Sell arrow">▼</button>
-   <button data-d="v" title="Anchored VWAP from one bar" aria-label="Anchored VWAP">VW</button>
-   <button data-d="b" title="Rectangle zone" aria-label="Rectangle">▭</button>
-   <button data-d="y" title="Ray" aria-label="Ray">↗</button>
-   <button data-d="c" title="Parallel channel" aria-label="Parallel channel">∥</button>
-   <button data-d="w" title="Andrews pitchfork" aria-label="Pitchfork">⑂</button>
-   <button data-d="p" title="Long or short position with risk to reward" aria-label="Position">R:R</button>
-   <button data-undo title="Undo last drawing" aria-label="Undo">↶</button>
-   <button data-clear title="Clear drawings on this stock" aria-label="Clear drawings">✕</button>
-  </div>
-  <div class="c" data-box></div>
+  <div class="rail" aria-label="Drawing tools">${RAIL}</div>
+  <div class="c" data-box><div class="hint" data-hint></div></div>
  </div>
  <div class="pt" data-ptbox>
   <button data-depth>Market depth</button><div data-dpbox style="font-size:12px"></div>
@@ -166,13 +191,12 @@ function panel(sym){
   <button data-buy>Buy</button><button data-sell>Sell</button><button data-short>Short</button><button data-cover>Cover</button>
   <span data-acct></span>
  </div>
- <div class="hint" data-hint></div>
  <div class="lg" data-lg></div>
  <div class="pp" data-pp></div>
  <div class="note" data-note></div>`;
  grid.append(el);
  const $=s=>el.querySelector(s),box=$("[data-box]"),lg=$("[data-lg]"),pp=$("[data-pp]"),inp=$(".inp-sym"),cmpInp=$("[data-cmp]"),type=$('[data-k="type"]'),hint=$("[data-hint]"),rbar=$("[data-rbar]");
- let selI=-1,mv=null,ebarEl=null,MK=[],pick="",magnet=false,rsOn=false,tf="1d",full=[],B=[],ch=null,main=null,draw="",first=null,marks=[],key="",run=0,sel=0,logMode=false,idx=new Map(),symNow=sym,cmpSym="",cmpBars=[],rep=null,timer=null,syncOn=true,n=1;
+ let PM=[],hideDraw=false,selI=-1,mv=null,ebarEl=null,MK=[],pick="",magnet=false,rsOn=false,tf="1d",full=[],B=[],ch=null,main=null,draw="",first=null,marks=[],key="",run=0,sel=0,logMode=false,idx=new Map(),symNow=sym,cmpSym="",cmpBars=[],rep=null,timer=null,syncOn=true,n=1;
  let second=null;
  const on=new Set(DEFAULT_ON);
  if(MAX){
@@ -198,7 +222,8 @@ function panel(sym){
   $("[data-lay]").textContent=n===1?"1 chart":n+" charts";
   el.querySelectorAll("[data-pop] input").forEach(c=>c.checked=on.has(c.value));
  };
- const setHint=t=>{hint.textContent=t||""};
+ const setHint=t=>{hint.textContent=t?(draw||first?t+"  ·  tap here to cancel":t):""};
+ hint.onclick=()=>el.cancel();
  const get=async s=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(s)}&i=${tf}${tf==="1d"?"&recent=1":""}`);return r.ok?r.json():null};
  const resolveBars=async s=>{let d=null;try{if(/^[A-Z0-9&-]{1,20}(\.BO)?$/.test(s))d=await get(s)||(s.endsWith(".BO")?null:await get(s+".BO"));if(!d){const r=await fetch("/api/resolve?q="+encodeURIComponent(s));if(r.ok){const x=await r.json();s=x.symbol;d=await get(s)}}}catch(e){}return{s,d}};
 
@@ -326,13 +351,16 @@ function panel(sym){
   if(on.has("Volume profile"))DLExtra.profile(ch,box,main,B);
   if(on.has("Ichimoku")){const v=DLExtra.ichimoku(B,tf==="1d");
    [["ten","#38bdf8"],["kij","#f87171"],["a","#4ade80"],["b","#fb7185"],["lag","#a3a3a3"]].forEach(([k,color])=>ch.addLineSeries({color,lineWidth:1,priceLineVisible:false,lastValueVisible:false}).setData(v[k]))}
-  MK=[];marks.forEach(mark);
+  MK=[];PM=[];if(!hideDraw)marks.forEach(mark);
+  if(window.DLScan){if(on.has("Candle patterns"))PM=DLScan.markers(DLScan.candles(B,{last:90}),B);if(on.has("RSI divergence"))PM=PM.concat(DLScan.divMarkers(B));if(PM.length)setMk()}
   {const a=account(),m=DLP2.tick(a,{[symNow]:B.at(-1).close},Date.now(),rep!=null);
    if(m.length){keep(a);toast(m[0])}
    const p=a.pos[symNow]?.q?a.pos[symNow]:a.hold[symNow];
    if(p)[[p.avg,"Avg","#38bdf8"],[p.sl,"Stop","#ef4444"],[p.tg,"Target","#22c55e"]].forEach(([price,title,color])=>{if(price)main.createPriceLine({price,title,color,lineWidth:1})})}
   const level=(price,title,color)=>main.createPriceLine({price,title,color,lineWidth:1,lineStyle:2});
   alertLines(level);
+  if(on.has("Auto S/R")&&window.DLScan)DLScan.levels(B).forEach(z=>level(z.price,(z.kind==="support"?"S ":"R ")+z.touches+"x",z.kind==="support"?"#22c55e":"#ef4444"));
+  if(on.has("52W High/Low")&&B.length>20){const z=B.slice(-252);level(Math.max(...z.map(x=>x.high)),tf==="1d"?"52W High":"252-bar high","#38bdf8");level(Math.min(...z.map(x=>x.low)),tf==="1d"?"52W Low":"252-bar low","#38bdf8")}
   if(on.has("Pivots")&&B.length>1){const x=B.at(-2),P=(x.high+x.low+x.close)/3;[["R1",2*P-x.low],["Pivot",P],["S1",2*P-x.high]].forEach(([t,v])=>level(v,t,"#d9a441"))}
   let found="";pp.textContent="";
   if(on.has("Pattern")&&window.DLDetect){
@@ -380,6 +408,7 @@ function panel(sym){
   show(B.length-1);
   ch.subscribeCrosshairMove(p=>{const i=p&&p.time!=null?idx.get(p.time):undefined;show(i===undefined?B.length-1:i)});
   ch.subscribeClick(p=>{if(pick&&p.point){const v=main.coordinateToPrice(p.point.y);if(v>0){$("["+pick+"]").value=v.toFixed(2);toast("Price set. Review, then Buy or Update.")}pick="";return}
+   if(!draw&&p.point){selI=hitTest(p.point.x,p.point.y);return}
    if(!draw||!p.point||!p.time)return;
    let price=main.coordinateToPrice(p.point.y);
    if(magnet){const bi=idx.get(p.time);if(bi!=null)price=CL.snapToBar(B[bi],price)}
@@ -410,9 +439,10 @@ function panel(sym){
   if(m.k==="h")main.createPriceLine({price:a.value,color:"#facc15",lineWidth:1,title:"Level"});
   else if(m.k==="f")[0,.236,.382,.5,.618,.786,1].forEach(r=>main.createPriceLine({price:b.value-(b.value-a.value)*r,title:"Fib "+(r*100).toFixed(1)+"%",color:"#a78bfa",lineWidth:1,lineStyle:2}));
   else if(m.k==="v"){const arr=CL.anchoredVwap(B,m.p[0].time);ch.addLineSeries({color:"#f472b6",lineWidth:2,priceLineVisible:false,lastValueVisible:false,title:"VWAP from anchor"}).setData(pts(B,arr))}
-  else if("nud".includes(m.k)){MK.push({time:a.time,position:m.k==="d"?"aboveBar":"belowBar",shape:m.k==="n"?"square":m.k==="d"?"arrowDown":"arrowUp",color:m.k==="d"?"#ef4444":m.k==="u"?"#22c55e":"#facc15",text:m.t||""});main.setMarkers(MK.slice().sort((x,y)=>x.time-y.time))}
+  else if("nud".includes(m.k)){MK.push({time:a.time,position:m.k==="d"?"aboveBar":"belowBar",shape:m.k==="n"?"square":m.k==="d"?"arrowDown":"arrowUp",color:m.k==="d"?"#ef4444":m.k==="u"?"#22c55e":"#facc15",text:m.t||""});setMk()}
   else if("bycpw".includes(m.k))DLExtra.drawShape(ch,B,m);
   else ch.addLineSeries({color:"#facc15",lineWidth:2,priceLineVisible:false,lastValueVisible:false}).setData(m.p)}
+ function setMk(){main.setMarkers([...MK,...PM].sort((x,y)=>x.time-y.time))}
  function save(){try{localStorage.setItem(key,JSON.stringify(marks))}catch(e){}}
  function alertLines(level){
   const all=CL.loadAlerts(localStorage).filter(a=>a.sym===symNow&&!a.fired);
@@ -494,7 +524,7 @@ function panel(sym){
  $("[data-log]").onclick=()=>{logMode=!logMode;render();paintTop()};
  $("[data-sync]").onclick=()=>{syncOn=!syncOn;paintTop()};
  $("[data-shot]").onclick=()=>{if(!ch)return;const a=document.createElement("a");a.href=ch.takeScreenshot().toDataURL();a.download=symNow+".png";a.click()};
- const fullView=v=>{el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
+ const fullView=v=>{if(el.toolboxClose)el.toolboxClose();el.classList.toggle("big",v);let x=el.querySelector(".bx");if(v&&!x){x=document.createElement("button");x.className="bx";x.textContent="✕ Exit full view";x.onclick=()=>fullView(false);el.append(x)}if(!v&&x)x.remove();el.scrollTop=0;size();dispatchEvent(new Event("resize"))};
  $("[data-fs]").onclick=async()=>{
   const v=!el.classList.contains("big");fullView(v);
   try{
@@ -529,6 +559,73 @@ function panel(sym){
  el.setN=k=>{n=k;$("[data-lay]").textContent=k===1?"1 chart":k+" charts"};
  inp.onchange=load;
  box.addEventListener("click",()=>{closePops()});
+
+ // ----- selecting and editing drawings (tap a drawing in cursor mode) -----
+ const px=m=>m.p.map(z=>({x:ch.timeScale().timeToCoordinate(z.time),y:main.priceToCoordinate(z.value)}));
+ const segD=(x,y,a,b,ray)=>{const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;if(!l)return Math.hypot(x-a.x,y-a.y);let t=((x-a.x)*dx+(y-a.y)*dy)/l;t=ray?Math.max(0,t):Math.max(0,Math.min(1,t));return Math.hypot(x-(a.x+t*dx),y-(a.y+t*dy))};
+ const lineD=(x,y,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;return Math.abs((x-a.x)*dy-(y-a.y)*dx)/l};
+ function hitTest(x,y){
+  if(hideDraw||!main)return -1;let best=-1,bd=16;
+  marks.forEach((m,i)=>{
+   const q=px(m);let d=1e9;
+   try{
+    if(m.k==="h")d=q[0].y==null?1e9:Math.abs(y-q[0].y);
+    else if(q.some(z=>z.x==null||z.y==null))return;
+    else if("nudv".includes(m.k))d=Math.hypot(x-q[0].x,y-q[0].y);
+    else if(m.k==="b"){const x1=Math.min(q[0].x,q[1].x),x2=Math.max(q[0].x,q[1].x),y1=Math.min(q[0].y,q[1].y),y2=Math.max(q[0].y,q[1].y);d=x>=x1&&x<=x2&&y>=y1&&y<=y2?0:1e9}
+    else if(m.k==="f")d=Math.min(...[0,.236,.382,.5,.618,.786,1].map(r=>{const yy=main.priceToCoordinate(m.p[1].value-(m.p[1].value-m.p[0].value)*r);return yy==null?1e9:Math.abs(y-yy)}));
+    else if(m.k==="c"){d=Math.min(segD(x,y,q[0],q[1],true),lineD(x,y,q[2],{x:q[2].x+q[1].x-q[0].x,y:q[2].y+q[1].y-q[0].y}))}
+    else if(m.k==="p")d=Math.min(...q.map(z=>Math.abs(y-z.y)));
+    else d=Math.min(...q.slice(1).map((z,k)=>segD(x,y,q[k],z,m.k==="y"||m.k==="w")));
+   }catch(e){}
+   if(d<bd){bd=d;best=i}});
+  return best}
+ const COLORS=["#facc15","#22c55e","#ef4444","#38bdf8","#e879f9","#f97316","#e5e7eb"];
+ function ebar(){
+  if(ebarEl)return ebarEl;
+  const b=ebarEl=document.createElement("div");b.className="ebar";b.hidden=true;
+  b.innerHTML=COLORS.map(c=>`<i data-c="${c}" style="background:${c}" title="Colour"></i>`).join("")+`<u data-w>Width</u><u data-del>Delete</u><u data-done>Done</u>`;
+  b.onclick=e=>{e.stopPropagation();const m=marks[selI];if(!m)return;const t=e.target;
+   if(t.dataset.c){m.c=t.dataset.c;save();render()}
+   else if(t.dataset.w!==undefined){m.w=((m.w||2)%4)+1;save();render()}
+   else if(t.dataset.del!==undefined){marks.splice(selI,1);selI=-1;save();render()}
+   else if(t.dataset.done!==undefined){selI=-1;b.hidden=true}};
+  el.append(b);return b}
+ // ----- indicator settings -----
+ let cfgEl=null;
+ const CFGF=[["s1","SMA 1 length"],["s2","SMA 2 length"],["s3","SMA 3 length"],["e1","EMA length"],["bb","Bollinger length"],["bbk","Bollinger deviations"],["rsi","RSI length"],["st","Stoch, ADX, ATR length"]];
+ $("[data-cfg]").onclick=e=>{e.stopPropagation();
+  if(cfgEl){cfgEl.hidden=!cfgEl.hidden;return}
+  cfgEl=document.createElement("div");cfgEl.className="cfgp";
+  cfgEl.innerHTML=`<b style="grid-column:1/3">Indicator settings</b>`+CFGF.map(([k,t])=>`<label>${t}</label><input type="number" min="1" max="400" step="${k==="bbk"?.5:1}" data-k2="${k}" value="${CFG[k]}" style="text-transform:none;width:100%">`).join("")+`<button data-r style="grid-column:1/2">Reset</button><button data-x style="grid-column:2/3;background:#2563eb">Done</button>`;
+  cfgEl.onclick=e=>e.stopPropagation();
+  cfgEl.onchange=e=>{const k=e.target.dataset.k2;if(!k)return;const v=+e.target.value;if(v>0&&v<=400){CFG[k]=v;try{localStorage.setItem("dl_cfg",JSON.stringify(CFG))}catch(x){}render()}};
+  cfgEl.querySelector("[data-x]").onclick=()=>cfgEl.hidden=true;
+  cfgEl.querySelector("[data-r]").onclick=()=>{Object.assign(CFG,{s1:20,s2:50,s3:200,e1:21,bb:20,bbk:2,rsi:14,st:14});try{localStorage.setItem("dl_cfg",JSON.stringify(CFG))}catch(x){}cfgEl.querySelectorAll("[data-k2]").forEach(i=>i.value=CFG[i.dataset.k2]);render()};
+  el.append(cfgEl)};
+ // ----- narrow screens: More, rail collapse, practice bar hidden at first -----
+ $("[data-more]").onclick=e=>{const v=el.classList.toggle("more");e.currentTarget.setAttribute("aria-pressed",v);e.currentTarget.textContent=v?"More ▴":"More ▾"};
+ $("[data-railtog]").onclick=e=>{const v=el.classList.toggle("norail");e.currentTarget.textContent=v?"»":"«"};
+ if(innerWidth<900){$("[data-ptbox]").hidden=true;$("[data-paper]").setAttribute("aria-pressed","false")}
+ // ----- API used by the toolbox (toolbox.js) -----
+ const api={TOOLS,TFS:TF,TYPES,
+  on:()=>on,toggleInd:n=>{on.has(n)?on.delete(n):on.add(n);render();paintTop()},
+  tf:()=>tf,setTf:v=>{tf=v;paintTop();load()},type:()=>type.value,setType:v=>{type.value=v;render()},
+  draw:()=>draw,setDraw:k=>{if(cmpSym){toast("Turn off Compare to draw.");return}draw=k;first=null;setHint(k?TOOL_HINT[k]:"");paintTop()},
+  marks:()=>marks,selectMark:i=>{draw="";first=null;selI=i;setHint("");paintTop()},delMark:i=>{marks.splice(i,1);selI=-1;save();render()},
+  undo:()=>$("[data-undo]").click(),clearMarks:()=>{if(marks.length&&confirm("Remove all drawings on "+symNow+"?")){marks=[];selI=-1;save();render()}},
+  magnet:()=>magnet,toggleMagnet:()=>{magnet=!magnet;paintTop()},
+  drawingsHidden:()=>hideDraw,toggleDrawings:()=>{hideDraw=!hideDraw;selI=-1;render()},
+  bars:()=>B,sym:()=>symNow,fmtDate:t=>{const d=new Date((t-19800)*1000).toISOString();return isIntraday(tf)?d.slice(0,16).replace("T"," "):d.slice(0,10)},
+  scan:()=>{const chart=window.DLDetect?DLDetect.analyse(B):null;return{chart,rep:DLScan.report(B,chart)}},
+  showPattern:i=>{on.add("Pattern");sel=i;render();paintTop()},
+  fetchTf:async t=>{const r=await fetch(`/api/candles?s=${encodeURIComponent(symNow)}&i=${t}${t==="1d"?"&recent=1":""}`);const d=r.ok?await r.json():null;let bars=d&&d.bars?d.bars:[];if(t==="1d"){const lb=await longBars(symNow);if(lb)bars=CL.mergeBars(lb,bars)}return bars},
+  alertAt:(op,v)=>{try{const a=CL.makeAlert(symNow,op,v);CL.saveAlerts(localStorage,[...CL.loadAlerts(localStorage),a]);sendServer(a);toast("Alert set: "+symNow+" "+op+" "+a.value);render()}catch(e){toast("Could not set the alert.")}},
+  focus:t=>{const i=idx.get(t);if(i==null||!ch)return;ch.timeScale().setVisibleLogicalRange({from:i-45,to:Math.min(B.length+4,i+25)})},
+  compare:async v=>{rsOn=false;cmpSym=(v||"").trim().toUpperCase();cmpInp.value=cmpSym;if(!cmpSym){cmpBars=[];render();paintTop();return}await loadCompare();cmpInp.value=cmpSym;render();paintTop()},
+  paintPaper};
+ el.api=api;
+ const tb=window.DLToolbox?DLToolbox.mount(el,api):null;
  paintTop();load();
  return el;
 }
