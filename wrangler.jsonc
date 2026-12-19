@@ -8,7 +8,7 @@
   },
   "kv_namespaces": [
     {
-      "binding": "DALALLENS_ALERTS",
+      "binding": "ALERTS",
       "id": "48e6b3ae1fc2491c831bce4d92a9f6a7"
     }
   ],
