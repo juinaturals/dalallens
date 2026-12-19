@@ -3,6 +3,7 @@
   "main": "worker.js",
   "keep_vars": true,
   "compatibility_date": "2025-11-22",
+  "observability": { "enabled": true },
   "vars": {
     "AI_PROVIDER": "gemini"
   },
@@ -18,7 +19,9 @@
     "run_worker_first": ["/api/*"]
   },
   "triggers": {
-    "crons": ["*/5 3-10 * * 1-5"]
+    // Price check every 5 minutes, Mon-Fri 08:30-16:25 IST. The second entry is the end-of-day Telegram summary (15:37 IST)
+    // and must match DIGEST_CRON in worker.js exactly.
+    "crons": ["*/5 3-10 * * 1-5", "7 10 * * 1-5"]
   },
   "routes": [
     { "pattern": "dalallens.juinaturals.com", "custom_domain": true }

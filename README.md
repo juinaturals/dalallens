@@ -1,3 +1,34 @@
+# Alerts v2: reliable Telegram alerts, test tools, end-of-day summary
+
+## Upload to your repo (same paths; replace)
+worker.js, wrangler.jsonc, package.json, README.md, src/alerts.mjs, public/alerts-core.mjs, public/alertcentre.js, public/chart.html,
+test/test_alerts_v2.mjs (new), test/test_alert_panel.mjs (new)
+
+## One-time setup in Cloudflare (Worker > Settings > Variables and Secrets)
+- TG_TOKEN and TG_CHAT: already added.
+- ADMIN_PASSCODE (new secret): any password you choose. It switches on the two test buttons. Without it they stay off.
+- The KV binding must be named ALERTS (wrangler.jsonc now says so; the old name DALALLENS_ALERTS also still works).
+
+## How to test (works on a closed market)
+1. Open the portal, go to the Alerts tab. The top card shows: Server alerts on, Telegram set, Owner tools on, and when the last check ran.
+2. Tap Send Telegram test. Enter the ADMIN_PASSCODE. A message should arrive in Telegram. If not, the card names the failing step (token, chat, or missing secrets) and the fix.
+3. Tap Test my alerts now. It pretends every alert was on the other side of its level, checks real prices, and sends clearly marked TEST messages for alerts whose level has been reached. It changes nothing.
+4. On a trading day, set an alert just past the live price. The 5-minute check sends one Telegram message when the price crosses it.
+
+## What changed
+- A new alert records the live price straight away and tells you if it is already past the level (it only fires on a crossing).
+- Alerts you add or delete while a check is running are no longer lost.
+- The check writes to storage only when needed (far fewer KV writes), and fetches NSE prices once per run.
+- Fired alerts older than 7 days are removed, and only active alerts count toward the 50 limit.
+- Telegram errors are logged and shown (never with the token). Messages include a chart link.
+- The Alerts tab lists your server alerts and lets you delete them. /api/health shows alerts, Telegram, owner tools and the last check.
+- Weekday summary at 15:37 IST: alerts nearest to firing, and what fired today. Quiet if there is nothing to report.
+- Worker logs are switched on (Worker > Logs).
+
+## Still true
+- The server notifies one Telegram chat. Prices are NSE/Yahoo, up to a few minutes delayed. Educational only, not investment advice.
+
+---
 # Batch C (full): server alerts, Nifty compare, faster long history, mobile sheets
 
 ## Upload to your repo (same paths; replace, or add if new)

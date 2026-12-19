@@ -5,7 +5,7 @@
 // Daily fundamentals come from public/data.json, built by the GitHub Action.
 
 import "./public/engine.js";
-import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts } from "./public/alerts-core.mjs";
+import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage } from "./public/alerts-core.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -477,15 +477,21 @@ async function history(sym) {
 }
 
 // ---------- Router ----------
-// ---- Server-side alerts. Needs the ALERTS KV binding (see wrangler.jsonc). Without it, alerts stay in the browser. ----
+// ---- Server-side alerts. Needs the KV binding named ALERTS (the old name DALALLENS_ALERTS is accepted too). Without it, alerts stay in the browser. ----
+const kvOf = (env) => env.ALERTS || env.DALALLENS_ALERTS || null;
+const SITE = (env) => String(env.SITE_URL || "https://dalallens.juinaturals.com");
+const DIGEST_CRON = "7 10 * * 1-5";   // 15:37 IST on weekdays, just after the close. Must match wrangler.jsonc exactly.
+const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => res(null), ms); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(null); }); });
+
 async function alertsApi(rq, env, ip) {
-  if (!env.ALERTS) return R({ error: "Server alerts are not switched on. Alerts still work while the chart page is open." }, 503);
+  const kv = kvOf(env);
+  if (!kv) return R({ error: "Server alerts are not switched on. Alerts still work while the chart page is open." }, 503);
   if (limited("al" + ip, 40)) return R({ error: "Too many requests. Try again in a minute." }, 429);
   const url = new URL(rq.url);
   if (rq.method === "GET") {
     const client = url.searchParams.get("client") || "";
     if (!clientOk(client)) return R({ error: "Bad client" }, 400);
-    return R({ alerts: (await env.ALERTS.get(keyFor(client), "json")) || [] });
+    return R({ alerts: (await kv.get(keyFor(client), "json")) || [] });
   }
   if (rq.method === "POST") {
     let body;
@@ -493,70 +499,145 @@ async function alertsApi(rq, env, ip) {
     if (!clientOk(body && body.client)) return R({ error: "Bad client" }, 400);
     const v = validateAlert(body);
     if (v.error) return R({ error: v.error }, 400);
-    const list = (await env.ALERTS.get(keyFor(body.client), "json")) || [];
-    if (list.length >= ALERT_LIMIT) return R({ error: "You can keep up to " + ALERT_LIMIT + " alerts." }, 400);
-    const alert = { id: crypto.randomUUID().slice(0, 12), sym: v.sym, op: v.op, value: v.value, created: Date.now(), lastPrice: null, fired: false, firedAt: null };
+    const list = prune((await kv.get(keyFor(body.client), "json")) || []);
+    if (activeCount(list) >= ALERT_LIMIT) return R({ error: "You can keep up to " + ALERT_LIMIT + " active alerts." }, 400);
+    // Record the price now, so the first check can already tell which side of the level it started on.
+    const price = await withTimeout(livePrice(v.sym), 4000);
+    const alert = { id: crypto.randomUUID().slice(0, 12), sym: v.sym, op: v.op, value: v.value, created: Date.now(), lastPrice: price, fired: false, firedAt: null };
     list.push(alert);
-    await env.ALERTS.put(keyFor(body.client), JSON.stringify(list));
-    return R({ ok: true, alert });
+    await kv.put(keyFor(body.client), JSON.stringify(list));
+    return R({ ok: true, alert, nowPrice: price, note: alreadyPastNote(alert, price) });
   }
   if (rq.method === "DELETE") {
     const client = url.searchParams.get("client") || "", id = url.searchParams.get("id") || "";
     if (!clientOk(client)) return R({ error: "Bad client" }, 400);
-    const list = ((await env.ALERTS.get(keyFor(client), "json")) || []).filter((a) => a.id !== id);
-    await env.ALERTS.put(keyFor(client), JSON.stringify(list));
+    const list = ((await kv.get(keyFor(client), "json")) || []).filter((a) => a.id !== id);
+    await kv.put(keyFor(client), JSON.stringify(list));
     return R({ ok: true });
   }
   return R({ error: "Method not allowed" }, 405);
 }
-async function livePrice(s) {
-  const n = (await nseBulk([s]))[s];
-  if (n) return +n.x.p;
+
+// Prices for many symbols with as few outside calls as possible: one NSE list, then Yahoo only for what NSE lacks.
+async function yahooPrice(s) {
   try {
-    const x = await chart(symFor(s), "5d");
-    const p = x.meta && x.meta.regularMarketPrice;
+    const x = await chart(symFor(s), "5d"), p = x.meta && x.meta.regularMarketPrice;
     return typeof p === "number" ? p : x.c.length ? x.c[x.c.length - 1] : null;
   } catch (e) { return null; }
 }
-async function notify(env, a, price) {
-  if (!env.TG_TOKEN || !env.TG_CHAT) return;   // no channel set up: the alert is still marked as fired
-  const text = `${a.sym} went ${a.op === "above" ? "above" : "below"} ${a.value} (now ${price.toFixed(2)})`;
-  try {
-    await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHAT, text }) });
-  } catch (e) {}
+async function livePrices(syms) {
+  const out = new Map(), want = [...new Set(syms)];
+  if (!want.length) return out;
+  const bulk = await nseBulk(want);
+  for (const [s, r] of Object.entries(bulk)) if (Number(r.x.p) > 0) out.set(s, +r.x.p);
+  const rest = want.filter((s) => !out.has(s)).slice(0, 40);
+  for (let i = 0; i < rest.length; i += 6) await Promise.all(rest.slice(i, i + 6).map(async (s) => { const p = await yahooPrice(s); if (p != null) out.set(s, p); }));
+  return out;
 }
-// Runs every 5 minutes on weekdays during market hours (see wrangler.jsonc).
-async function runAlerts(env) {
-  if (!env.ALERTS) return { skipped: "no ALERTS binding" };
+const livePrice = async (s) => (await livePrices([s])).get(s) ?? null;
+
+// Sends one Telegram message. Never throws and never exposes the token; says which step failed.
+async function tgSend(env, text) {
+  if (!env.TG_TOKEN || !env.TG_CHAT) return { ok: false, step: "secrets", error: "TG_TOKEN or TG_CHAT is not set on this Worker." };
+  try {
+    const r = await ft(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: env.TG_CHAT, text, disable_web_page_preview: true }) }, 10000);
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok !== false) return { ok: true };
+    const d = String(j.description || "HTTP " + r.status).slice(0, 200);
+    console.log("Telegram error", r.status, d);
+    return { ok: false, status: r.status, error: d, step: r.status === 401 || r.status === 404 ? "token" : /chat not found|can't initiate|blocked|Forbidden/i.test(d) ? "chat" : "telegram" };
+  } catch (e) {
+    console.log("Telegram could not be reached", (e && e.name) || "error");
+    return { ok: false, step: "network", error: "Could not reach Telegram." };
+  }
+}
+const TG_HINT = { secrets: "Add the TG_TOKEN and TG_CHAT secrets in Cloudflare, then deploy.", token: "TG_TOKEN is wrong or was revoked. Copy it again from @BotFather.", chat: "Open your bot in Telegram and press Start, then check that TG_CHAT is the id shown by getUpdates.", network: "Telegram could not be reached. Try again.", telegram: "Telegram refused the message." };
+
+async function alertKeys(kv) {
   const keys = [];
   let cursor;
   do {
-    const r = await env.ALERTS.list({ prefix: "a:", cursor });
+    const r = await kv.list({ prefix: "a:", cursor });
     keys.push(...r.keys.map((k) => k.name));
     cursor = r.list_complete ? undefined : r.cursor;
   } while (cursor);
-  const prices = new Map();
-  let checked = 0, fired = 0;
-  for (const key of keys.slice(0, 200)) {
-    let list = (await env.ALERTS.get(key, "json")) || [];
-    const syms = [...new Set(list.filter((a) => !a.fired).map((a) => a.sym))].slice(0, 60);
-    if (!syms.length) continue;
-    for (const s of syms) if (!prices.has(s)) prices.set(s, await livePrice(s));
-    for (const s of syms) {
+  return keys.slice(0, 200);
+}
+
+// The 5-minute check. opt.simulate: pretend every alert already sat on the other side of its level, change nothing,
+// and send clearly marked test messages. That tests the whole chain while the market is closed.
+async function runAlerts(env, opt = {}) {
+  const kv = kvOf(env);
+  if (!kv) return { skipped: "no ALERTS binding" };
+  const keys = await alertKeys(kv), snap = [];
+  for (const key of keys) snap.push([key, (await kv.get(key, "json")) || []]);
+  const syms = [...new Set(snap.flatMap(([, l]) => l.filter((a) => !a.fired).map((a) => a.sym)))].slice(0, 100);
+  const prices = await livePrices(syms);
+  const res = { clients: keys.length, symbols: syms.length, priced: prices.size, checked: 0, fired: 0, written: 0, sent: 0, failed: 0, detail: [] };
+  for (const [key, first] of snap) {
+    if (!first.some((a) => !a.fired)) continue;
+    // Read again right before saving, so an alert added or removed while prices were loading is not lost.
+    const raw = opt.simulate ? first : ((await kv.get(key, "json")) || []), before = opt.simulate ? raw : prune(raw);
+    let list = before;
+    const firedHere = [];
+    for (const s of new Set(before.filter((a) => !a.fired).map((a) => a.sym))) {
       const p = prices.get(s);
-      if (p == null) continue;
-      const res = evaluateAlerts(list, s, p, Date.now());
-      list = res.alerts;
-      checked++;
-      for (const a of res.fired) { fired++; await notify(env, a, p); }
+      if (p == null) { if (opt.simulate) before.filter((a) => a.sym === s && !a.fired).forEach((a) => res.detail.push({ sym: s, op: a.op, value: a.value, price: null, wouldFire: false })); continue; }
+      const base = opt.simulate ? list.map((a) => (a.sym === s && !a.fired ? { ...a, lastPrice: a.op === "above" ? 0 : 1e12 } : a)) : list;
+      const r = evaluateAlerts(base, s, p, Date.now());
+      res.checked++;
+      if (opt.simulate) { list.filter((a) => a.sym === s && !a.fired).forEach((a) => res.detail.push({ sym: s, op: a.op, value: a.value, price: p, wouldFire: r.fired.some((f) => f.id === a.id) })); firedHere.push(...r.fired.map((f) => ({ ...f, _p: p }))); }
+      else { list = r.alerts; firedHere.push(...r.fired.map((f) => ({ ...f, _p: p }))); }
     }
-    await env.ALERTS.put(key, JSON.stringify(list));
+    if (!opt.simulate && (firedHere.length || needsSave(raw, list))) { await kv.put(key, JSON.stringify(list)); res.written++; }
+    for (const a of firedHere.slice(0, opt.simulate ? 5 : 30)) {
+      res.fired++;
+      const t = await tgSend(env, alertMessage(a, a._p, SITE(env), !!opt.simulate));
+      if (t.ok) res.sent++; else { res.failed++; res.tgError = t; }
+    }
   }
-  return { checked, fired, clients: keys.length };
+  if (!opt.simulate) await kv.put("m:lastrun", JSON.stringify({ at: Date.now(), clients: res.clients, checked: res.checked, fired: res.fired, priced: res.priced, symbols: res.symbols })).catch(() => {});
+  return res;
+}
+
+// Weekday summary after the close: pending alerts nearest to firing, and what fired today.
+async function runDigest(env) {
+  const kv = kvOf(env);
+  if (!kv) return { skipped: "no ALERTS binding" };
+  const lists = [];
+  for (const key of await alertKeys(kv)) lists.push(...((await kv.get(key, "json")) || []));
+  const pending = lists.filter((a) => !a.fired), prices = await livePrices(pending.map((a) => a.sym));
+  const ist = new Date(Date.now() + 19800000), day0 = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 19800000;
+  const text = digestMessage(pending.map((a) => ({ ...a, price: prices.get(a.sym) ?? null })), lists.filter((a) => a.fired && a.firedAt >= day0), ist.toISOString().slice(0, 10), SITE(env));
+  return text ? tgSend(env, text) : { ok: true, skipped: "nothing to report" };
+}
+
+// Owner-only tools. Off until the ADMIN_PASSCODE secret is added.
+function adminError(rq, env) {
+  if (!env.ADMIN_PASSCODE) return R({ error: "Add a secret named ADMIN_PASSCODE in Cloudflare (any password you choose), then try again.", need: "setup" }, 501);
+  return passcodeError(rq, env.ADMIN_PASSCODE);
+}
+async function telegramTest(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const bad = adminError(rq, env); if (bad) return bad;
+  if (limited("tg" + ip, 6)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const t = await tgSend(env, "✅ DalalLens test message. Telegram alerts are connected.\n" + new Date(Date.now() + 19800000).toISOString().replace("T", " ").slice(0, 16) + " IST");
+  return R(t.ok ? { ok: true } : { ok: false, step: t.step, error: t.error, hint: TG_HINT[t.step] }, 200);
+}
+async function alertsRun(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const bad = adminError(rq, env); if (bad) return bad;
+  if (!kvOf(env)) return R({ error: "Server alerts are not switched on (no ALERTS binding)." }, 503);
+  if (limited("ar" + ip, 6)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const b = await rq.json().catch(() => ({}));
+  const r = await runAlerts(env, { simulate: !!(b && b.simulate) });
+  if (r.tgError) r.hint = TG_HINT[r.tgError.step];
+  return R({ ok: true, simulate: !!(b && b.simulate), ...r });
 }
 
 export default {
   async scheduled(event, env, ctx) {
+    if (event && event.cron === DIGEST_CRON) { await runDigest(env); return; }
     await runAlerts(env);
   },
   async fetch(rq, env) {
@@ -566,9 +647,15 @@ export default {
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (p === "/api/ai/research") return aiResearch(rq, env, ip);
     if (p === "/api/alerts") return alertsApi(rq, env, ip);
+    if (p === "/api/alerts/run") return alertsRun(rq, env, ip);
+    if (p === "/api/telegram/test") return telegramTest(rq, env, ip);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
-    if (p === "/api/health") return R({ ok: true, marketOpen: isOpen(), v: "b2", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE });
+    if (p === "/api/health") {
+      const kv = kvOf(env);
+      const lastRun = kv ? await kv.get("m:lastrun", "json").catch(() => null) : null;
+      return R({ ok: true, marketOpen: isOpen(), v: "b3", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE, alerts: !!kv, telegram: !!(env.TG_TOKEN && env.TG_CHAT), adminSet: !!env.ADMIN_PASSCODE, lastRun });
+    }
 
     if (p === "/api/quotes") {
       const syms = (url.searchParams.get("symbols") || "").split(",").map((s) => s.trim().toUpperCase()).filter((s) => SYM.test(s)).slice(0, 200);
