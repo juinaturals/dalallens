@@ -1,0 +1,91 @@
+// Market-wide track record of the chart patterns, split into a training period and a test period.
+// Same detector and same rules as scripts/pattern_stats.mjs (one count per pattern per 15 bars, win = target reached before stop,
+// loss = stop first, timeout = neither within HOLD bars), plus two things pattern_stats does not give:
+//   - the period each breakout falls in (before TEST_FROM = training, after = test)
+//   - the worst adverse move inside the holding period (the largest drop against the trade), a drawdown measure per signal.
+// Runs offline on packed/prices (no internet). Writes public/pattern-evidence.json.
+// Settings: STOCKS (most traded first, default 400), STEP (default 7), BARS (default 1500), HOLD (default 30).
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import vm from "node:vm";
+globalThis.window = globalThis;
+await import("../public/patterns.js"); await import("../public/detect.js");
+const codecSrc = await readFile(new URL("../public/history-codec.js", import.meta.url), "utf8");
+const sandbox = { module: { exports: {} }, Blob, Response, DecompressionStream, Uint8Array, console };
+sandbox.globalThis = sandbox; vm.runInNewContext(codecSrc, sandbox);
+const { decodeHistory } = sandbox.module.exports;
+
+const E = process.env, STOCKS = +E.STOCKS || 400, STEP = +E.STEP || 7, BARS = +E.BARS || 1500, HOLD = +E.HOLD || 30, WIN = 260;
+const TEST_FROM = "2023-01-01";
+const iso = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
+const root = new URL("../packed/prices/", import.meta.url);
+const all = [];
+for (const sh of await readdir(root)) for (const f of await readdir(new URL(sh + "/", root))) if (f.endsWith(".bin") && !f.startsWith("IDX_")) all.push([sh, f]);
+
+const loaded = [];
+for (const [sh, f] of all) {
+  try {
+    const b = await readFile(new URL(sh + "/" + f, root));
+    const h = await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    if (h.length < 400) continue;
+    const B = h.map((x) => ({ time: x.d, open: x.o, high: x.h, low: x.l, close: x.c, volume: x.v }));
+    loaded.push({ B, tov: B.slice(-60).reduce((s, x) => s + x.close * x.volume, 0) / 60 });
+  } catch {}
+}
+loaded.sort((a, b) => b.tov - a.tov);
+
+// per key: name|bias|c|period -> { n, win, loss, to, rets[], worstAdverse (most negative adverse move, %) }
+const cells = new Map();
+const cell = (k, base) => { let c = cells.get(k); if (!c) cells.set(k, c = { ...base, n: 0, win: 0, loss: 0, to: 0, rets: [], worst: 0 }); return c; };
+let breakouts = 0;
+for (const { B } of loaded.slice(0, STOCKS)) {
+  const lastSeen = new Map();
+  for (let i = Math.max(WIN, B.length - BARS); i < B.length - HOLD; i += STEP) {
+    const r = globalThis.DLDetect.analyse(B.slice(Math.max(0, i - WIN), i + 1));
+    if (!r) continue;
+    for (const x of r.list) {
+      if (!(x.target > 0 && x.stop > 0 && x.dir)) continue;
+      const key0 = x.name + (x.confirmed ? "1" : "0");
+      if (i - (lastSeen.get(key0) ?? -99) < 15) continue; lastSeen.set(key0, i);
+      const up = x.dir > 0, px = B[i].close, date = iso(B[i].time);
+      const period = date < TEST_FROM ? "train" : "test";
+      let out = "timeout", end = B[Math.min(i + HOLD, B.length - 1)].close, worst = 0;
+      for (let k = i + 1; k <= Math.min(i + HOLD, B.length - 1); k++) {
+        const adverse = ((up ? B[k].low : B[k].high) / px - 1) * (up ? 100 : -100);   // negative = moved against the trade
+        if (adverse < worst) worst = adverse;
+        const hit = up ? B[k].high >= x.target : B[k].low <= x.target, stop = up ? B[k].low <= x.stop : B[k].high >= x.stop;
+        if (stop) { out = "loss"; break; } if (hit) { out = "win"; break; }
+      }
+      const ret = ((out === "win" ? x.target : out === "loss" ? x.stop : end) / px - 1) * (up ? 100 : -100);
+      const base = { name: x.name, bias: up ? "bull" : "bear", confirmed: !!x.confirmed, period };
+      const c = cell(x.name + "|" + base.bias + "|" + (x.confirmed ? "c" : "f") + "|" + period, base);
+      c.n++; c[out]++; c.rets.push(ret); if (worst < c.worst) c.worst = worst;
+      breakouts++;
+    }
+  }
+}
+const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const rows = [...cells.values()].filter((c) => c.n >= 10).map((c) => ({
+  name: c.name, bias: c.bias, confirmed: c.confirmed, period: c.period, n: c.n,
+  hitPct: +(c.win / c.n * 100).toFixed(1), lossPct: +(c.loss / c.n * 100).toFixed(1), timeoutPct: +(c.to / c.n * 100).toFixed(1),
+  medianRetPct: +med(c.rets).toFixed(2), worstAdversePct: +c.worst.toFixed(1),
+})).sort((a, b) => a.name.localeCompare(b.name) || a.bias.localeCompare(b.bias) || a.period.localeCompare(b.period));
+
+const out = {
+  at: new Date().toISOString().slice(0, 10), stocks: Math.min(STOCKS, loaded.length), step: STEP, hold: HOLD, testFrom: TEST_FROM,
+  breakouts, rows,
+  definitions: {
+    hitPct: "share of breakouts where the target was reached before the stop within the hold period",
+    lossPct: "share where the stop was reached first",
+    timeoutPct: "share where neither was reached within the hold period",
+    medianRetPct: "median return from the breakout price to the exit (target, stop or last close in the hold period), in the direction of the pattern",
+    worstAdversePct: "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade",
+  },
+  limits: [
+    "Survivorship bias: only stocks listed today are in the packed history.",
+    "Breakouts from the same stock overlap in time; counts overstate independent evidence.",
+    "Results are before costs, taxes and slippage.",
+    "Past results are not a forecast. A split by period is a check, not proof.",
+  ],
+};
+await writeFile(new URL("../public/pattern-evidence.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
+console.log("stocks:", out.stocks, "breakouts:", breakouts, "rows:", rows.length);

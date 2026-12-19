@@ -30,11 +30,38 @@ const files = [];
 for (const dir of (await readdir(PACKED)).sort()) for (const f of await readdir(join(PACKED, dir))) if (f.endsWith(".bin")) files.push(join(PACKED, dir, f));
 const bench = toSeries(await decodeHistory(await readFile(join(PACKED, "I", "IDX_NSEI.bin"))));
 
+// Survivorship: add the stocks that were later delisted (history/bhav_index.json marks them, and their daily bars are in packed/bhav).
+// Their raw closes are not adjusted for splits or bonus issues, so a stock is left out if the index flags a possible corporate action
+// or if any single day moves by more than 30%. Set SURVIVORSHIP=0 to run without them.
+const SURV = process.env.SURVIVORSHIP !== "0";
+const survivorship = { listed: 0, withData: 0, included: 0, excludedCorporateAction: 0, excludedBigMove: 0, noData: 0 };
+const delistedSeries = [];
+if (SURV) {
+  const idx = JSON.parse(await readFile(new URL("../history/bhav_index.json", import.meta.url), "utf8")).index || {};
+  for (const [sym, info] of Object.entries(idx)) {
+    if (!info || info.delisted !== true) continue;
+    survivorship.listed++;
+    const file = new URL("../packed/bhav/" + sym.charAt(0).toUpperCase() + "/" + sym + ".bin", import.meta.url).pathname;
+    let S;
+    try { S = toSeries(await decodeHistory(await readFile(file))); survivorship.withData++; } catch { survivorship.noData++; continue; }
+    if ((info.possibleCorporateAction || []).length) { survivorship.excludedCorporateAction++; continue; }
+    let bigMove = false;
+    for (let k = 1; k < S.c.length && !bigMove; k++) if (Math.abs(S.c[k] / S.c[k - 1] - 1) > 0.3) bigMove = true;
+    if (bigMove) { survivorship.excludedBigMove++; continue; }
+    delistedSeries.push({ sym, S });
+  }
+}
+survivorship.included = delistedSeries.length;
+
 const series = [], failed = [];
 const picked = files.filter((_, i) => i % every === 0 && basename(_, ".bin") !== "IDX_NSEI");
 for (const f of picked) {
   const sym = basename(f, ".bin");
   try { series.push(studySeries(sym, toSeries(await decodeHistory(await readFile(f))), bench)); }
+  catch (e) { failed.push({ sym, why: String(e.message || e).slice(0, 80) }); }
+}
+for (const { sym, S } of delistedSeries) {
+  try { series.push(studySeries(sym, S, bench)); }
   catch (e) { failed.push({ sym, why: String(e.message || e).slice(0, 80) }); }
 }
 const study = runStudy(series, { failed });
@@ -63,7 +90,7 @@ const checks = { train: gap(sT), test: gap(sE) };
 const years = [...new Set(rows.map((x) => yearOf(x.d)))].sort();
 const byYear = years.map((y) => {
   const s = summarise(rows.filter((x) => yearOf(x.d) === y));
-  const pick = (k) => ({ n: s.verdicts[k].n, win: +(s.verdicts[k].win ?? NaN).toFixed(1), median: +(s.verdicts[k].median ?? NaN).toFixed(1) });
+  const pick = (k) => ({ n: s.verdicts[k].n, win: +(s.verdicts[k].win ?? NaN).toFixed(1), median: +(s.verdicts[k].median ?? NaN).toFixed(1), worstDD: +(s.verdicts[k].worstDD ?? NaN).toFixed(1) });
   const g = gap(s);
   return { year: y, all: pick("all"), block: pick("block"), pass: pick("pass"), caution: pick("caution"), blockGap: g.blockGap, blockWorse: g.blockWorse };
 });
@@ -76,7 +103,7 @@ const verdict = tr && te
   : te && !tr
     ? "Blocked buys were worse by at least " + MATERIAL + " point only in the test period. Not confirmed in the training period, so this is not a reliable pattern yet."
     : tr && !te
-      ? "Blocked buys were worse in the training period, but not by at least " + MATERIAL + " point in the test period. The earlier gap did not hold."
+      ? "Blocked buys were worse in the training period (by " + checks.train.blockGap + " points), but in the test period the gap was " + (checks.test.blockGap == null ? "not measurable" : checks.test.blockGap + " points") + ", below the " + MATERIAL + "-point threshold."
       : "No material gap: blocked buys were not worse than buying on any day by at least " + MATERIAL + " point in either period. The history check did not show a reliable out-of-sample edge.";
 const passVerdict = !checks.train.enoughPass || !checks.test.enoughPass
   ? "The Pass group has too few samples in at least one period (under " + MIN_N + "), so the Pass tier cannot be judged yet."
@@ -88,6 +115,7 @@ const out = {
   at: new Date().toISOString().slice(0, 10),
   source: "packed price history in this repository (offline run, no internet)",
   stocks: series.filter((s) => !s.skipped).length,
+  survivorship: SURV ? survivorship : null,
   sampleEvery: every,
   period: { from: rows.length ? rows.map((x) => x.d).sort()[0] : null, to: rows.length ? rows.map((x) => x.d).sort().at(-1) : null },
   testFrom: TEST_FROM,
@@ -107,7 +135,8 @@ const out = {
     win: "share of samples whose 3-month price return was above zero",
     median: "median 3-month price return",
     avg: "average 3-month price return",
-    worst: "worst single 3-month price return (not a drawdown)",
+    worst: "worst single 3-month price return",
+    worstDD: "worst drawdown inside the 3-month holding period: the lowest close against the buy price",
     vsNifty: "median 3-month return minus the Nifty 50 price index over the same dates",
   },
   limits: [

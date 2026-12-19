@@ -119,7 +119,9 @@ export function studySeries(sym, S, bench, { step = 21, horizon = 63, start = 30
     let ex = null;
     if (bm) { const x = bm(iso(S.t[buy])), y = bm(iso(S.t[sell])); if (x && y) ex = r - pct(y, x); }
     const stale = longestFlat(S.c, i - LOOKBACK, sell) >= FLAT_RUN;
-    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale, illiquid: zeroShare(i) > ILLIQUID_SHARE });
+    let low = 0;                                       // worst drawdown inside the holding period: lowest close against the buy price, %
+    for (let k = buy; k <= sell; k++) { const dd = pct(S.c[k], S.c[buy]); if (dd < low) low = dd; }
+    rows.push({ sym, d: iso(S.t[i]), v: a.verdict.verdict, r, ex, stale, illiquid: zeroShare(i) > ILLIQUID_SHARE, dd: low });
   }
   return { sym, rows, skipped: null, runs, days: S.c.length };
 }
@@ -133,6 +135,8 @@ const stat = (list) => {
     median: med(r),
     avg: r.reduce((t, x) => t + x, 0) / r.length,
     worst: minOf(r),
+    worstDD: minOf(list.map((x) => x.dd).filter((x) => x != null)),
+    avgDD: list.some((x) => x.dd != null) ? list.reduce((t, x) => t + (x.dd || 0), 0) / list.length : null,
     vsNifty: ex.length ? med(ex) : null,
   };
 };
