@@ -106,7 +106,7 @@
    const L=(M&&M.L)||[];
    if(!L.length)add("Consistency","Holdings and actions","INFO","no holdings on this phone");
    else{
-    btn_(doc,"Risk");await wait(300);
+    btn_(doc,"Overview");await wait(300);
     const rc=doc.getElementById("researchcard");
     const MX={"TOP UP":"add","REDUCE":"trim","EXIT":"exit","HOLD":"hold"};
     if(!rc){add("Consistency","Today actions match the research table","WARN","research card not on this page, so nothing was compared");}

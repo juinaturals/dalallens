@@ -79,7 +79,7 @@ function page(){
  return`<div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">News impact on your holdings</h3><button class="btn" onclick="ND_refresh()" ${ND.busy?"disabled":""}>${ND.busy?"Scanning…":"Scan now"}</button></div>
  <p class="d">${ND.okAt&&typeof DLLabel!=="undefined"?"Headlines: "+DLLabel.label({source:"news",at:ND.okAt})+". ":(ND.okAt?"Headlines were last loaded "+age(ND.okAt)+". ":"Not scanned yet. ")}Rescans every 20 minutes while this page is open. The lean comes from headline wording and sector links (for example crude up hurts paints and airlines). It is not a price forecast. Educational only, not investment advice.</p></div>
  ${errBlock()}${hold}<div class="card"><h3>Market and global headlines</h3><div class="row" style="margin-bottom:6px">${["All","India","Global"].map(f=>chip(f,ND.f===f)).join("")}</div>${mk||'<p class="d">Loading…</p>'}</div>`}
-window.DLNews={norm,dedupe,confidence,refresh,page};
+window.DLNews={get:()=>ND,norm,dedupe,confidence,refresh,page};
 const r0=render;render=function(){if(tab==="News Impact"){nav();$("app").innerHTML=page();if(!ND.at&&!ND.busy)refresh();return}r0()};
 setTimeout(()=>{if(typeof H!=="undefined"&&H.length&&!ND.at)refresh()},5000);
 setInterval(()=>{if(document.visibilityState==="visible")refresh()},20*60*1000);
