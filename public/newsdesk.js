@@ -12,6 +12,7 @@ rates:[[/real|auto|nbfc|housing|financ/i,-1,"higher borrowing costs"],[/bank/i,0
 rupee:[[/it|software|pharma|health/i,1,"export earnings gain from a weaker rupee"]],trade:[[/it|pharma|metal|textile|auto/i,-1,"export demand or margins at risk"]],
 war:[[/energy|oil|defen/i,1,"supply risk or defence demand"],[/./,-0.5,"risk-off mood in markets"]]};
 const ND={at:0,busy:false,hold:[],mkt:[],f:"All"};
+window.DLNews={get:()=>ND};
 const SEEN=new Set();let UN=null;
 // Headline helpers: the same story from several outlets counts once; confidence depends on how many distinct headlines agree.
 const norm=t=>String(t||"").toLowerCase().replace(/&amp;/g,"&").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();

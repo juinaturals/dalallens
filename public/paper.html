@@ -37,9 +37,10 @@ p.n{padding:0 12px;color:var(--m);font-size:12px}
  <div class="w m" id="est"></div><div class="w" id="err" style="color:var(--r)"></div>
  <button class="w" id="cx">Cancel</button><button class="w on" id="go">Place order</button>
 </div></div><div id="toast" role="status"></div>
+<script src="sync.js"></script>
 <script src="paper2.js"></script>
 <script>
-const $=i=>document.getElementById(i),A=DLP2.load(),Q={},TAB=["Positions","Holdings","Orders","Trades","Funds"];
+const $=i=>document.getElementById(i),A=DLP2.load(),Q={},TAB=["Positions","Holdings","Orders","Trades","Analytics","Funds"],TAGS=["Breakout","Pattern","Trend","Reversal","News","Impulse","Other"];
 let tab="Positions",sd="BUY",tsym="";
 const inr=(n,d=0)=>"₹"+(+n).toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d}),cl=n=>n>0?"up":n<0?"dn":"",sg=(n,d=0)=>`<span class="${cl(n)}">${n>0?"+":""}${inr(n,d)}</span>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -56,13 +57,28 @@ function view(){
    :'<p class="m">No positions today. Tap New order to place one.</p>')+(open.length?`<p><button id="xa">Exit all positions</button></p>`:"")+`<p class="n">Intraday positions square off at 3:20 pm IST while this page or a chart is open. Open positions from a previous day are closed at the next price.</p>`}
  if(tab==="Holdings")h=(S.hold.length?table(["Instrument","Qty","Avg","LTP","P&amp;L","Day",""],S.hold.map(x=>[`<b>${esc(x.s)}</b>`,x.q,x.avg.toFixed(2),x.ltp.toFixed(2),sg(x.pnl)+`<br><span class="${cl(x.pct)}">${x.pct.toFixed(1)}%</span>`,sg(x.day),`<button data-hs="${esc(x.s)}">Sell</button> <button data-a="${esc(x.s)}" data-c="1">Add</button>`]))+`<p class="m" style="padding:0 6px">Invested ${inr(S.inv)} · Current ${inr(S.cur)} · P&amp;L ${sg(S.holdPnl)}</p>`:'<p class="m">No holdings. Delivery (CNC) buys appear here.</p>');
  if(tab==="Orders")h=A.orders.length?table(["Time","Type","Instrument","Qty","Price","Status",""],A.orders.slice(0,100).map(o=>[tm(o.t),`<span class="${o.side==="BUY"?"up":"dn"}">${o.side}</span> ${o.prod}`,esc(o.s),o.q,o.avg?o.avg.toFixed(2):(o.price||o.trigger||"MKT"),o.status+(o.note?`<br><span class="m">${esc(o.note)}</span>`:""),o.status==="OPEN"?`<button data-cx="${o.id}">Cancel</button>`:""])):'<p class="m">No orders yet.</p>';
- if(tab==="Trades")h=A.trades.length?table(["Date","Instrument","Side","Qty","Price","P&amp;L","Charges"],A.trades.slice(0,150).map(t=>[dt(t.t)+" "+tm(t.t),esc(t.s),`<span class="${t.side==="BUY"?"up":"dn"}">${t.side}</span> ${t.prod}`,t.q,t.price.toFixed(2),t.pl?sg(t.pl,2):"–",t.charges.toFixed(2)])):'<p class="m">No trades yet.</p>';
+ if(tab==="Trades")h=A.trades.length?table(["Date","Instrument","Side","Qty","Price","P&amp;L","Charges","Why this trade"],A.trades.slice(0,150).map(t=>[dt(t.t)+" "+tm(t.t),esc(t.s),`<span class="${t.side==="BUY"?"up":"dn"}">${t.side}</span> ${t.prod}`,t.q,t.price.toFixed(2),t.pl?sg(t.pl,2):"–",t.charges.toFixed(2),t.pl?`<select data-tg="${t.id}" aria-label="Reason"><option value="">Tag</option>${TAGS.map(g=>`<option${t.tag===g?" selected":""}>${g}</option>`).join("")}</select> <button data-nt="${t.id}">📝</button>${t.note?`<br><span class="m">${esc(t.note)}</span>`:""}`:""])):'<p class="m">No trades yet.</p>';
+ if(tab==="Analytics")h=analytics();
  if(tab==="Funds")h=table(["",""],[["Opening balance",inr(A.start)],["Cash",inr(A.cash,2)],["Used margin",inr(S.used,2)],["Available margin",inr(S.avail,2)],["Realised P&amp;L",sg(A.realised,2)],["Unrealised P&amp;L (intraday)",sg(S.un,2)],["Charges paid",inr(A.charges,2)],["Holdings value",inr(S.cur)],["Equity",inr(S.equity,2)]])+
   `<p class="n">Charges follow Zerodha's published rates (brokerage, STT, exchange fee, SEBI fee, stamp duty, GST) and are estimates. Intraday margin is fixed at 5 times; real margins vary by stock. Orders fill at the last price shown with no slippage, and prices can be delayed.</p><p style="padding:0 10px"><button id="rs">Reset account</button></p>`;
  $("v").innerHTML=h;
 }
+function analytics(){
+ const cl=A.trades.filter(t=>t.pl).slice().reverse().map(t=>({...t,net:t.pl-t.charges}));
+ if(!cl.length)return'<p class="m">Close a few trades and your statistics appear here: equity curve, win rate, profit factor and results by reason.</p>';
+ const W=cl.filter(t=>t.net>0),Lo=cl.filter(t=>t.net<=0),sum=a=>a.reduce((s,t)=>s+t.net,0),gw=sum(W),gl=-sum(Lo);
+ let c=0,pk=0,dd=0;const pts=cl.map(t=>(c+=t.net,pk=Math.max(pk,c),dd=Math.max(dd,pk-c),c)),mn=Math.min(0,...pts),mx=Math.max(0,...pts),sp=mx-mn||1;
+ const X=i=>8+i*(284/Math.max(1,pts.length-1)),Y=v=>112-(v-mn)/sp*104;
+ const svg=`<svg viewBox="0 0 300 120" width="100%" role="img" aria-label="Equity curve of closed trades"><line x1="8" x2="292" y1="${Y(0)}" y2="${Y(0)}" stroke="#34434a" stroke-dasharray="3"/><polyline fill="none" stroke="${c>=0?"#2fbf71":"#ef5350"}" stroke-width="2" points="${pts.map((v,i)=>X(i)+","+Y(v)).join(" ")}"/></svg>`;
+ const row=(k,v)=>[k,v],tg={};cl.forEach(t=>{const k=t.tag||"No tag";(tg[k]=tg[k]||[]).push(t)});
+ return`<div class="m" style="padding:0 6px">Equity curve of closed trades (after charges)</div>${svg}`+table(["",""],[row("Closed trades",cl.length),row("Win rate",(100*W.length/cl.length).toFixed(0)+"%"),row("Average win",sg(W.length?gw/W.length:0)),row("Average loss",sg(Lo.length?-gl/Lo.length:0)),
+  row("Profit factor",gl?(gw/gl).toFixed(2):"no losses yet"),row("Expectancy per trade",sg(sum(cl)/cl.length)),row("Best trade",sg(Math.max(...cl.map(t=>t.net)))),row("Worst trade",sg(Math.min(...cl.map(t=>t.net)))),row("Largest drop from a peak",inr(dd)),row("Net result",sg(sum(cl)))])+
+  `<p class="m" style="padding:0 6px">Results by reason (tag trades in the Trades tab)</p>`+table(["Reason","Trades","Win rate","Net"],Object.entries(tg).map(([k,a])=>[esc(k),a.length,(100*a.filter(t=>t.net>0).length/a.length).toFixed(0)+"%",sg(sum(a))]))+
+  `<p class="n">Charges on opening trades are included in your Funds and Total P&amp;L but not in this table, which counts closed trades only. Small samples say little. Treat these as habits to review, not predictions.</p>`}
+$("v").onchange=e=>{const s=e.target.closest("[data-tg]");if(s){const t=A.trades.find(x=>x.id===+s.dataset.tg);if(t){t.tag=s.value;save();view()}}};
 $("tabs").onclick=e=>{const b=e.target.closest("[data-t]");if(b){tab=b.dataset.t;view()}};
 $("v").onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.nt){const t=A.trades.find(x=>x.id===+d.nt);if(t){const n=prompt("Why did you take this trade, and what did you learn?",t.note||"");if(n!==null){t.note=n;save();view()}}return}
  if(d.x){const ltp=Q[d.x]?.price;if(!(ltp>0))return toast("No price yet. Try again in a moment.");DLP2.exitPos(A,d.x,ltp,"Exit");save();toast("Position closed");view()}
  else if(d.a)ticket(d.a,"BUY",d.c?"CNC":"MIS");else if(d.hs)ticket(d.hs,"SELL","CNC");
  else if(d.cx){DLP2.cancel(A,+d.cx);save();view()}

@@ -115,6 +115,17 @@
   const COL = { up: "#16a34a", dn: "#dc2626", sma20: "#3b82f6", sma50: "#e0a847", sma200: "#a855f7", ema21: "#06b6d4", bb: "#8b8f98", rsi: "#3b82f6", macd: "#3b82f6", sig: "#e0a847" };
 
   // bars: {t,o,h,l,c,v} daily. opts: {tf, tfChips, lines:[{price,title,color,style}], markers:[{time:unix,pos:'above'|'below',text,up}], overlays, height}
+  // Opens the full chart (drawing rail, toolbox, pattern scanner, paper trading) over the dashboard. The back arrow returns here.
+  function openPro(sym) {
+    const o = document.createElement("div");
+    o.style.cssText = "position:fixed;inset:0;z-index:90;background:#0d1218";
+    o.innerHTML = '<iframe title="Pro chart" style="border:0;width:100%;height:100%" src="chart.html?embed=1&s=' + encodeURIComponent(sym) + '"></iframe>';
+    const close = () => { o.remove(); removeEventListener("message", on); document.body.style.overflow = ""; };
+    const on = (e) => { if (e.data === "dl-close") close(); };
+    addEventListener("message", on);
+    document.body.style.overflow = "hidden";
+    document.body.appendChild(o);
+  }
   async function mount(el, bars, opts = {}) {
     if (!el || !bars || !bars.c || !bars.c.length) return null;
     const LW = await loadLib();
@@ -265,7 +276,7 @@
       }
       const items = [["sma20", "SMA 20"], ["sma50", "SMA 50"], ["sma200", "SMA 200"], ["ema21", "EMA 21"], ["bb", "Bollinger"], ["vol", "Volume"], ["rsi", "RSI"], ["macd", "MACD"]];
       if (!opts.symbol) items.forEach(([k, n]) => chip(!!state.overlays[k], n, () => { state.overlays[k] = !state.overlays[k]; remember(); build(); toolbar(); }));
-      if (opts.symbol) chip(false, "⤢ Full screen", () => window.open("chart.html?s=" + encodeURIComponent(typeof opts.symbol === "object" ? opts.symbol.s : opts.symbol), "_blank"));
+      if (opts.symbol) chip(false, "⤢ Pro chart", () => openPro(typeof opts.symbol === "object" ? opts.symbol.s : opts.symbol));
       if (layoutKey) chip(false, "Reset layout", () => {
         layouts.reset(layoutKey);
         state.tf = opts.tf || "D";
@@ -298,6 +309,6 @@
     }
   };
 
-  window.DLChart = { mount, aggregate, sma, ema, bollinger, rsi, macd, dayStr, layouts };
+  window.DLChart = { openPro, mount, aggregate, sma, ema, bollinger, rsi, macd, dayStr, layouts };
   if (typeof module !== "undefined") module.exports = window.DLChart;
 })();

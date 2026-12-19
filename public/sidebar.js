@@ -1,8 +1,8 @@
 // Left sidebar: icon rail that expands into layered groups. Replaces the bottom bar and floating buttons.
 (function(){
 const T=(t,i)=>({t,i}),L=(u,n,i)=>({u,n,i});
-const G=[["Home",[T("Pulse","📊"),L("backup.html","Backup and restore","💾")]],
-["Portfolio",[T("Portfolio","💼"),T("My Analysis","🧠"),T("Alerts","🔔"),T("Builder","🏗️")]],
+const G=[["Home",[T("Pulse","📊"),T("Daily Brief","☀️"),L("backup.html","Backup and restore","💾")]],
+["Portfolio",[T("Portfolio","💼"),T("My Analysis","🧠"),T("Plan","🧭"),T("Alerts","🔔"),T("Builder","🏗️")]],
 ["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️")]],
 ["News",[T("News","📰"),T("News Impact","🛰️")]],
 ["Charts and trading",[T("Charts","🕯️"),L("chart.html","Chart any stock","📉"),L("paper.html","Paper trading terminal","🎮"),L("patternreview.html","Pattern review","✅"),L("patterns.html","Pattern scanner","🔍"),L("risk.html","Portfolio risk","🛡️")]]];

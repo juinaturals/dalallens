@@ -10,21 +10,24 @@ button.on{background:var(--a);border-color:var(--a)}#go{background:var(--a)}.row
 li{list-style:none;margin:3px 0}ul{padding:0}
 </style>
 <h2 style="margin:4px 0">Pattern review</h2>
-<div class="row"><select id="u" aria-label="Stocks"><option value="hold">My holdings</option><option value="watch">My watchlist</option><option value="act">Most traded 100</option><option value="top">Best performers 100</option><option value="low">Weakest performers 100</option></select>
+<div class="row"><select id="u" aria-label="Stocks"><option value="daily">All NSE stocks (daily scan)</option><option value="hold">My holdings</option><option value="watch">My watchlist</option><option value="act">Most traded 100</option><option value="top">Best performers 100</option><option value="low">Weakest performers 100</option></select>
 <select id="tf" aria-label="Timeframe"><option value="1d">Daily</option><option value="1wk">Weekly</option><option value="1mo">Monthly</option></select>
 <button id="go">Scan now</button></div>
 <div class="row" id="f"></div>
 <p class="k" id="st">Choose stocks and scan. Each match is a pattern present on the latest candle.</p>
-<div id="rv" hidden><div id="ch"></div><h3 id="nm" style="margin:6px 0"></h3><ul id="ck"></ul><textarea id="nt" placeholder="Your review notes" aria-label="Notes"></textarea>
+<div id="rv" hidden><div id="ch"></div><h3 id="nm" style="margin:6px 0"></h3><p class="k" id="hs" style="margin:0 0 4px"></p><ul id="ck"></ul><textarea id="nt" placeholder="Your review notes" aria-label="Notes"></textarea>
 <div class="row"><button data-v="good">✓ Looks good</button><button data-v="watch">👁 Watch</button><button data-v="reject">✕ Reject</button><button id="nx">Next ▶</button><a class="b" id="full" target="_blank">Full chart</a><a class="b" id="pt" target="_blank">Paper trade</a></div></div>
 <div id="list"></div>
 <p class="k">A study list from past prices and fixed rules. Not advice to buy or sell; patterns often fail.</p>
+<script src="sync.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="patterns.js"></script><script src="detect.js"></script>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const jl=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-let rows=[],cur=-1,chart,F={bias:"all",kind:"all",un:false},PR=jl("dl_prev",{});
+let ST={},rows=[],cur=-1,chart,F={bias:"all",kind:"all",un:false},PR=jl("dl_prev",{});
+fetch("pattern-stats.json").then(r=>r.json()).then(j=>{j.rows.forEach(x=>ST[x.n+"|"+(x.d>0?"bull":"bear")+"|"+(x.c?"c":"f")]=x);list()}).catch(()=>{});
+const hist=o=>{const x=o.kind==="chart"&&ST[o.name+"|"+o.bias+"|"+(o.confirmed?"c":"f")];return x?`In past prices (${x.count} cases): target first ${x.win}%, stop first ${x.loss}%, neither in 30 days ${x.to}%. Average move ${x.ret>0?"+":""}${x.ret}%.`:""};
 const f=n=>n==null?"–":(+n).toFixed(1),BULLC=/hammer|morning|piercing|soldiers|bullish|bull/i,BEARC=/shooting|evening|crows|dark cloud|bearish|bear/i;
 const FIL=[["bias","all","All"],["bias","bull","Bullish"],["bias","bear","Bearish"],["bias","wait","Waiting"],["kind","chart","Chart patterns"],["kind","candle","Candles"],["un",true,"Unreviewed only"]];
 function chips(){$("f").innerHTML=FIL.map(([k,v,t])=>`<button data-k="${k}" data-v="${v}" class="${F[k]===v||(k==="kind"&&v==="chart"&&0)?"on":""}">${t}</button>`).join("")}
@@ -35,11 +38,25 @@ const syms=a=>(a||[]).map(x=>typeof x==="string"?x:x.s||x.symbol).filter(Boolean
 async function pool(u){
  if(u==="hold")return syms(jl("dl_holds",[]));if(u==="watch")return syms(jl("dl_watch",[]));
  const t=(await table()).filter(o=>o.r1m!=null);t.sort((a,b)=>u==="act"?b.tov-a.tov:u==="low"?a.r1m-b.r1m:b.r1m-a.r1m);return t.slice(0,100).map(o=>o.s)}
-function check(r,x,B){const px=B.at(-1).close,v=B.slice(-21,-1).reduce((s,b)=>s+(b.volume||0),0)/20,bull=x.bias==="bull";
+function check(r,x,B){const px=B?B.at(-1).close:x.price,bull=x.bias==="bull",v=B?B.slice(-21,-1).reduce((s,b)=>s+(b.volume||0),0)/20:0;
+ const vol=B?(v>0?B.at(-1).volume>=1.2*v:null):(x.vr!=null?x.vr>=1.2:null);
  const rr=x.target!=null&&x.stop!=null?Math.abs(x.target-px)/(Math.abs(px-x.stop)||1e9):null;
- return[["Trend agrees with the pattern",x.bias==="wait"?null:bull?/up/i.test(r.trend):/down/i.test(r.trend)],["Latest volume is at least 1.2 times its 20-bar average",v>0?B.at(-1).volume>=1.2*v:null],
+ return[["Trend agrees with the pattern",x.bias==="wait"?null:bull?/up/i.test(r.trend):/down/i.test(r.trend)],["Latest volume is at least 1.2 times its 20-bar average",vol],
  ["Reward is at least 1.5 times the risk"+(rr?` (now ${rr.toFixed(1)})`:""),rr==null?null:rr>=1.5],["Price is within 5% of the trigger",x.trigger?Math.abs(x.trigger-px)/px<=.05:null],["Pattern has already broken its trigger",!!x.confirmed]]}
+const CB=n=>BULLC.test(n)?"bull":BEARC.test(n)?"bear":"wait";
+// Daily scan: results were computed overnight for every stock, so this loads instantly. Bars load only when you open one.
+async function daily(){
+ $("go").disabled=true;rows=[];cur=-1;$("rv").hidden=true;
+ try{const j=await(await fetch("patterns-daily.json",{cache:"no-cache"})).json();
+  for(const s of j.rows){const r={trend:s.tr||""},base={s:s.s,nm:s.n,B:null,r,price:s.px,vr:s.vr};
+   s.l.forEach(x=>{const o={...base,name:x.n,kind:"chart",bias:x.d>0?"bull":x.d<0?"bear":"wait",trigger:x.tr,target:x.tg,stop:x.st,confirmed:x.c};o.ck=check(r,o,null);rows.push(o)});
+   s.c.forEach(n=>{const o={...base,name:n,kind:"candle",bias:CB(n)};o.ck=check(r,o,null);rows.push(o)})}
+  const d=new Date(j.asof*1000).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+  $("st").textContent=`${rows.length} matches in ${j.rows.length} of ${j.scanned} stocks. Based on closes up to ${d}${j.stale?" (this is old, the daily update may have stopped)":""}. Best-scoring checklist first.`;
+ }catch(e){$("st").textContent="The daily scan file could not be loaded. It is created by the daily data update."}
+ $("go").disabled=false;list()}
 async function scan(){
+ if($("u").value==="daily")return daily();
  $("go").disabled=true;rows=[];cur=-1;$("list").innerHTML="";$("rv").hidden=true;
  try{const S=await pool($("u").value);if(!S.length){$("st").textContent="No stocks in that list yet. Add some in the portal first.";return}
   let n=0,bad=0;const q=[...S];
@@ -54,11 +71,12 @@ async function scan(){
 const score=o=>o.ck.filter(c=>c[1]).length;
 function vis(){return rows.filter(o=>(F.bias==="all"||o.bias===F.bias)&&(F.kind==="all"||o.kind===F.kind)&&!(F.un&&PR[o.s])).sort((a,b)=>score(b)-score(a)||b.confirmed-a.confirmed)}
 function list(){const v=vis();window.V=v;
- $("list").innerHTML=v.map((o,i)=>{const p=PR[o.s];return`<div class="card${i===cur?" sel":""}" data-i="${i}"><b>${esc(o.s)}</b> ₹${f(o.price)} <span class="${o.bias==="bull"?"up":o.bias==="bear"?"dn":""}">${o.bias==="bull"?"Bullish":o.bias==="bear"?"Bearish":"Waiting"}</span>
- ${p?`<span class="pill">${{good:"✓ good",watch:"👁 watch",reject:"✕ rejected"}[p.v]}</span>`:""}<br><span class="k">${esc(o.name)} · ${o.kind==="chart"?(o.confirmed?"confirmed":"forming"):"candle"} · checks ${score(o)}/5${o.target?` · target ₹${f(o.target)} · fails ₹${f(o.stop)}`:""}</span></div>`}).join("")||'<p class="k">No matches for these filters.</p>'}
+ $("list").innerHTML=v.slice(0,300).map((o,i)=>{const p=PR[o.s];return`<div class="card${i===cur?" sel":""}" data-i="${i}"><b>${esc(o.s)}</b> ₹${f(o.price)}${o.nm?` <span class="k">${esc(o.nm)}</span>`:""} <span class="${o.bias==="bull"?"up":o.bias==="bear"?"dn":""}">${o.bias==="bull"?"Bullish":o.bias==="bear"?"Bearish":"Waiting"}</span>
+ ${p?`<span class="pill">${{good:"✓ good",watch:"👁 watch",reject:"✕ rejected"}[p.v]}</span>`:""}<br><span class="k">${esc(o.name)} · ${o.kind==="chart"?(o.confirmed?"confirmed":"forming"):"candle"} · checks ${score(o)}/5${hist(o)?` · past win ${ST[o.name+"|"+o.bias+"|"+(o.confirmed?"c":"f")].win}%`:""}${o.target?` · target ₹${f(o.target)} · fails ₹${f(o.stop)}`:""}</span></div>`}).join("")||'<p class="k">No matches for these filters.</p>'}
 $("list").onclick=e=>{const c=e.target.closest("[data-i]");if(c)open(+c.dataset.i)};
-function open(i){const o=V[i];if(!o)return;cur=i;list();$("rv").hidden=false;$("nm").textContent=`${o.s}: ${o.name}`;
- $("ck").innerHTML=o.ck.map(([t,ok])=>`<li>${ok==null?"➖":ok?"✅":"❌"} ${esc(t)}</li>`).join("");$("nt").value=(PR[o.s]||{}).n||"";
+async function open(i){const o=V[i];if(!o)return;cur=i;list();
+ if(!o.B){$("rv").hidden=false;$("nm").textContent="Loading "+o.s+"...";try{const j=await(await fetch(`/api/candles?s=${encodeURIComponent(o.s)}&i=${$("tf").value}`)).json();o.B=j.bars;o.price=o.B.at(-1).close;o.ck=check(o.r,o,o.B)}catch(e){$("nm").textContent="Could not load "+o.s;return}}$("rv").hidden=false;$("nm").textContent=`${o.s}: ${o.name}`;
+ $("hs").textContent=hist(o)||"No past-price statistics for this pattern yet.";$("ck").innerHTML=o.ck.map(([t,ok])=>`<li>${ok==null?"➖":ok?"✅":"❌"} ${esc(t)}</li>`).join("");$("nt").value=(PR[o.s]||{}).n||"";
  $("full").href="chart.html?s="+encodeURIComponent(o.s);const stp=o.bias==="bull"&&o.stop?`&sl=${(+o.stop).toFixed(2)}`:"";$("pt").href="paper.html?s="+encodeURIComponent(o.s)+(o.bias==="bear"?"&side=SELL":"")+stp;
  chart?.remove();chart=LightweightCharts.createChart($("ch"),{autoSize:true,layout:{background:{color:"#10161d"},textColor:"#9fb0c2"},grid:{vertLines:{visible:false},horzLines:{color:"#1d2833"}}});
  const m=chart.addCandlestickSeries(),B=o.B,from=Math.max(0,B.length-140);m.setData(B.slice(from).map(b=>({time:b.time,open:b.open,high:b.high,low:b.low,close:b.close})));
@@ -70,5 +88,5 @@ $("rv").onclick=e=>{const b=e.target.closest("[data-v]"),o=V[cur];if(!o)return;
  if(b){PR[o.s]={v:b.dataset.v,n:$("nt").value,p:o.name,t:Date.now()};localStorage.setItem("dl_prev",JSON.stringify(PR));list();return}
  if(e.target.id==="nx"){const k=V.findIndex((x,i)=>i>cur&&!PR[x.s]);open(k>=0?k:Math.min(cur+1,V.length-1))}};
 $("nt").onchange=()=>{const o=V[cur];if(o&&PR[o.s]){PR[o.s].n=$("nt").value;localStorage.setItem("dl_prev",JSON.stringify(PR))}};
-$("go").onclick=scan;chips();
+$("go").onclick=scan;chips();if($("u").value==="daily")scan();
 </script></html>

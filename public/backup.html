@@ -2,10 +2,17 @@
 <style>body{margin:0 auto;max-width:600px;padding:16px;background:#10161d;color:#dbe4ee;font:15px system-ui,sans-serif}button,a.b,input{font:inherit;color:inherit;background:#1b2530;border:1px solid #33414f;border-radius:8px;padding:10px 14px;text-decoration:none;display:inline-block;margin:4px 0}.p{background:#2563eb;border-color:#2563eb}.k{color:#93a4b8;font-size:13px}</style>
 <a class="b" href="./">← Back</a><h2>Backup and restore</h2>
 <p class="k">Your holdings, watchlist, alerts, drawings, notes, paper trades and settings live only in this browser. Save a backup file now and then, and restore it on a new phone or after clearing the browser.</p>
-<p id="n" class="k"></p><button class="p" id="ex">Download backup</button><br>
+<h3>Sync between devices</h3><p class="k">Keep holdings, drawings, notes and your practice account the same on your phone and computer. The code below is the only key to your data, so keep it private.</p>
+<p id="sy" class="k"></p><button class="p" id="son">Turn on sync</button> <button id="soff">Turn off</button><br>
+<label class="k">Already have a code from another device?<br><input id="sc" placeholder="Paste the code" autocapitalize="off"></label> <button id="sjoin">Use this code</button> <button id="snow">Sync now</button>
+<h3>Backup file</h3><p id="n" class="k"></p><button class="p" id="ex">Download backup</button><br>
 <label class="k">Restore from a backup file<br><input type="file" id="im" accept="application/json"></label><p id="m" role="status"></p>
+<script src="sync.js"></script>
 <script>
 const keys=()=>Object.keys(localStorage).filter(k=>/^dl_/.test(k)),$=i=>document.getElementById(i);
+function sy(){const s=DLSync.status();$("sy").innerHTML=s.on?"Sync is on. Your code:<br><b style='word-break:break-all;user-select:all'>"+s.code+"</b><br>"+(s.msg||""):"Sync is off."}
+$("son").onclick=async()=>{await DLSync.start();sy()};$("soff").onclick=()=>{DLSync.stop();sy()};$("snow").onclick=async()=>{await DLSync.sync();sy()};
+$("sjoin").onclick=async()=>{if(!(await DLSync.start($("sc").value)))alert("That code does not look right. It is 20 to 40 letters and digits.");sy()};sy();setTimeout(sy,3000);
 $("n").textContent=keys().length+" saved items on this device.";
 $("ex").onclick=()=>{const o={app:"dalallens",at:new Date().toISOString(),data:Object.fromEntries(keys().map(k=>[k,localStorage.getItem(k)]))},a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="dalallens-backup-"+o.at.slice(0,10)+".json";a.click();$("m").textContent="Backup downloaded."};

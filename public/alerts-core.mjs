@@ -104,3 +104,29 @@ export function digestMessage(pending, firedToday, dateText, site) {
   if (site) L.push("", site.replace(/\/$/, "") + "/");
   return L.join("\n");
 }
+
+// Morning brief for Telegram: patterns from the nightly scan on your holdings, and results dates in the next 7 days.
+// Returns "" when there is nothing to say, so no empty message is sent.
+export function briefMessage(o) {
+  const set = new Set((o.syms || []).map(String)), p = o.patterns || {}, rows0 = Array.isArray(p.rows) ? p.rows : [];
+  const f = (n) => (n == null ? "-" : +n >= 1000 ? String(Math.round(n)) : (+n).toFixed(2));
+  const rows = rows0.filter((r) => set.has(r.s)).map((r) => ({ ...r, conf: (r.l || []).filter((x) => x.c).length })).filter((r) => (r.l || []).length || (r.c || []).length)
+    .sort((a, b) => b.conf - a.conf).slice(0, 10);
+  const day = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const lim = new Date(new Date(o.todayISO + "T00:00:00Z").getTime() + 7 * 864e5).toISOString().slice(0, 10);
+  const cal = (o.calendar || []).filter((c) => set.has(c.s) && c.d >= o.todayISO && c.d <= lim).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 10);
+  if (!rows.length && !cal.length) return "";
+  const out = ["☀️ DalalLens morning brief, " + o.dateText];
+  if (rows.length) {
+    out.push("", "Patterns on your holdings:");
+    for (const r of rows) {
+      const l = (r.l || []).slice(0, 2).map((x) => `${x.n} (${x.d > 0 ? "bullish" : "bearish"}, ${x.c ? "broke trigger" : "forming"}; trigger ${f(x.tr)}, target ${f(x.tg)}, fails ${f(x.st)})`);
+      out.push(`• ${r.s} ₹${f(r.px)}: ` + (l.length ? l.join("; ") : "candles: " + (r.c || []).slice(0, 2).join(", ")));
+    }
+    const old = p.asof && (new Date(o.todayISO + "T00:00:00Z").getTime() / 1000 - p.asof) > 6 * 86400;
+    if (old) out.push("(Pattern scan is from " + new Date(p.asof * 1000).toISOString().slice(0, 10) + ", older than usual.)");
+  }
+  if (cal.length) { out.push("", "Results in the next 7 days:"); for (const c of cal) out.push(`• ${c.s}: ${day(c.d)}`); }
+  out.push("", "A reading aid, not investment advice." + (o.site ? " " + o.site : ""));
+  return out.join("\n").slice(0, 3900);
+}

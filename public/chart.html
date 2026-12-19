@@ -91,8 +91,12 @@ select{background:#16202a;border:1px solid #243140;border-radius:5px;padding:4px
 .ebar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 60px);z-index:60;display:flex;gap:8px;align-items:center;background:#16202a;border:1px solid #2a3a4b;border-radius:10px;padding:6px 10px}.ebar{flex-wrap:wrap;max-width:94vw;justify-content:center}.ebar i{width:20px;height:20px;border-radius:50%;border:2px solid #fff4;cursor:pointer}.ebar u{text-decoration:none;padding:2px 7px;border:1px solid #2a3a4b;border-radius:6px;cursor:pointer;font-size:12px}
 .ebar[hidden],.cfgp[hidden]{display:none}
 .cfgp{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:80;background:#16202a;border:1px solid #2a3a4b;border-radius:12px;padding:14px;width:min(340px,92vw);display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center}
+[hidden]{display:none!important}
+.rail{width:46px;align-items:stretch}.rail button{width:100%;height:auto;min-height:40px;flex-direction:column;gap:2px;font-size:15px;line-height:1;padding:4px 0}
+.rail button::after{content:attr(aria-label);font-size:8px;opacity:.75;font-weight:400}
 </style>
 <div id="grid"></div><datalist id="syms"></datalist><div id="toast" role="status" aria-live="polite"></div>
+<script src="sync.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="patterns.js"></script>
 <script src="history-codec.js"></script>
@@ -124,6 +128,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const fmt=n=>n==null?"–":Number(n).toFixed(2);
 const isIntraday=tf=>tf.endsWith("m")&&tf!=="1mo";
 const MAX=q.get("max")==="1";
+if(q.get("embed"))document.addEventListener("click",e=>{if(e.target.closest(".back")){e.preventDefault();parent.postMessage("dl-close","*")}});
 const registry=new Set();          // every visible panel, for synced time range and crosshair
 let syncBusy=false;
 
@@ -288,6 +293,7 @@ function panel(sym){
   if(!sl&&!tg&&!tr){toast("Type a stop-loss, target or Trail SL % first.");return}
   if((sl&&(long?sl>=px:sl<=px))||(tg&&(long?tg<=px:tg>=px))){toast(long?"For a long, stop-loss goes below the price and target above it.":"For a short, stop-loss goes above the price and target below it.");return}
   if(sl)p.sl=sl;if(tg)p.tg=tg;if(tr)p.trail=tr;keep(a);render();toast("Updated stop-loss and target for "+symNow)};
+ if(innerWidth<700){$("[data-ptbox]").hidden=true;$("[data-paper]").setAttribute("aria-pressed","false")}
  $("[data-paper]").onclick=e=>{const box=$("[data-ptbox]");box.hidden=!box.hidden;e.currentTarget.setAttribute("aria-pressed",!box.hidden);paintPaper()};
  const hideInfo=v=>{el.classList.toggle("noinfo",v);const b=$("[data-info]");b.textContent=v?"Show info":"Hide info";b.setAttribute("aria-pressed",v)};
  try{hideInfo(localStorage.getItem("dl_noinfo")==="1")}catch(e){}
