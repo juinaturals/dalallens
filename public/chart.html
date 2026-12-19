@@ -685,7 +685,7 @@ fetch("/universe.json").then(r=>r.json()).then(u=>{const dl=document.getElementB
 async function sendServer(a){
  try{const r=await fetch("/api/alerts",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({client:CL.getClientId(localStorage),sym:a.sym,op:a.op,value:a.value})});
   if(r.status===503)toast("Alert kept in this browser. Server alerts are not switched on yet.");
-  else if(r.ok)toast("Alert also saved on the server: it can notify you when this page is closed.");
+  else if(r.ok){const j=await r.json().catch(()=>({}));toast(j.note?("Saved on the server. "+j.note):"Alert also saved on the server: it can notify you when this page is closed.")}
   else{const j=await r.json().catch(()=>({}));toast(j.error||"Could not save the alert on the server.")}
  }catch(e){toast("Alert kept in this browser (no connection to the server).")}
 }
