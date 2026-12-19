@@ -28,6 +28,16 @@ def load(path):
     return json.loads(Path(path).read_text(encoding="utf-8"), parse_constant=_reject)
 
 
+def expected(all_path="public/all.json", progress_path="history/progress.json"):
+    """Stocks that can be scored: listed stocks minus the ones history-fetch found no data for."""
+    listed = [r[0] for r in json.loads(Path(all_path).read_text(encoding="utf-8")) if r]
+    try:
+        nodata = set(json.loads(Path(progress_path).read_text(encoding="utf-8")).get("nodata") or [])
+    except Exception:
+        nodata = set()
+    return sum(1 for sym in listed if sym not in nodata)
+
+
 def validate(new, previous=None, universe_count=None):
     problems = []
     stocks = new.get("stocks") if isinstance(new, dict) else None
@@ -67,7 +77,7 @@ def main(argv=None):
             prev = load(argv[1])
         except Exception:
             prev = None
-    universe = int(argv[2]) if len(argv) > 2 else None
+    universe = int(argv[2]) if len(argv) > 2 else expected()
     problems = validate(new, prev, universe)
     if problems:
         print("NOT publishing: " + "; ".join(problems))

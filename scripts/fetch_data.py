@@ -204,7 +204,10 @@ def main():
             failed.append(sym)
             print(f"[{i}/{len(rows)}] {sym} failed: {e}", file=sys.stderr)
         else:
-            print(f"[{i}/{len(rows)}] {sym} ok")
+            if out:
+                print(f"[{i}/{len(rows)}] {sym} ok")
+            else:
+                print(f"[{i}/{len(rows)}] {sym} no usable history (under 120 days)")
         time.sleep(0.6)  # be gentle with the data source
 
     if not stocks:
