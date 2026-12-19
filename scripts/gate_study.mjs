@@ -16,6 +16,8 @@ const LOOKBACK = 60;             // bars before the check that are also checked 
 const VERDICTS = ["pass", "caution", "block"];
 
 const pct = (a, b) => (a / b - 1) * 100;
+const minOf = (a) => { let m = Infinity; for (const x of a) if (x < m) m = x; return a.length ? m : null; };
+const maxOf = (a) => { let m = -Infinity; for (const x of a) if (x > m) m = x; return a.length ? m : null; };
 const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const iso = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
 
@@ -130,7 +132,7 @@ const stat = (list) => {
     win: (r.filter((x) => x > 0).length / r.length) * 100,
     median: med(r),
     avg: r.reduce((t, x) => t + x, 0) / r.length,
-    worst: Math.min(...r),
+    worst: minOf(r),
     vsNifty: ex.length ? med(ex) : null,
   };
 };
