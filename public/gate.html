@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DalalLens: buy-gate study</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;margin:0;padding:16px;background:#0f1115;color:#e8e8e8}
+h1{font-size:20px;margin:0 0 8px}h2{font-size:16px;margin:18px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px;border-bottom:1px solid #2a2e37;text-align:right}
+th:first-child,td:first-child{text-align:left}
+.k{color:#9aa3b2;font-size:13px}.box{background:#171a21;border-radius:10px;padding:12px;margin:10px 0}
+li{margin:4px 0}
+</style></head>
+<body>
+<h1>Buy-gate study</h1>
+<p class="k">Educational reading aid. Not investment advice.</p>
+<div id="out">Loading…</div>
+<script src="gate-core.js"></script>
+<script>
+(async function(){
+  const out=document.getElementById('out');
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  try{
+    const d=await (await fetch('gate-study.json',{cache:'no-cache'})).json();
+    const s=DLGate.summarize(d);
+    if(!s.ok){out.innerHTML='<p>'+esc(s.message)+'</p>';return}
+    out.innerHTML=`
+      <div class="box"><p class="k">Period ${esc(s.period)} · checked ${esc(s.at)} · ${esc(s.stocks)} stocks · ${esc(s.samples)} samples · outcome over ${esc(s.horizon)}</p>
+      <p>${esc(s.reading)}</p></div>
+      <h2>Results by group (3-month outcome)</h2>
+      <table><tr><th>Group</th><th>Samples</th><th>Win rate</th><th>Median</th><th>Average</th><th>Worst</th><th>vs Nifty (avg)</th></tr>
+      ${s.rows.map(r=>`<tr><td>${esc(r.label)}</td><td>${esc(r.n)}</td><td>${esc(r.win)}</td><td>${esc(r.median)}</td><td>${esc(r.avg)}</td><td>${esc(r.worst)}</td><td>${esc(r.vsNifty)}</td></tr>`).join('')}
+      </table>
+      <h2>What stands out</h2><ul>${s.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+      <h2>Limits of this study</h2><ul>${s.caveats.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`;
+  }catch(e){out.innerHTML='<p>Could not load the study on this network.</p>'}
+})();
+</script>
+</body></html>

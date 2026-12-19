@@ -42,6 +42,17 @@ function season(k){
  <p class="k">${next.map(i=>av[i]==null?"":`${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][i]}: average ${f(av[i],1)}%, up in ${Math.round(R[i].filter(v=>v>0).length/R[i].length*100)}% of ${R[i].length} years`).filter(Boolean).join("<br>")}<br>Source: Yahoo monthly history. Past months are a weak guide on their own.</p>`;
 }
 // Candles with averages, support and resistance, then the patterns found on that timeframe.
+
+// Shared chart engine for the My Analysis side panel (replaces the SVG once the chart library loads; the SVG stays as fallback).
+function mxLW(k,tf){
+ const el=document.querySelector('.mx-lw[data-k="'+k+'"]');
+ if(!el||!window.DLChart)return;
+ const a=deep(k),z=a?.tf?.D?.series;
+ if(!z?.c?.length||!z.t?.length)return;
+ const daily=z.t.map((t,i)=>({t,o:z.o[i],h:z.h[i],l:z.l[i],c:z.c[i],v:(z.v||[])[i]||0}));
+ const bars=(tf&&tf!=="D")?DLChart.aggregate(daily,tf):daily;
+ DLChart.mount(el,bars,{symbol:k,tf:tf||"D",tfChips:false,height:300,overlays:{sma50:true,sma200:true,vol:false}}).catch(()=>{});
+}
 function charts(k){
  const a=deep(k);if(!a)return'<p class="k">Loading chart…</p>';if(a.err)return'<p class="k">No chart data.</p>';
  S.tf=S.tf||"D";const t=a.tf[S.tf],z=t.series;
@@ -57,7 +68,8 @@ function charts(k){
  const levels=[...t.lev.sup.slice(0,2).map(l=>[l.p,"--up"]),...t.lev.res.slice(0,2).map(l=>[l.p,"--dn"])].filter(([p])=>p>=lo&&p<=hi).map(([p,c])=>`<path d="M4 ${Y(p)}H636" stroke="var(${c})" stroke-dasharray="5 4"/><text x="634" y="${Y(p)-3}" font-size="11" text-anchor="end" fill="var(${c})">${f(p,1)}</text>`).join("");
  const found=[...t.chart,...t.div,...t.candles].slice(0,8).map(p=>`<p class="d"><b class="${/bull|up/i.test(p.dir)||p.dir>0?"up":"dn"}">${esc(p.name)}</b>${p.status?" · "+esc(p.status):""}${p.level?" · level ₹"+f(p.level,1):""}${p.target?" · target ₹"+f(p.target,1):""}<br><span class="k">${esc(p.note||"")}</span></p>`).join("");
  const now=Q.p>0?`<path d="M4 ${Y(Q.p)}H636" stroke="var(--tx)" stroke-width="1"/><text x="6" y="${Y(Q.p)-3}" font-size="11" fill="var(--tx)">now ${f(Q.p,1)}</text>`:"";
- return`${tabs}<p class="k">Now ₹${f(Q.p,1)} from ${Q.src}. Candles, averages, levels, indicators and patterns: Yahoo history.</p><svg viewBox="0 0 640 206" width="100%">${candles}${ma}${levels}${now}</svg><p class="k">Green dashed: support. Red dashed: resistance. Lines: moving averages.</p><p class="d">RSI ${f(t.rsi)} · MACD ${t.macd.state} · trend strength (ADX) ${f(t.adx)}</p><h4>Patterns found</h4>${found||'<p class="k">No clear pattern now.</p>'}${season(k)}`;
+ setTimeout(()=>mxLW(k,S.tf),0);
+ return`${tabs}<p class="k">Now ₹${f(Q.p,1)} from ${Q.src}. Candles, averages, levels, indicators and patterns: Yahoo history.</p><div class="mx-lw" data-k="${esc(k)}"><svg viewBox="0 0 640 206" width="100%">${candles}${ma}${levels}${now}</svg></div><p class="k">Green dashed: support. Red dashed: resistance. Lines: moving averages.</p><p class="d">RSI ${f(t.rsi)} · MACD ${t.macd.state} · trend strength (ADX) ${f(t.adx)}</p><h4>Patterns found</h4>${found||'<p class="k">No clear pattern now.</p>'}${season(k)}`;
 }
 // Weight by stock and by sector, today against after the suggested buys and sales.
 function compare(B,A){

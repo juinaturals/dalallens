@@ -6,8 +6,22 @@
 const KEY="dl_inbox",MAX=100;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const age=d=>{const h=(Date.now()-new Date(d))/36e5;return h<1?"just now":h<24?Math.round(h)+"h ago":Math.round(h/24)+"d ago"};
-function load(){try{const a=JSON.parse(localStorage.getItem(KEY));return Array.isArray(a)?a:[]}catch(e){return[]}}
-function save(a){try{localStorage.setItem(KEY,JSON.stringify(a.slice(0,MAX)));return true}catch(e){return false}}
+// A corrupted list is kept under a backup key instead of being overwritten by the next save.
+function load(){
+ let raw=null;try{raw=localStorage.getItem(KEY)}catch(e){return[]}
+ if(raw==null)return[];
+ try{const a=JSON.parse(raw);if(Array.isArray(a))return a}catch(e){}
+ try{localStorage.setItem(KEY+"_bad",raw)}catch(e){}
+ return[];
+}
+// If storage is full, drop read alerts first, then keep only the newest 30, and retry; report failure only if that fails too.
+function save(a){
+ const put=list=>{try{localStorage.setItem(KEY,JSON.stringify(list));return true}catch(e){return false}};
+ let list=a.slice(0,MAX);
+ if(put(list))return true;
+ list=list.filter(x=>!x.read);if(put(list))return true;
+ return put(list.slice(0,30));
+}
 function unread(){return load().filter(x=>!x.read).length}
 function notify(){
  if(typeof dlSbBadge==="function")dlSbBadge("Alerts",unread());
@@ -16,6 +30,7 @@ function notify(){
 // Same id is one alert: a changed message makes it new again; an unchanged one is left alone.
 function add(item){
  if(!item||!item.id||!item.text)return false;
+ item={...item,text:String(item.text).slice(0,500)};
  const a=load(),i=a.findIndex(x=>x.id===item.id);
  if(i>=0){if(a[i].text!==item.text)a[i]={...a[i],text:item.text,at:item.at||Date.now(),read:false}}
  else a.unshift({id:item.id,kind:item.kind||"info",symbol:item.symbol||"",text:item.text,at:item.at||Date.now(),read:false});
