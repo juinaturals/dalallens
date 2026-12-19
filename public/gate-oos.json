@@ -1,345 +1,435 @@
 {
  "at": "2026-12-19",
  "source": "packed price history in this repository (offline run, no internet)",
- "stocks": 2119,
+ "stocks": 2482,
+ "survivorship": {
+  "listed": 950,
+  "withData": 940,
+  "included": 580,
+  "excludedCorporateAction": 326,
+  "excludedBigMove": 34,
+  "noData": 10
+ },
  "sampleEvery": 1,
  "period": {
-  "from": "2018-02-28",
+  "from": "2017-03-22",
   "to": "2026-09-09"
  },
  "testFrom": "2023-01-01",
  "horizon": "63 trading days (about 3 months)",
  "samples": {
-  "total": 168809,
-  "train": 85722,
-  "test": 83087
+  "total": 182096,
+  "train": 96097,
+  "test": 85999
  },
  "train": {
   "all": {
-   "n": 80821,
-   "win": 49.66283515422972,
-   "median": -0.04614584781651443,
-   "avg": 5.734931896314562,
+   "n": 91161,
+   "win": 49.45865008062658,
+   "median": -0.17123930928261144,
+   "avg": 5.188921404435024,
    "worst": -97.36477115117891,
-   "vsNifty": -3.167469159880487
+   "worstDD": -98.19694868238558,
+   "avgDD": -14.561190872488272,
+   "vsNifty": -3.1633702012263454
   },
   "pass": {
-   "n": 483,
-   "win": 48.86128364389234,
-   "median": -0.8516564315394382,
-   "avg": 2.874084022235152,
+   "n": 505,
+   "win": 48.71287128712871,
+   "median": -1.0984702931182588,
+   "avg": 2.826676118679903,
    "worst": -53.846153846153854,
-   "vsNifty": -1.7507980533284524
+   "worstDD": -57.16783216783217,
+   "avgDD": -11.64839934521188,
+   "vsNifty": -1.7971291614040537
   },
   "caution": {
-   "n": 43693,
-   "win": 53.807246011946994,
-   "median": 1.9733575073238585,
-   "avg": 8.460065430461869,
+   "n": 49457,
+   "win": 53.74365610530359,
+   "median": 1.81818181818183,
+   "avg": 7.863068608603375,
    "worst": -97.36477115117891,
-   "vsNifty": -1.3750552933802007
+   "worstDD": -98.19694868238558,
+   "avgDD": -12.499176625329548,
+   "vsNifty": -1.265591912337083
   },
   "block": {
-   "n": 36645,
-   "win": 44.73188702415064,
-   "median": -2.70132744148065,
-   "avg": 2.523375886372737,
-   "worst": -87.20642768850433,
-   "vsNifty": -5.3316022330939905
+   "n": 41199,
+   "win": 44.32389135658632,
+   "median": -2.9035503472018664,
+   "avg": 2.0077188410901767,
+   "worst": -90.41697147037307,
+   "worstDD": -92.59326993416241,
+   "avgDD": -17.072222653429723,
+   "vsNifty": -5.551305053856548
   }
  },
  "test": {
   "all": {
-   "n": 81951,
-   "win": 51.04879745213603,
-   "median": 0.5071315372424889,
-   "avg": 4.724411179450587,
+   "n": 84854,
+   "win": 51.418907770994885,
+   "median": 0.6835363944170947,
+   "avg": 4.776770801825356,
    "worst": -98.15455032380581,
-   "vsNifty": -1.3647542358580345
+   "worstDD": -98.61349408764201,
+   "avgDD": -12.503104281538553,
+   "vsNifty": -1.250464992735667
   },
   "pass": {
-   "n": 8046,
-   "win": 49.87571464081531,
-   "median": -0.052969439287736675,
-   "avg": 4.5263951283814885,
+   "n": 8245,
+   "win": 50.23650697392359,
+   "median": 0.10599581785921686,
+   "avg": 4.626320685761682,
    "worst": -97.24986430251492,
-   "vsNifty": -1.7138780429363902
+   "worstDD": -97.24986430251492,
+   "avgDD": -12.6210300769001,
+   "vsNifty": -1.5102163397033852
   },
   "caution": {
-   "n": 37812,
-   "win": 53.170951020839944,
-   "median": 1.5089671675324157,
-   "avg": 6.277539244178064,
+   "n": 39451,
+   "win": 53.70206078426403,
+   "median": 1.7036961343410484,
+   "avg": 6.300965393771687,
    "worst": -98.15455032380581,
-   "vsNifty": -0.6845090585481048
+   "worstDD": -98.61349408764201,
+   "avgDD": -11.583234905914416,
+   "vsNifty": -0.57069494395442
   },
   "block": {
-   "n": 36093,
-   "win": 49.08708059734575,
-   "median": -0.37762992267578177,
-   "avg": 3.141454893285063,
+   "n": 37158,
+   "win": 49.25722590020992,
+   "median": -0.290627287572498,
+   "avg": 3.1919024117094206,
    "worst": -96.97974794657972,
-   "vsNifty": -1.9943234443827063
+   "worstDD": -96.97974794657972,
+   "avgDD": -13.453571705915548,
+   "vsNifty": -1.96019802318802
   }
  },
  "byYear": [
   {
-   "year": "2018",
+   "year": "2017",
    "all": {
-    "n": 12689,
-    "win": 30.6,
-    "median": -8.3
+    "n": 1939,
+    "win": 51.9,
+    "median": 0.9,
+    "worstDD": -88
    },
    "block": {
-    "n": 8231,
-    "win": 30,
-    "median": -9.1
+    "n": 622,
+    "win": 40,
+    "median": -3.7,
+    "worstDD": -83.2
    },
    "pass": {
     "n": 0,
     "win": null,
-    "median": null
+    "median": null,
+    "worstDD": null
    },
    "caution": {
-    "n": 4458,
-    "win": 31.8,
-    "median": -7.2
+    "n": 1317,
+    "win": 57.5,
+    "median": 2.8,
+    "worstDD": -88
    },
-   "blockGap": 0.75,
+   "blockGap": 4.63,
+   "blockWorse": true
+  },
+  {
+   "year": "2018",
+   "all": {
+    "n": 14696,
+    "win": 30.3,
+    "median": -8.4,
+    "worstDD": -93.9
+   },
+   "block": {
+    "n": 9327,
+    "win": 29.2,
+    "median": -9.4,
+    "worstDD": -92.6
+   },
+   "pass": {
+    "n": 0,
+    "win": null,
+    "median": null,
+    "worstDD": null
+   },
+   "caution": {
+    "n": 5369,
+    "win": 32.1,
+    "median": -6.9,
+    "worstDD": -93.9
+   },
+   "blockGap": 0.98,
    "blockWorse": false
   },
   {
    "year": "2019",
    "all": {
-    "n": 16121,
-    "win": 35.2,
-    "median": -6.5
+    "n": 17956,
+    "win": 35.6,
+    "median": -6.3,
+    "worstDD": -94.5
    },
    "block": {
-    "n": 11225,
-    "win": 31.7,
-    "median": -8.4
+    "n": 12420,
+    "win": 31.9,
+    "median": -8.4,
+    "worstDD": -87.2
    },
    "pass": {
     "n": 0,
     "win": null,
-    "median": null
+    "median": null,
+    "worstDD": null
    },
    "caution": {
-    "n": 4896,
-    "win": 43,
-    "median": -2.6
+    "n": 5536,
+    "win": 43.7,
+    "median": -2.3,
+    "worstDD": -94.5
    },
-   "blockGap": 1.93,
+   "blockGap": 2.11,
    "blockWorse": true
   },
   {
    "year": "2020",
    "all": {
-    "n": 16743,
+    "n": 18343,
     "win": 67,
-    "median": 12.4
+    "median": 12.4,
+    "worstDD": -98.2
    },
    "block": {
-    "n": 8535,
+    "n": 9367,
     "win": 70.1,
-    "median": 17.2
+    "median": 16.8,
+    "worstDD": -89.4
    },
    "pass": {
-    "n": 9,
-    "win": 55.6,
-    "median": 1.8
+    "n": 10,
+    "win": 50,
+    "median": 0.7,
+    "worstDD": -18.1
    },
    "caution": {
-    "n": 8199,
-    "win": 63.7,
-    "median": 8.7
+    "n": 8966,
+    "win": 63.8,
+    "median": 8.7,
+    "worstDD": -98.2
    },
-   "blockGap": -4.76,
+   "blockGap": -4.44,
    "blockWorse": false
   },
   {
    "year": "2021",
    "all": {
-    "n": 17674,
-    "win": 63.5,
-    "median": 7.7
+    "n": 19182,
+    "win": 63.2,
+    "median": 7.3,
+    "worstDD": -74
    },
    "block": {
-    "n": 1951,
-    "win": 60.1,
-    "median": 6
+    "n": 2199,
+    "win": 58.8,
+    "median": 4.7,
+    "worstDD": -65.8
    },
    "pass": {
-    "n": 169,
-    "win": 59.8,
-    "median": 2.5
+    "n": 181,
+    "win": 59.7,
+    "median": 2.5,
+    "worstDD": -37.7
    },
    "caution": {
-    "n": 15554,
-    "win": 64,
-    "median": 7.9
+    "n": 16802,
+    "win": 63.8,
+    "median": 7.6,
+    "worstDD": -74
    },
-   "blockGap": 1.67,
+   "blockGap": 2.54,
    "blockWorse": true
   },
   {
    "year": "2022",
    "all": {
-    "n": 17594,
-    "win": 46.3,
-    "median": -1.5
+    "n": 19045,
+    "win": 46.4,
+    "median": -1.5,
+    "worstDD": -90.4
    },
    "block": {
-    "n": 6703,
-    "win": 47.8,
-    "median": -0.7
+    "n": 7264,
+    "win": 47.6,
+    "median": -0.8,
+    "worstDD": -82.7
    },
    "pass": {
-    "n": 305,
-    "win": 42.6,
-    "median": -3.8
+    "n": 314,
+    "win": 42.4,
+    "median": -4,
+    "worstDD": -57.2
    },
    "caution": {
-    "n": 10586,
-    "win": 45.5,
-    "median": -1.9
+    "n": 11467,
+    "win": 45.7,
+    "median": -1.8,
+    "worstDD": -90.4
    },
-   "blockGap": -0.79,
+   "blockGap": -0.66,
    "blockWorse": false
   },
   {
    "year": "2023",
    "all": {
-    "n": 20308,
-    "win": 69.3,
-    "median": 9.4
+    "n": 21495,
+    "win": 69.6,
+    "median": 9.1,
+    "worstDD": -88.2
    },
    "block": {
-    "n": 6392,
-    "win": 67.2,
-    "median": 8.2
+    "n": 6772,
+    "win": 67.3,
+    "median": 8.2,
+    "worstDD": -88.2
    },
    "pass": {
-    "n": 1579,
-    "win": 68.6,
-    "median": 9.5
+    "n": 1630,
+    "win": 68.7,
+    "median": 9.6,
+    "worstDD": -80
    },
    "caution": {
-    "n": 12337,
-    "win": 70.5,
-    "median": 10
+    "n": 13093,
+    "win": 70.9,
+    "median": 9.6,
+    "worstDD": -78.7
    },
-   "blockGap": 1.16,
-   "blockWorse": true
+   "blockGap": 0.91,
+   "blockWorse": false
   },
   {
    "year": "2024",
    "all": {
-    "n": 21694,
-    "win": 46,
-    "median": -1.9
+    "n": 22541,
+    "win": 46.3,
+    "median": -1.7,
+    "worstDD": -97.2
    },
    "block": {
-    "n": 6078,
-    "win": 42.5,
-    "median": -3.6
+    "n": 6346,
+    "win": 42.7,
+    "median": -3.5,
+    "worstDD": -92.9
    },
    "pass": {
-    "n": 3906,
-    "win": 46.1,
-    "median": -1.9
+    "n": 4006,
+    "win": 46.4,
+    "median": -1.7,
+    "worstDD": -97.2
    },
    "caution": {
-    "n": 11710,
-    "win": 47.8,
-    "median": -1
+    "n": 12189,
+    "win": 48.2,
+    "median": -0.8,
+    "worstDD": -84.4
    },
-   "blockGap": 1.72,
+   "blockGap": 1.79,
    "blockWorse": true
   },
   {
    "year": "2025",
    "all": {
-    "n": 23262,
-    "win": 40.5,
-    "median": -4.1
+    "n": 23938,
+    "win": 40.9,
+    "median": -3.9,
+    "worstDD": -98.6
    },
    "block": {
-    "n": 13656,
-    "win": 41.9,
-    "median": -3.8
+    "n": 13959,
+    "win": 42,
+    "median": -3.7,
+    "worstDD": -97
    },
    "pass": {
-    "n": 1570,
-    "win": 39.6,
-    "median": -4.3
+    "n": 1610,
+    "win": 40.2,
+    "median": -3.9,
+    "worstDD": -86.1
    },
    "caution": {
-    "n": 8036,
-    "win": 38.3,
-    "median": -4.5
+    "n": 8369,
+    "win": 39.2,
+    "median": -4.1,
+    "worstDD": -98.6
    },
-   "blockGap": -0.3,
+   "blockGap": -0.18,
    "blockWorse": false
   },
   {
    "year": "2026",
    "all": {
-    "n": 16687,
-    "win": 50.1,
-    "median": 0
+    "n": 16880,
+    "win": 50,
+    "median": 0,
+    "worstDD": -90.9
    },
    "block": {
-    "n": 9967,
+    "n": 10081,
     "win": 51.3,
-    "median": 0.5
+    "median": 0.5,
+    "worstDD": -81.7
    },
    "pass": {
-    "n": 991,
+    "n": 999,
     "win": 51.5,
-    "median": 0.6
+    "median": 0.6,
+    "worstDD": -76
    },
    "caution": {
-    "n": 5729,
-    "win": 47.7,
-    "median": -1
+    "n": 5800,
+    "win": 47.6,
+    "median": -1,
+    "worstDD": -90.9
    },
-   "blockGap": -0.49,
+   "blockGap": -0.52,
    "blockWorse": false
   }
  ],
- "yearsWithBlockSample": 9,
+ "yearsWithBlockSample": 10,
  "yearsBlockWorse": 4,
  "materialPoints": 1,
  "minSamples": 30,
  "checks": {
   "train": {
-   "blockGap": 2.66,
+   "blockGap": 2.73,
    "blockWorse": true,
-   "blockSamples": 36645,
-   "passGap": -2.83,
+   "blockSamples": 41199,
+   "passGap": -2.92,
    "passBeatsCaution": false,
-   "passSamples": 483,
+   "passSamples": 505,
    "enoughPass": true
   },
   "test": {
-   "blockGap": 0.88,
+   "blockGap": 0.97,
    "blockWorse": false,
-   "blockSamples": 36093,
-   "passGap": -1.56,
+   "blockSamples": 37158,
+   "passGap": -1.6,
    "passBeatsCaution": false,
-   "passSamples": 8046,
+   "passSamples": 8245,
    "enoughPass": true
   }
  },
- "verdict": "Blocked buys were worse in the training period, but not by at least 1 point in the test period. The earlier gap did not hold.",
+ "verdict": "Blocked buys were worse in the training period (by 2.73 points), but in the test period the gap was 0.97 points, below the 1-point threshold.",
  "passVerdict": "The Pass group did not beat the Caution group by at least 1 point in both periods, so the tiers do not rank as designed.",
  "definitions": {
   "win": "share of samples whose 3-month price return was above zero",
   "median": "median 3-month price return",
   "avg": "average 3-month price return",
-  "worst": "worst single 3-month price return (not a drawdown)",
+  "worst": "worst single 3-month price return",
+  "worstDD": "worst drawdown inside the 3-month holding period: the lowest close against the buy price",
   "vsNifty": "median 3-month return minus the Nifty 50 price index over the same dates"
  },
  "limits": [
@@ -351,7 +441,7 @@
  ],
  "skippedStocks": {
   "counts": {
-   "shortHistory": 55,
+   "shortHistory": 272,
    "analysisError": 0,
    "fetchFailed": 0
   },
