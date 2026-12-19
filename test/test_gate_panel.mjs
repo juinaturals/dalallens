@@ -1,0 +1,22 @@
+// Offline checks: the gate study summary matches the saved study and keeps its caveats.
+import { readFileSync } from "fs";
+import vm from "vm";
+const mod = { exports: {} };
+vm.runInNewContext(readFileSync(new URL("../public/gate-core.js", import.meta.url), "utf8"), { module: mod, console });
+const { summarize } = mod.exports;
+const d = JSON.parse(readFileSync(new URL("../public/gate-study.json", import.meta.url), "utf8"));
+let fails = 0;
+const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+const s = summarize(d);
+ok(s.ok === true, "summary builds from the saved study");
+ok(s.rows.length === 4, "four groups shown (all, pass, caution, block)");
+ok(s.rows.find(r => r.key === "block").median === "0.8%", "blocked median matches the file (0.8%)");
+ok(s.rows.find(r => r.key === "pass").n === 676, "pass sample count matches the file (676)");
+ok(s.notes.some(n => /lower median return than the Caution/.test(n)), "flags that Pass underperformed Caution");
+ok(s.notes.some(n => /small/.test(n)), "flags the small Pass group");
+ok(s.caveats.some(c => /Survivorship bias/.test(c)), "keeps the survivorship-bias caveat");
+ok(s.caveats.some(c => /costs|slippage/i.test(c)) || s.caveats.some(c => /Costs/.test(c)), "keeps the no-costs caveat");
+ok(!/works|profitable|recommend/i.test(s.reading), "reading does not claim the gate works");
+ok(summarize(null).ok === false, "missing study gives a friendly message, not a crash");
+console.log(fails ? `${fails} FAILED` : "ALL PASS");
+process.exit(fails ? 1 : 0);
