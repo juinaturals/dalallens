@@ -31,3 +31,5 @@ jobs:
           python test/test_rate_limit_pause.py
           python test/test_bhav_parse.py
           python test/test_shard_history.py
+          python test/test_shard_plan.py
+          python test/test_full_universe.py

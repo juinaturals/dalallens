@@ -1,0 +1,107 @@
+name: "Score full universe (automatic, publishes only if the checks pass)"
+
+# Runs every Saturday at 18:00 IST (12:30 UTC). Also runs on demand.
+# 1. Scores every listed NSE stock in 18 shards (3 at a time).
+# 2. Merges the shards.
+# 3. Validates the result (scripts/validate_scores.py). If the checks fail, nothing is published and a Telegram alert is sent.
+# 4. If the checks pass, commits public/data-full.json. The live public/data.json is never changed here.
+# A dry run (sample > 0) never commits.
+on:
+  schedule:
+    - cron: "30 12 * * 6"
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: "Dry run: stocks per shard (0 = full run and publish if checks pass)"
+        required: false
+        default: "0"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      max-parallel: 3          # keep Yahoo requests gentle
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    env:
+      UNIVERSE: all
+      SHARD_COUNT: "18"
+      SAMPLE: ${{ inputs.sample || '0' }}
+      DATA_FILE: shards/shard-${{ matrix.shard }}.json
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Score this shard
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+        run: python -u scripts/fetch_data.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shards/shard-${{ matrix.shard }}.json
+
+  merge-and-publish:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TG_TOKEN: ${{ secrets.TG_TOKEN }}
+      TG_CHAT: ${{ secrets.TG_CHAT }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - name: Merge the shards (refuses if any shard is missing)
+        id: merge
+        run: |
+          set -e
+          if python scripts/merge_shards.py shards 18 merged/data-full.json; then
+            echo "merged=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "merged=no" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - name: Check the scores before publishing
+        id: check
+        run: |
+          COUNT=$(python -c "import json;print(len(json.load(open('public/all.json'))))")
+          if python scripts/validate_scores.py merged/data-full.json public/data-full.json "$COUNT"; then
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - name: Publish (commit public/data-full.json)
+        if: success() && (github.event_name == 'schedule' || inputs.sample == '0')
+        run: |
+          cp merged/data-full.json public/data-full.json
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/data-full.json
+          git diff --cached --quiet && { echo "No change."; exit 0; }
+          git commit -m "full-universe scores $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
+      - name: Alert on Telegram if anything failed
+        if: failure() && (github.event_name == 'schedule' || inputs.sample == '0')
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "No Telegram secrets; skipping alert."; exit 0; fi
+          MSG="DalalLens full-universe scoring did not publish. Check the Actions run. The live data is unchanged."
+          curl -s -o /dev/null "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${MSG}"
