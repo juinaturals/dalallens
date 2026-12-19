@@ -2,7 +2,7 @@ name: "Gate out-of-sample check"
 
 # Manual run: splits the history-gate study into a training period and a test period, using the packed price
 # history in this repository (no internet needed). Writes public/gate-oos.json and commits it.
-# Full run takes roughly 40 minutes. Read the verdict before changing any buy or history rule.
+# Full run takes roughly an hour (it includes the delisted stocks). Read the verdict before changing any buy or history rule.
 on:
   workflow_dispatch:
     inputs:
