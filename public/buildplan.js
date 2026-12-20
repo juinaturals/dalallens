@@ -95,7 +95,7 @@
       <div class="card"><p class="d">${esc(o.disclaimer)}</p></div>`;
   }
 
-  window.DLPlan = { go, gapRefresh };
+  window.DLPlan = Object.assign(window.DLPlan || {}, { go, gapRefresh }); // merge: planner.js also exports DLPlan (sip, health, rebalance)
   if (typeof TABS !== "undefined" && !TABS.includes("Build plan")) TABS.push("Build plan");
   if (typeof ICON !== "undefined") ICON["Build plan"] = "🧭";
   const rPrev = render;

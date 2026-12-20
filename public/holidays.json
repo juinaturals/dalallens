@@ -1,0 +1,6 @@
+{
+  "note": "NSE equity trading holidays on weekdays, as IST dates (YYYY-MM-DD). Read by the Worker (alerts, sharp moves, brief, digest) and by the pages (market open/closed, last trading day). Update this file when NSE publishes its yearly circular 'Trading holidays for the calendar year', then raise completeThrough to 31 Dec of that year. If today is past completeThrough, /api/health reports holidays.stale = true.",
+  "source": "NSE circular NSE/CMTR/71775 (2026 list). 2027 list not published as of 20 Dec 2026, so no 2027 dates are guessed.",
+  "completeThrough": "2026-12-31",
+  "dates": ["2026-12-25"]
+}

@@ -32,7 +32,7 @@ function rebalance(rows,o){ // rows [{s,val,price}]
   if(S>0&&m>S){const extra=m-S;amt=amt.map((v,i)=>v+extra*tw[i])}else if(S===0&&m>0)amt=tw.map(w=>w*m)}
  const out=rows.map((x,i)=>{const sh=Math.trunc(amt[i]/x.price);return{s:x.s,cur:x.val/tot*100,tgt:tw[i]*100,shares:sh,amount:sh*x.price}});
  const spent=out.reduce((a,x)=>a+x.amount,0);return{rows:out,leftover:(o.money||0)-spent,total:tot}}
-g.DLPlan={sip,health,rebalance};
+g.DLPlan=Object.assign(g.DLPlan||{},{sip,health,rebalance});
 if(typeof document==="undefined"||typeof TABS==="undefined")return;
 // ---- tab ----
 if(!TABS.includes("Plan"))TABS.push("Plan");ICON["Plan"]="🧭";

@@ -198,7 +198,11 @@ return `<div class="ov" onclick="if(event.target==this)$('modal').innerHTML=''">
 async function openS(sym){const s=get(sym);if(!s)return;$("modal").dataset.cur=sym;$("modal").innerHTML=sheet(s);
 if(s.fin===undefined){try{const x=await jget("/api/stock/"+encodeURIComponent(sym));s.fin=x.fin;s.review=x.review;s.hist=x.hist}catch(e){s.fin=null}if($("modal").dataset.cur==sym&&$("modal").innerHTML)$("modal").innerHTML=sheet(s)}}
 
-const isOpen=()=>{const n=new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),d=n.getDay(),m=n.getHours()*60+n.getMinutes();return d>0&&d<6&&m>=555&&m<=935};
+/* NSE weekday holidays: holidays.json is the source of truth (same file the Worker reads); the fallback covers the next one if it cannot load */
+window.DLHOL=window.DLHOL||new Set(["2026-12-25"]);
+fetch("holidays.json").then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.dates))j.dates.forEach(x=>DLHOL.add(x))}).catch(()=>{});
+const istDay=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+const isOpen=()=>{const n=new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),d=n.getDay(),m=n.getHours()*60+n.getMinutes();return d>0&&d<6&&!DLHOL.has(istDay())&&m>=555&&m<=935};
 let busy=0;const sleep=m=>new Promise(r=>setTimeout(r,m));
 const jget=async u=>{if(!u.startsWith("/api/stock/")){const r=await fetch(u);if(!r.ok)throw 0;return r.json()}
 const k="dl_s:"+u.slice(11),old=ls(k);if(old&&Date.now()-old.at<18e6)return old.x;while(busy>=3)await sleep(200);busy++;
@@ -1729,7 +1733,7 @@ async function hq(force){if(busy||(!force&&Date.now()-tried<45e3)||!H.length)ret
   for(const h of H)for(const k of[h.s,...(AL[h.s]||[])]){const x=J[k];if(x?.price>0){HQ[h.s]={p:x.price,t:(x.t||0)*1000,c:x.c,cd:x.cd,chg:x.chg,pv:x.prev};break}}
   const a=document.activeElement;busy=0;if((tab==="Portfolio"||tab==="My Analysis")&&(!a||a.tagName!=="INPUT"))render()}catch(e){busy=0}}
 window.dlPxMode=m=>{ls("dl_pxsrc",m);render()};window.dlHq=hq;window.dlSrc=s=>{const b=bl(s),q=HQ[s];if(mode()==="broker"&&b&&b.d>=(q?.t||0))return"your Console price";if(q&&q.c&&!isOpen()&&q.cd===qd(q))return"NSE official close";return q?.p?"Yahoo, delayed":"Yahoo, saved data"};
-const ist=t=>new Date(t+19800000),lastDay=()=>{let t=Date.now()+19800000;const d=new Date(t);if(d.getUTCHours()*60+d.getUTCMinutes()<555)t-=864e5;while([0,6].includes(new Date(t).getUTCDay()))t-=864e5;return new Date(t).toISOString().slice(0,10)};
+const ist=t=>new Date(t+19800000),lastDay=()=>{let t=Date.now()+19800000;const d=new Date(t);if(d.getUTCHours()*60+d.getUTCMinutes()<555)t-=864e5;while([0,6].includes(new Date(t).getUTCDay())||DLHOL.has(new Date(t).toISOString().slice(0,10)))t-=864e5;return new Date(t).toISOString().slice(0,10)};
 const card=()=>{if(!H.length)return"";hq();const nc=H.filter(h=>{const q=HQ[h.s];return q&&q.c&&!isOpen()&&q.cd===qd(q)}).length;const k=H.map(h=>({s:h.s,l:HQ[h.s]?1:0,u:uni(h.s)?1:0,p:dlPx(h.s)})),nl=k.filter(x=>x.l).length,none=k.filter(x=>!x.p).map(x=>x.s),B=ls("dl_ltp")||{},hasB=Object.keys(B).length,m=mode(),ts=H.map(h=>HQ[h.s]?.t).filter(Boolean),old=ts.length&&Math.min(...ts),od=old&&ist(old).toISOString().slice(0,10),stale=old&&od<lastDay(),bd=hasB&&new Date(Math.max(...Object.values(B).map(x=>x.d))).toLocaleString("en-IN");
  return`<div class="card"><h3>Price source</h3><p class="d">${nl}/${k.length} holdings have a live quote${ts.length?` (oldest quote ${od})`:""}. Using: <b>${m==="broker"&&hasB?"Console LTP saved "+bd:(nc?"NSE official closing prices":"live quotes")}</b>${nc&&m!=="broker"?` (${nc}/${k.length}, same as Zerodha)`:""}.${stale?` <span class="wn">Quotes are older than the last trading day (${lastDay()}). The price feed is lagging, so use the Console LTP below for exact figures.</span>`:""}${(()=>{const sn=H.filter(h=>!HQ[h.s]).map(h=>h.s);return sn.length?` <span class="wn">No live quote for ${sn.map(esc).join(", ")}; using last snapshot.</span>`:""})()}${none.length?` <span class="wn">No price for ${none.map(esc).join(", ")}; counted at cost.</span>`:""}</p>
  ${hasB?`<button class="chip" onclick="dlPxMode('${m==="broker"?"live":"broker"}')">Switch to ${m==="broker"?"live quotes":"Console LTP"}</button>`:'<p class="d">To match Console to the rupee, paste its Holdings list or load its Holdings file under "Check against your broker".</p>'}</div>`};
@@ -2860,7 +2864,7 @@ function card(sym){
  <p><b>Best fit: ${r.bucket}</b> <span class="k">· Short: ${rd(r.x.hs)} · Medium: ${rd(r.x.hm)} · Long: ${rd(r.x.hl)}</span></p>
  <p class="k">${r.h?`You hold ${f(r.h.q)} @ ₹${f(r.h.a,1)} · now ₹${f(r.p,1)} (${f(r.gain,1)}%) · ${f(r.w,1)}% of portfolio`:`Not in your portfolio · price ₹${f(r.p,1)}`} · Last close. Fixed rules, not advice.</p></div>`;
 }
-window.DLPlan={plan,load,lots};
+window.DLHoldPlan={plan,load,lots};
 const dr0=spDraw;
 spDraw=function(){
  dr0();const k=SP.sym,e=$("spc");
@@ -3022,7 +3026,7 @@ let C=clone(DEF),SAVED={},LIVE={},NIF=null,D=null,DD=null,P=null,busy=false;
 try{Object.assign(C,JSON.parse(localStorage.getItem("dl_finder"))||{});SAVED=JSON.parse(localStorage.getItem("dl_finder_sets"))||{}}catch(e){}
 const keep=()=>{try{localStorage.setItem("dl_finder",JSON.stringify(C));localStorage.setItem("dl_finder_sets",JSON.stringify(SAVED))}catch(e){}};
 const json=async u=>{const r=await fetch(u);if(!r.ok)throw 0;return r.json()};
-const load=()=>P||(P=Promise.all([DLResearch.load(),DLDetails.unpack("/dd.bin"),DLPlan.load(),json("/api/nifty").catch(()=>null)]).then(([a,b,_,n])=>{D=a;DD=b;NIF=n;if(!D||!DD||!DD.rows)P=null}).catch(()=>{P=null}));
+const load=()=>P||(P=Promise.all([DLResearch.load(),DLDetails.unpack("/dd.bin"),DLHoldPlan.load(),json("/api/nifty").catch(()=>null)]).then(([a,b,_,n])=>{D=a;DD=b;NIF=n;if(!D||!DD||!DD.rows)P=null}).catch(()=>{P=null}));
 const day=s=>{const r=DD.rows[s];if(!r)return{};const o={};DD.cols.forEach((c,i)=>o[c]=r[i]);return o};
 // Market check: Nifty against its 200-day average, and the share of stocks above theirs.
 function market(){
@@ -3055,9 +3059,9 @@ window.fdLive=async()=>{if(busy)return;busy=true;render();for(const{x}of screen(
 window.fdCsv=()=>{const rows=[["symbol","score","price","pe","roe","6m_return"],...screen().slice(0,200).map(({x,d,sc})=>[x.sym,Math.round(sc),d.px,x.pe??"",x.roe??"",d.r6m??""])];const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(",")).join("\n")],{type:"text/csv"}));a.download="dalallens-finder.csv";a.click()};
 function view(){
  if(!D||!DD||!DD.rows){load().then(()=>{if(D&&DD&&tab==="Finder")render()});return`<div class="card">Loading… (needs the research data from the nightly update)</div>`}
- const mk=market(),L=screen(),mine=DLPlan.lots(),held=new Set(mine.map(l=>l.s));
+ const mk=market(),L=screen(),mine=DLHoldPlan.lots(),held=new Set(mine.map(l=>l.s));
  const n=(v,d=0)=>v==null?"n/a":f(v,d);
- const P2=mine.map(l=>DLPlan.plan(l.s)).filter(Boolean),pick=re=>P2.filter(p=>re.test(p.act));
+ const P2=mine.map(l=>DLHoldPlan.plan(l.s)).filter(Boolean),pick=re=>P2.filter(p=>re.test(p.act));
  const line=(t,a)=>`<h4>${t}</h4>${a.length?a.map(p=>`<p class="d"><b>${esc(p.sym)}</b>: ${p.act}. ${p.why}</p>`).join(""):'<p class="k">None today.</p>'}`;
  const seen=new Set(),fresh=L.filter(({x})=>!held.has(x.sym)&&!seen.has(x.secName)&&seen.add(x.secName)).slice(0,5);
  const inp=(g,k,t)=>`<label>${t}<input type="number" style="width:90px" value="${esc(String(C[g][k]??""))}" onchange="fdSet('${g}','${k}',this.value)"></label>`;
