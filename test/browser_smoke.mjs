@@ -69,6 +69,7 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["pho
   await page.waitForTimeout(1500);
   const revText = await page.locator("#app").innerText();
   check(/Track record|not built yet/.test(revText), `${name}: Reversals page shows the track record or says it is not built yet`);
+  check(/Information only|not built yet/.test(revText), `${name}: Reversals record is labelled information only`);
   await page.close();
 }
 // Backup and status pages load
