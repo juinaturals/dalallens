@@ -12,17 +12,37 @@
     return label + ": " + r.n + " breakouts across " + ev.stocks + " stocks. " + pct(r.hitPct) + " reached the target before the stop. Median result " +
       pct(r.medianRetPct) + ". Worst move against it " + pct(r.worstAdversePct) + ".";
   }
-  // summary(ev, "Double bottom", "bull", true) -> { test, train, hasRecord }
+  // Plain grade from the test period (and the training period when it exists):
+  //   "holds"  - reached the target at least half the time and a positive median result, in every period shown
+  //   "weak"   - under 30% reached the target, or a negative median result in the test period
+  //   "mixed"  - anything in between
+  //   "none"   - no record
+  function grade(t, tr) {
+    if (!t) return "none";
+    if (t.hitPct < 30 || t.medianRetPct < 0) return "weak";
+    const trOk = !tr || (tr.hitPct >= 50 && tr.medianRetPct > 0);
+    return t.hitPct >= 50 && t.medianRetPct > 0 && trOk ? "holds" : "mixed";
+  }
+  const GRADE_TEXT = {
+    holds: "Record: held up in both periods.",
+    mixed: "Record: mixed. Not reliable on its own.",
+    weak: "Record: weak. Treat with caution.",
+    none: "Record: no market-wide data yet.",
+  };
+  // summary(ev, "Double bottom", "bull", true) -> { test, train, hasRecord, grade, label }
   function summary(ev, name, bias, confirmed) {
     const t = find(ev, name, bias, confirmed, "test"), tr = find(ev, name, bias, confirmed, "train");
+    const g = grade(t, tr);
     return {
       test: sentence(ev, t, "Test period (2023 on)"),
       train: sentence(ev, tr, "Training period (before 2023)"),
       hasRecord: !!(t || tr),
+      grade: g,
+      label: (confirmed ? "Confirmed breakout. " : "Unconfirmed breakout. ") + GRADE_TEXT[g],
       note: "Across all stocks, not just this one. Past results before costs. Not a forecast.",
     };
   }
-  const api = { find, summary };
+  const api = { find, grade, summary };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DLEvidence = api;
 })(typeof window !== "undefined" ? window : globalThis);

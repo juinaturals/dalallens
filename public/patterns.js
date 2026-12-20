@@ -181,7 +181,7 @@
     // Market-wide track record of this pattern, next to the signal (public/pattern-evidence.json).
     if (L && window.DLEvidence && window.PATTERN_EVIDENCE) {
       const e = DLEvidence.summary(window.PATTERN_EVIDENCE, NAMES[L.type], L.bias === "bull" ? "bull" : "bear", !!L.breakout);
-      if (e.hasRecord) lines.push(`<p class="k">${esc(e.test)}</p><p class="k">${esc(e.train)}</p>`);
+      if (e.hasRecord) lines.push(`<p class="k"><b>${esc(e.label)}</b></p><p class="k">${esc(e.test)}</p><p class="k">${esc(e.train)}</p>`);
     }
     lines.push(`<p class="d">This is a record of past results on this stock, not a forecast. Results before costs. A pattern that worked before can fail again.</p>`);
     return `<div class="card"><h3>Pattern</h3>${lines.join("")}</div>`;
