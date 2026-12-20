@@ -64,7 +64,21 @@ for (const [name, viewport] of [["desktop", { width: 1280, height: 900 }], ["pho
   await page.evaluate(() => go("Build plan"));
   const planText = await page.locator("#app").innerText();
   check(planText.includes("Build a portfolio plan"), `${name}: Build plan screen opens`);
+  // Reversals page shows the track record (or says it is not built yet)
+  await page.evaluate(() => go("Reversals"));
+  await page.waitForTimeout(1500);
+  const revText = await page.locator("#app").innerText();
+  check(/Track record|not built yet/.test(revText), `${name}: Reversals page shows the track record or says it is not built yet`);
   await page.close();
+}
+// Backup and status pages load
+{
+  const pg = await browser.newPage();
+  await pg.goto(url + "/backup.html", { waitUntil: "networkidle", timeout: 60000 });
+  check((await pg.locator("text=Save backup file").count()) > 0, "backup page loads and offers a backup");
+  await pg.goto(url + "/status.html", { waitUntil: "networkidle", timeout: 60000 });
+  check((await pg.locator("text=DalalLens status").count()) > 0, "status page loads");
+  await pg.close();
 }
 await browser.close();
 
