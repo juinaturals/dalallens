@@ -33,3 +33,4 @@ jobs:
           python test/test_shard_history.py
           python test/test_shard_plan.py
           python test/test_full_universe.py
+          python test/test_make_list.py

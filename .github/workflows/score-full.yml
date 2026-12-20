@@ -4,7 +4,7 @@ name: "Score full universe (automatic, publishes only if the checks pass)"
 # 1. Scores every listed NSE stock in 18 shards (3 at a time).
 # 2. Merges the shards.
 # 3. Validates the result (scripts/validate_scores.py). If the checks fail, nothing is published and a Telegram alert is sent.
-# 4. If the checks pass, commits public/data-full.json. The live public/data.json is never changed here.
+# 4. If the checks pass, commits public/data-full.json and the slim public/data-list.json (built by scripts/make_list.py). The live public/data.json is never changed here.
 # A dry run (sample > 0) never commits.
 on:
   schedule:
@@ -79,7 +79,8 @@ jobs:
         id: check
         run: |
           COUNT=$(python -c "import sys;sys.path.insert(0,'scripts');import validate_scores as V;print(V.expected())")
-          if python scripts/validate_scores.py merged/data-full.json public/data-full.json "$COUNT"; then
+          if python scripts/validate_scores.py merged/data-full.json public/data-full.json "$COUNT" \
+             && python scripts/make_list.py merged/data-full.json merged/data-list.json; then
             echo "ok=yes" >> "$GITHUB_OUTPUT"
           else
             echo "ok=no" >> "$GITHUB_OUTPUT"
@@ -89,8 +90,9 @@ jobs:
         if: success() && (github.event_name == 'schedule' || inputs.sample == '0')
         run: |
           cp merged/data-full.json public/data-full.json
+          cp merged/data-list.json public/data-list.json
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add public/data-full.json
+          git add public/data-full.json public/data-list.json
           git diff --cached --quiet && { echo "No change."; exit 0; }
           git commit -m "full-universe scores $(date -u +%F)"
           for i in 1 2 3; do
