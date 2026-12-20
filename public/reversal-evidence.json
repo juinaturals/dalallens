@@ -1,0 +1,152 @@
+{
+ "at": "2026-12-20",
+ "stocks": 2115,
+ "step": 10,
+ "hold": 63,
+ "testFrom": "2023-01-01",
+ "signals": 166207,
+ "skippedForBadBars": 737,
+ "survivorship": {
+  "listed": 950,
+  "withData": 940,
+  "included": 360,
+  "excludedCorporateAction": 287,
+  "excludedBigMove": 30,
+  "noData": 10
+ },
+ "rows": [
+  {
+   "side": "bear",
+   "grade": "A",
+   "period": "test",
+   "n": 1259,
+   "winPct": 49.4,
+   "medianRetPct": -0.47,
+   "medianRetAfterCostPct": -1.77,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bear",
+   "grade": "A",
+   "period": "train",
+   "n": 1337,
+   "winPct": 42.3,
+   "medianRetPct": -3.89,
+   "medianRetAfterCostPct": -4.79,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bear",
+   "grade": "B",
+   "period": "test",
+   "n": 8643,
+   "winPct": 48.1,
+   "medianRetPct": -0.84,
+   "medianRetAfterCostPct": -1.87,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bear",
+   "grade": "B",
+   "period": "train",
+   "n": 11162,
+   "winPct": 46,
+   "medianRetPct": -1.89,
+   "medianRetAfterCostPct": -2.92,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bear",
+   "grade": "C",
+   "period": "test",
+   "n": 27565,
+   "winPct": 48.4,
+   "medianRetPct": -0.74,
+   "medianRetAfterCostPct": -1.78,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bear",
+   "grade": "C",
+   "period": "train",
+   "n": 32473,
+   "winPct": 47.8,
+   "medianRetPct": -0.99,
+   "medianRetAfterCostPct": -2.1,
+   "worstAdversePct": -100
+  },
+  {
+   "side": "bull",
+   "grade": "A",
+   "period": "test",
+   "n": 1321,
+   "winPct": 45.6,
+   "medianRetPct": -1.96,
+   "medianRetAfterCostPct": -3.21,
+   "worstAdversePct": -65.1
+  },
+  {
+   "side": "bull",
+   "grade": "A",
+   "period": "train",
+   "n": 1805,
+   "winPct": 45.4,
+   "medianRetPct": -2.6,
+   "medianRetAfterCostPct": -3.68,
+   "worstAdversePct": -82
+  },
+  {
+   "side": "bull",
+   "grade": "B",
+   "period": "test",
+   "n": 7853,
+   "winPct": 48,
+   "medianRetPct": -0.85,
+   "medianRetAfterCostPct": -2.1,
+   "worstAdversePct": -77.3
+  },
+  {
+   "side": "bull",
+   "grade": "B",
+   "period": "train",
+   "n": 11904,
+   "winPct": 43.9,
+   "medianRetPct": -3.11,
+   "medianRetAfterCostPct": -4.23,
+   "worstAdversePct": -90.5
+  },
+  {
+   "side": "bull",
+   "grade": "C",
+   "period": "test",
+   "n": 26672,
+   "winPct": 48.2,
+   "medianRetPct": -0.82,
+   "medianRetAfterCostPct": -1.98,
+   "worstAdversePct": -81.9
+  },
+  {
+   "side": "bull",
+   "grade": "C",
+   "period": "train",
+   "n": 34213,
+   "winPct": 44.9,
+   "medianRetPct": -2.47,
+   "medianRetAfterCostPct": -3.56,
+   "worstAdversePct": -87
+  }
+ ],
+ "costModel": "Round trip = 0.1% fixed + 2 × slippage (≥ ₹50 cr: 0.05% a side; ₹10–50 cr: 0.15% a side; ₹1–10 cr: 0.4% a side; ₹0–1 cr: 1% a side). Tax 20% on gains (short-term). Not a broker quote.",
+ "definitions": {
+  "winPct": "share of signals where the price was higher (bull) or lower (bear) after the hold period",
+  "medianRetPct": "median return over the hold period in the direction of the signal, before costs",
+  "medianRetAfterCostPct": "the same after trading costs and short-term tax (see costModel). The grades use this",
+  "worstAdversePct": "the largest move against the signal inside the hold period, capped at -100%. Negative = against the trade. Signals whose hold period has a bad bar (a move over 50%) are left out"
+ },
+ "limits": [
+  "Survivorship: delisted stocks are included where their raw history is clean. Stocks with a possible corporate action or a 30% daily move are left out.",
+  "Signals on the same stock overlap in time; counts overstate independent evidence.",
+  "Costs and tax are planning assumptions, not broker quotes.",
+  "Past results are not a forecast. A split by period is a check, not proof."
+ ]
+}
