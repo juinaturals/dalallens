@@ -8,5 +8,8 @@ ok(/skippedBad\+\+; continue;/.test(src), "breakouts whose holding period has a 
 ok(/Math\.max\(\(\(up \? B\[k\]\.low/.test(src) && /up \? -100 : -1e9/.test(src), "worst move for a long cannot be below -100%");
 ok(/skippedForBadBars/.test(src), "the saved file records how many breakouts were skipped");
 ok(/c\[out === "timeout" \? "to" : out\]\+\+/.test(src), "timeouts are counted (the key the cell uses)");
+ok(/delisted/.test(src) && /history\/bhav_index\.json/.test(src), "delisted stocks are included from the index");
+ok(/possibleCorporateAction/.test(src) && /> 0\.3/.test(src), "delisted stocks with a corporate action or a 30% move are left out");
+ok(/COST_PCT/.test(src) && /medianRetAfterCostPct/.test(src), "a round-trip cost is subtracted from each median and recorded");
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);
