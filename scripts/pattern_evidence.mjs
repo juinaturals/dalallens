@@ -14,6 +14,10 @@ const sandbox = { module: { exports: {} }, Blob, Response, DecompressionStream, 
 sandbox.globalThis = sandbox; vm.runInNewContext(codecSrc, sandbox);
 const { decodeHistory } = sandbox.module.exports;
 
+// Round-trip cost assumed for each breakout (brokerage, taxes, impact), in percentage points. Change with COST_PCT.
+const COST_PCT = E_COST();
+function E_COST() { const v = Number(process.env.COST_PCT); return Number.isFinite(v) && process.env.COST_PCT !== undefined ? v : 0.5; }
+const SURV = process.env.SURVIVORSHIP !== "0";
 const E = process.env, STOCKS = +E.STOCKS || 400, STEP = +E.STEP || 7, BARS = +E.BARS || 1500, HOLD = +E.HOLD || 30, WIN = 260;
 const TEST_FROM = "2023-01-01";
 // Bad price bars: a single-day move beyond this is treated as a data error (for example a bad print), not a real move.
@@ -35,11 +39,37 @@ for (const [sh, f] of all) {
 }
 loaded.sort((a, b) => b.tov - a.tov);
 
+// Survivorship: add the stocks later delisted (history/bhav_index.json), using their raw daily bars in packed/bhav.
+// Left out if the index flags a possible corporate action or any day moves more than 30% (raw prices are not adjusted for splits).
+const survivorship = { listed: 0, withData: 0, included: 0, excludedCorporateAction: 0, excludedBigMove: 0, noData: 0 };
+const delistedLoaded = [];
+if (SURV) {
+  const idx = JSON.parse(await readFile(new URL("../history/bhav_index.json", import.meta.url), "utf8")).index || {};
+  for (const [sym, info] of Object.entries(idx)) {
+    if (!info || info.delisted !== true) continue;
+    survivorship.listed++;
+    let B;
+    try {
+      const b = await readFile(new URL("../packed/bhav/" + sym.charAt(0).toUpperCase() + "/" + sym + ".bin", import.meta.url));
+      const h = await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+      B = h.map((x) => ({ time: x.d, open: x.o, high: x.h, low: x.l, close: x.c, volume: x.v }));
+      survivorship.withData++;
+    } catch { survivorship.noData++; continue; }
+    if (B.length < 400) continue;
+    if ((info.possibleCorporateAction || []).length) { survivorship.excludedCorporateAction++; continue; }
+    let big = false;
+    for (let k = 1; k < B.length && !big; k++) if (Math.abs(B[k].close / B[k - 1].close - 1) > 0.3) big = true;
+    if (big) { survivorship.excludedBigMove++; continue; }
+    delistedLoaded.push({ B, tov: 0, delisted: true });
+  }
+}
+survivorship.included = delistedLoaded.length;
+
 // per key: name|bias|c|period -> { n, win, loss, to, rets[], worstAdverse (most negative adverse move, %) }
 const cells = new Map();
 const cell = (k, base) => { let c = cells.get(k); if (!c) cells.set(k, c = { ...base, n: 0, win: 0, loss: 0, to: 0, rets: [], worst: 0 }); return c; };
 let breakouts = 0, skippedBad = 0;
-for (const { B } of loaded.slice(0, STOCKS)) {
+for (const { B } of [...loaded.slice(0, STOCKS), ...delistedLoaded]) {
   const lastSeen = new Map();
   // indices of bars whose close moved more than BAD_MOVE from the previous close
   const bad = [];
@@ -77,23 +107,26 @@ const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) =>
 const rows = [...cells.values()].filter((c) => c.n >= 10).map((c) => ({
   name: c.name, bias: c.bias, confirmed: c.confirmed, period: c.period, n: c.n,
   hitPct: +(c.win / c.n * 100).toFixed(1), lossPct: +(c.loss / c.n * 100).toFixed(1), timeoutPct: +(c.to / c.n * 100).toFixed(1),
-  medianRetPct: +med(c.rets).toFixed(2), worstAdversePct: +c.worst.toFixed(1),
+  medianRetPct: +med(c.rets).toFixed(2), medianRetAfterCostPct: +(med(c.rets) - COST_PCT).toFixed(2), worstAdversePct: +c.worst.toFixed(1),
 })).sort((a, b) => a.name.localeCompare(b.name) || a.bias.localeCompare(b.bias) || a.period.localeCompare(b.period));
 
 const out = {
   at: new Date().toISOString().slice(0, 10), stocks: Math.min(STOCKS, loaded.length), step: STEP, hold: HOLD, testFrom: TEST_FROM,
   breakouts, rows, badBarMove: BAD_MOVE, skippedForBadBars: skippedBad,
+  survivorship: SURV ? survivorship : null,
+  costAssumptionPct: COST_PCT,
   definitions: {
     hitPct: "share of breakouts where the target was reached before the stop within the hold period",
     lossPct: "share where the stop was reached first",
     timeoutPct: "share where neither was reached within the hold period",
+    medianRetAfterCostPct: "medianRetPct minus the assumed round-trip cost (costAssumptionPct). This is the figure the grades use",
     medianRetPct: "median return from the breakout price to the exit (target, stop or last close in the hold period), in the direction of the pattern",
     worstAdversePct: "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade. Breakouts whose hold period has a single-day move over 50% are left out as bad data",
   },
   limits: [
-    "Survivorship bias: only stocks listed today are in the packed history.",
+    "Survivorship: delisted stocks are included where their raw history is clean. Stocks with a possible corporate action or a 30% daily move are left out, so some delisted stocks are missing.",
     "Breakouts from the same stock overlap in time; counts overstate independent evidence.",
-    "Results are before costs, taxes and slippage.",
+    "Costs: a fixed round-trip cost is subtracted (costAssumptionPct). Taxes and actual slippage are not modelled.",
     "Past results are not a forecast. A split by period is a check, not proof.",
   ],
 };
