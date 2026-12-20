@@ -14,9 +14,7 @@ const sandbox = { module: { exports: {} }, Blob, Response, DecompressionStream, 
 sandbox.globalThis = sandbox; vm.runInNewContext(codecSrc, sandbox);
 const { decodeHistory } = sandbox.module.exports;
 
-// Round-trip cost assumed for each breakout (brokerage, taxes, impact), in percentage points. Change with COST_PCT.
-const COST_PCT = E_COST();
-function E_COST() { const v = Number(process.env.COST_PCT); return Number.isFinite(v) && process.env.COST_PCT !== undefined ? v : 0.5; }
+import { afterCostAndTax, describeModel } from "../public/cost-core.mjs";
 const SURV = process.env.SURVIVORSHIP !== "0";
 const E = process.env, STOCKS = +E.STOCKS || 400, STEP = +E.STEP || 7, BARS = +E.BARS || 1500, HOLD = +E.HOLD || 30, WIN = 260;
 const TEST_FROM = "2023-01-01";
@@ -60,20 +58,23 @@ if (SURV) {
     let big = false;
     for (let k = 1; k < B.length && !big; k++) if (Math.abs(B[k].close / B[k - 1].close - 1) > 0.3) big = true;
     if (big) { survivorship.excludedBigMove++; continue; }
-    delistedLoaded.push({ B, tov: 0, delisted: true });
+    const tov = B.slice(-60).reduce((t, x) => t + x.close * x.volume, 0) / 60;
+    delistedLoaded.push({ B, tov, delisted: true });
   }
 }
 survivorship.included = delistedLoaded.length;
 
 // per key: name|bias|c|period -> { n, win, loss, to, rets[], worstAdverse (most negative adverse move, %) }
 const cells = new Map();
-const cell = (k, base) => { let c = cells.get(k); if (!c) cells.set(k, c = { ...base, n: 0, win: 0, loss: 0, to: 0, rets: [], worst: 0 }); return c; };
+const cell = (k, base) => { let c = cells.get(k); if (!c) cells.set(k, c = { ...base, n: 0, win: 0, loss: 0, to: 0, rets: [], nets: [], worst: 0 }); return c; };
 let breakouts = 0, skippedBad = 0;
-for (const { B } of [...loaded.slice(0, STOCKS), ...delistedLoaded]) {
+for (const { B, tov } of [...loaded.slice(0, STOCKS), ...delistedLoaded]) {
+  const tovCr = tov / 1e7;   // average daily traded value in ₹ crore (last 60 bars), for slippage
   const lastSeen = new Map();
   // indices of bars whose close moved more than BAD_MOVE from the previous close
   const bad = [];
-  for (let k = 1; k < B.length; k++) if (Math.abs(B[k].close / B[k - 1].close - 1) > BAD_MOVE) bad.push(k);
+  // a bad bar: the close, high or low jumps more than BAD_MOVE away from the previous close
+  for (let k = 1; k < B.length; k++) if (Math.abs(B[k].close / B[k - 1].close - 1) > BAD_MOVE || Math.abs(B[k].high / B[k - 1].close - 1) > BAD_MOVE || Math.abs(B[k].low / B[k - 1].close - 1) > BAD_MOVE) bad.push(k);
   let bi = 0;
   for (let i = Math.max(WIN, B.length - BARS); i < B.length - HOLD; i += STEP) {
     // skip a breakout whose holding window contains a bad bar: its result and worst move would be wrong
@@ -90,7 +91,7 @@ for (const { B } of [...loaded.slice(0, STOCKS), ...delistedLoaded]) {
       let out = "timeout", end = B[Math.min(i + HOLD, B.length - 1)].close, worst = 0;
       // a move against the trade cannot be worse than the price falling to zero for a buy, so a worst move beyond -100% is capped for longs
       for (let k = i + 1; k <= Math.min(i + HOLD, B.length - 1); k++) {
-        const adverse = Math.max(((up ? B[k].low : B[k].high) / px - 1) * (up ? 100 : -100), up ? -100 : -1e9);   // negative = moved against the trade
+        const adverse = Math.max(((up ? B[k].low : B[k].high) / px - 1) * (up ? 100 : -100), -100);   // negative = moved against the trade, capped at -100%
         if (adverse < worst) worst = adverse;
         const hit = up ? B[k].high >= x.target : B[k].low <= x.target, stop = up ? B[k].low <= x.stop : B[k].high >= x.stop;
         if (stop) { out = "loss"; break; } if (hit) { out = "win"; break; }
@@ -98,7 +99,7 @@ for (const { B } of [...loaded.slice(0, STOCKS), ...delistedLoaded]) {
       const ret = ((out === "win" ? x.target : out === "loss" ? x.stop : end) / px - 1) * (up ? 100 : -100);
       const base = { name: x.name, bias: up ? "bull" : "bear", confirmed: !!x.confirmed, period };
       const c = cell(x.name + "|" + base.bias + "|" + (x.confirmed ? "c" : "f") + "|" + period, base);
-      c.n++; c[out === "timeout" ? "to" : out]++; c.rets.push(ret); if (worst < c.worst) c.worst = worst;
+      c.n++; c[out === "timeout" ? "to" : out]++; c.rets.push(ret); c.nets.push(afterCostAndTax(ret, tovCr)); if (worst < c.worst) c.worst = worst;
       breakouts++;
     }
   }
@@ -107,26 +108,26 @@ const med = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) =>
 const rows = [...cells.values()].filter((c) => c.n >= 10).map((c) => ({
   name: c.name, bias: c.bias, confirmed: c.confirmed, period: c.period, n: c.n,
   hitPct: +(c.win / c.n * 100).toFixed(1), lossPct: +(c.loss / c.n * 100).toFixed(1), timeoutPct: +(c.to / c.n * 100).toFixed(1),
-  medianRetPct: +med(c.rets).toFixed(2), medianRetAfterCostPct: +(med(c.rets) - COST_PCT).toFixed(2), worstAdversePct: +c.worst.toFixed(1),
+  medianRetPct: +med(c.rets).toFixed(2), medianRetAfterCostPct: +med(c.nets).toFixed(2), worstAdversePct: +c.worst.toFixed(1),
 })).sort((a, b) => a.name.localeCompare(b.name) || a.bias.localeCompare(b.bias) || a.period.localeCompare(b.period));
 
 const out = {
   at: new Date().toISOString().slice(0, 10), stocks: Math.min(STOCKS, loaded.length), step: STEP, hold: HOLD, testFrom: TEST_FROM,
   breakouts, rows, badBarMove: BAD_MOVE, skippedForBadBars: skippedBad,
   survivorship: SURV ? survivorship : null,
-  costAssumptionPct: COST_PCT,
+  costModel: describeModel(),
   definitions: {
     hitPct: "share of breakouts where the target was reached before the stop within the hold period",
     lossPct: "share where the stop was reached first",
     timeoutPct: "share where neither was reached within the hold period",
-    medianRetAfterCostPct: "medianRetPct minus the assumed round-trip cost (costAssumptionPct). This is the figure the grades use",
+    medianRetAfterCostPct: "median return after trading costs (liquidity-based slippage and charges) and short-term tax on gains (see costModel). This is the figure the grades use",
     medianRetPct: "median return from the breakout price to the exit (target, stop or last close in the hold period), in the direction of the pattern",
     worstAdversePct: "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade. Breakouts whose hold period has a single-day move over 50% are left out as bad data",
   },
   limits: [
     "Survivorship: delisted stocks are included where their raw history is clean. Stocks with a possible corporate action or a 30% daily move are left out, so some delisted stocks are missing.",
     "Breakouts from the same stock overlap in time; counts overstate independent evidence.",
-    "Costs: a fixed round-trip cost is subtracted (costAssumptionPct). Taxes and actual slippage are not modelled.",
+    "Costs and tax use planning assumptions (costModel), not broker quotes. Actual slippage varies by day and order size.",
     "Past results are not a forecast. A split by period is a check, not proof.",
   ],
 };
