@@ -457,7 +457,10 @@ function revRecord(){
  const t=REV.rows.filter(x=>x.side===RV.side&&x.period==="test").sort((a,b)=>String(a.grade).localeCompare(String(b.grade)));
  if(!t.length)return "";
  const name={A:"A: confirmed",B:"B: developing",C:"C: early"};
- return `<div class="card"><h3>Track record: ${RV.side=="bull"?"turning up":"turning down"} signals, 2023 on</h3><p class="k">Across ${esc(REV.stocks)} stocks, held about 3 months. Returns after trading costs and tax. Past results, not a forecast.</p><div class="tw"><table><tr><th>Grade</th><th>Signals</th><th>Win rate</th><th>Median after costs</th><th>Worst move</th></tr>${t.map(x=>`<tr><td>${esc(name[x.grade]||x.grade)}</td><td>${esc(x.n)}</td><td>${esc(x.winPct)}%</td><td>${esc(x.medianRetAfterCostPct)}%</td><td>${esc(x.worstAdversePct)}%</td></tr>`).join("")}</table></div><p class="k">${esc(REV.costModel||"")}</p></div>`;
+ // The verdict is worked out from the numbers, not written by hand.
+ const pos=t.filter(x=>x.n>=30&&x.medianRetAfterCostPct>0).length;
+ const verdict=pos?"In the test period, "+pos+" of "+t.length+" grades had a positive median after costs and tax. Still information only.":"In the test period, no grade had a positive median after costs and tax. Treat these signals as information only, not as buy or sell signals.";
+ return `<div class="card"><h3>Track record: ${RV.side=="bull"?"turning up":"turning down"} signals, 2023 on</h3><p class="k"><b>Information only.</b> Not a buy or sell signal. Across ${esc(REV.stocks)} stocks, held about 3 months, after trading costs and tax. Past results, not a forecast.</p><p>${esc(verdict)}</p><div class="tw"><table><tr><th>Grade</th><th>Signals</th><th>Win rate</th><th>Median after costs</th><th>Worst move</th></tr>${t.map(x=>`<tr><td>${esc(name[x.grade]||x.grade)}</td><td>${esc(x.n)}</td><td>${esc(x.winPct)}%</td><td>${esc(x.medianRetAfterCostPct)}%</td><td>${esc(x.worstAdversePct)}%</td></tr>`).join("")}</table></div><p class="k">${esc(REV.costModel||"")}</p></div>`;
 }
 reversals=function(){if(SCAN===null){SCAN=0;fetch("reversals.json").then(r=>r.ok?r.json():{}).catch(()=>({})).then(x=>{SCAN=x;later()})}
 const chip=(k,v,t)=>`<button class="chip ${RV[k]==v?"on":""}" onclick="RV.${k}='${v}';render()">${t}</button>`;
