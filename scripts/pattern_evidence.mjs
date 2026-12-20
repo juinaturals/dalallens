@@ -16,6 +16,8 @@ const { decodeHistory } = sandbox.module.exports;
 
 const E = process.env, STOCKS = +E.STOCKS || 400, STEP = +E.STEP || 7, BARS = +E.BARS || 1500, HOLD = +E.HOLD || 30, WIN = 260;
 const TEST_FROM = "2023-01-01";
+// Bad price bars: a single-day move beyond this is treated as a data error (for example a bad print), not a real move.
+const BAD_MOVE = 0.5;
 const iso = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
 const root = new URL("../packed/prices/", import.meta.url);
 const all = [];
@@ -36,10 +38,17 @@ loaded.sort((a, b) => b.tov - a.tov);
 // per key: name|bias|c|period -> { n, win, loss, to, rets[], worstAdverse (most negative adverse move, %) }
 const cells = new Map();
 const cell = (k, base) => { let c = cells.get(k); if (!c) cells.set(k, c = { ...base, n: 0, win: 0, loss: 0, to: 0, rets: [], worst: 0 }); return c; };
-let breakouts = 0;
+let breakouts = 0, skippedBad = 0;
 for (const { B } of loaded.slice(0, STOCKS)) {
   const lastSeen = new Map();
+  // indices of bars whose close moved more than BAD_MOVE from the previous close
+  const bad = [];
+  for (let k = 1; k < B.length; k++) if (Math.abs(B[k].close / B[k - 1].close - 1) > BAD_MOVE) bad.push(k);
+  let bi = 0;
   for (let i = Math.max(WIN, B.length - BARS); i < B.length - HOLD; i += STEP) {
+    // skip a breakout whose holding window contains a bad bar: its result and worst move would be wrong
+    while (bi < bad.length && bad[bi] <= i) bi++;
+    if (bi < bad.length && bad[bi] <= i + HOLD) { skippedBad++; continue; }
     const r = globalThis.DLDetect.analyse(B.slice(Math.max(0, i - WIN), i + 1));
     if (!r) continue;
     for (const x of r.list) {
@@ -49,8 +58,9 @@ for (const { B } of loaded.slice(0, STOCKS)) {
       const up = x.dir > 0, px = B[i].close, date = iso(B[i].time);
       const period = date < TEST_FROM ? "train" : "test";
       let out = "timeout", end = B[Math.min(i + HOLD, B.length - 1)].close, worst = 0;
+      // a move against the trade cannot be worse than the price falling to zero for a buy, so a worst move beyond -100% is capped for longs
       for (let k = i + 1; k <= Math.min(i + HOLD, B.length - 1); k++) {
-        const adverse = ((up ? B[k].low : B[k].high) / px - 1) * (up ? 100 : -100);   // negative = moved against the trade
+        const adverse = Math.max(((up ? B[k].low : B[k].high) / px - 1) * (up ? 100 : -100), up ? -100 : -1e9);   // negative = moved against the trade
         if (adverse < worst) worst = adverse;
         const hit = up ? B[k].high >= x.target : B[k].low <= x.target, stop = up ? B[k].low <= x.stop : B[k].high >= x.stop;
         if (stop) { out = "loss"; break; } if (hit) { out = "win"; break; }
@@ -72,13 +82,13 @@ const rows = [...cells.values()].filter((c) => c.n >= 10).map((c) => ({
 
 const out = {
   at: new Date().toISOString().slice(0, 10), stocks: Math.min(STOCKS, loaded.length), step: STEP, hold: HOLD, testFrom: TEST_FROM,
-  breakouts, rows,
+  breakouts, rows, badBarMove: BAD_MOVE, skippedForBadBars: skippedBad,
   definitions: {
     hitPct: "share of breakouts where the target was reached before the stop within the hold period",
     lossPct: "share where the stop was reached first",
     timeoutPct: "share where neither was reached within the hold period",
     medianRetPct: "median return from the breakout price to the exit (target, stop or last close in the hold period), in the direction of the pattern",
-    worstAdversePct: "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade",
+    worstAdversePct: "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade. Breakouts whose hold period has a single-day move over 50% are left out as bad data",
   },
   limits: [
     "Survivorship bias: only stocks listed today are in the packed history.",
