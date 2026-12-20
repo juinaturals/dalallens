@@ -1,34 +1,34 @@
 {
- "at": "2026-12-19",
+ "at": "2026-12-20",
  "stocks": 2106,
  "step": 7,
  "hold": 30,
  "testFrom": "2023-01-01",
- "breakouts": 388720,
+ "breakouts": 388517,
  "rows": [
   {
    "name": "Ascending triangle",
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 1328,
+   "n": 1327,
    "hitPct": 44.6,
    "lossPct": 35.5,
    "timeoutPct": 0,
-   "medianRetPct": 1.45,
-   "worstAdversePct": -78
+   "medianRetPct": 1.46,
+   "worstAdversePct": -25.8
   },
   {
    "name": "Ascending triangle",
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 3725,
+   "n": 3721,
    "hitPct": 11.4,
    "lossPct": 74.1,
    "timeoutPct": 0,
    "medianRetPct": -2.12,
-   "worstAdversePct": -75.8
+   "worstAdversePct": -29.1
   },
   {
    "name": "Ascending triangle",
@@ -107,12 +107,12 @@
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 2784,
-   "hitPct": 10.6,
+   "n": 2781,
+   "hitPct": 10.5,
    "lossPct": 75.5,
    "timeoutPct": 0,
    "medianRetPct": -2.07,
-   "worstAdversePct": -87.7
+   "worstAdversePct": -22.9
   },
   {
    "name": "Bull flag",
@@ -215,12 +215,12 @@
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 4652,
+   "n": 4646,
    "hitPct": 4.6,
    "lossPct": 69.4,
    "timeoutPct": 0,
    "medianRetPct": -2.27,
-   "worstAdversePct": -10057.7
+   "worstAdversePct": -43.9
   },
   {
    "name": "Descending triangle",
@@ -251,43 +251,43 @@
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 31023,
+   "n": 30997,
    "hitPct": 19.2,
    "lossPct": 60.5,
    "timeoutPct": 0,
    "medianRetPct": -2.69,
-   "worstAdversePct": -80.3
+   "worstAdversePct": -47.5
   },
   {
    "name": "Double bottom",
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 16269,
+   "n": 16252,
    "hitPct": 65.2,
    "lossPct": 18.4,
    "timeoutPct": 0,
    "medianRetPct": 2.92,
-   "worstAdversePct": -88.7
+   "worstAdversePct": -42.7
   },
   {
    "name": "Double bottom",
    "bias": "bull",
    "confirmed": false,
    "period": "train",
-   "n": 13835,
+   "n": 13834,
    "hitPct": 23.5,
    "lossPct": 55.5,
    "timeoutPct": 0,
    "medianRetPct": -2.37,
-   "worstAdversePct": -89.4
+   "worstAdversePct": -42.7
   },
   {
    "name": "Double bottom",
    "bias": "bull",
    "confirmed": true,
    "period": "train",
-   "n": 8049,
+   "n": 8048,
    "hitPct": 68.2,
    "lossPct": 17.6,
    "timeoutPct": 0,
@@ -299,44 +299,44 @@
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 31298,
-   "hitPct": 11.3,
+   "n": 31274,
+   "hitPct": 11.2,
    "lossPct": 59.2,
    "timeoutPct": 0,
-   "medianRetPct": -2.58,
-   "worstAdversePct": -113.5
+   "medianRetPct": -2.59,
+   "worstAdversePct": -57.2
   },
   {
    "name": "Double top",
    "bias": "bear",
    "confirmed": true,
    "period": "test",
-   "n": 16791,
+   "n": 16783,
    "hitPct": 46.6,
    "lossPct": 23.2,
    "timeoutPct": 0,
    "medianRetPct": 2.93,
-   "worstAdversePct": -113.5
+   "worstAdversePct": -71.7
   },
   {
    "name": "Double top",
    "bias": "bear",
    "confirmed": false,
    "period": "train",
-   "n": 13510,
+   "n": 13508,
    "hitPct": 9.1,
    "lossPct": 63.4,
    "timeoutPct": 0,
    "medianRetPct": -3.52,
-   "worstAdversePct": -50.7
+   "worstAdversePct": -48.8
   },
   {
    "name": "Double top",
    "bias": "bear",
    "confirmed": true,
    "period": "train",
-   "n": 6432,
-   "hitPct": 40,
+   "n": 6431,
+   "hitPct": 39.9,
    "lossPct": 27.3,
    "timeoutPct": 0,
    "medianRetPct": 1.17,
@@ -347,12 +347,12 @@
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 17507,
-   "hitPct": 8,
+   "n": 17501,
+   "hitPct": 7.9,
    "lossPct": 55.6,
    "timeoutPct": 0,
    "medianRetPct": -2.72,
-   "worstAdversePct": -113.5
+   "worstAdversePct": -77.9
   },
   {
    "name": "Falling channel",
@@ -371,12 +371,12 @@
    "bias": "bear",
    "confirmed": false,
    "period": "train",
-   "n": 6510,
+   "n": 6509,
    "hitPct": 4,
    "lossPct": 63.4,
    "timeoutPct": 0,
    "medianRetPct": -4.03,
-   "worstAdversePct": -2731.4
+   "worstAdversePct": -64.9
   },
   {
    "name": "Falling channel",
@@ -395,72 +395,72 @@
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 7106,
+   "n": 7103,
    "hitPct": 36.1,
    "lossPct": 36,
    "timeoutPct": 0,
-   "medianRetPct": -0.01,
-   "worstAdversePct": -79.9
+   "medianRetPct": 0,
+   "worstAdversePct": -43.1
   },
   {
    "name": "Falling wedge",
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 8794,
+   "n": 8791,
    "hitPct": 7.7,
    "lossPct": 68.7,
    "timeoutPct": 0,
    "medianRetPct": -3.32,
-   "worstAdversePct": -87.4
+   "worstAdversePct": -40.2
   },
   {
    "name": "Falling wedge",
    "bias": "bull",
    "confirmed": false,
    "period": "train",
-   "n": 3190,
+   "n": 3189,
    "hitPct": 13.5,
-   "lossPct": 53.3,
+   "lossPct": 53.2,
    "timeoutPct": 0,
    "medianRetPct": -1.89,
-   "worstAdversePct": -89.4
+   "worstAdversePct": -38.5
   },
   {
    "name": "Falling wedge",
    "bias": "bull",
    "confirmed": true,
    "period": "train",
-   "n": 3460,
+   "n": 3459,
    "hitPct": 45.7,
    "lossPct": 25.7,
    "timeoutPct": 0,
    "medianRetPct": 3.45,
-   "worstAdversePct": -89.4
+   "worstAdversePct": -39.1
   },
   {
    "name": "Head and shoulders",
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 17273,
+   "n": 17262,
    "hitPct": 7,
-   "lossPct": 47.1,
+   "lossPct": 47.2,
    "timeoutPct": 0,
    "medianRetPct": -2.13,
-   "worstAdversePct": -129.6
+   "worstAdversePct": -78
   },
   {
    "name": "Head and shoulders",
    "bias": "bear",
    "confirmed": true,
    "period": "test",
-   "n": 8079,
-   "hitPct": 29.4,
+   "n": 8071,
+   "hitPct": 29.3,
    "lossPct": 16.3,
    "timeoutPct": 0,
-   "medianRetPct": 2.05,
-   "worstAdversePct": -113.5
+   "medianRetPct": 2.04,
+   "worstAdversePct": -73.5
   },
   {
    "name": "Head and shoulders",
@@ -479,9 +479,9 @@
    "bias": "bear",
    "confirmed": true,
    "period": "train",
-   "n": 3221,
+   "n": 3220,
    "hitPct": 19.7,
-   "lossPct": 18.3,
+   "lossPct": 18.4,
    "timeoutPct": 0,
    "medianRetPct": -1.52,
    "worstAdversePct": -75
@@ -491,44 +491,44 @@
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 16976,
+   "n": 16964,
    "hitPct": 17.4,
    "lossPct": 45.7,
    "timeoutPct": 0,
    "medianRetPct": -2.47,
-   "worstAdversePct": -91
+   "worstAdversePct": -45.6
   },
   {
    "name": "Inverse head and shoulders",
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 8805,
+   "n": 8797,
    "hitPct": 57.2,
-   "lossPct": 12.6,
+   "lossPct": 12.5,
    "timeoutPct": 0,
    "medianRetPct": 3.02,
-   "worstAdversePct": -69.9
+   "worstAdversePct": -47.4
   },
   {
    "name": "Inverse head and shoulders",
    "bias": "bull",
    "confirmed": false,
    "period": "train",
-   "n": 7317,
+   "n": 7316,
    "hitPct": 23.2,
    "lossPct": 40.3,
    "timeoutPct": 0,
    "medianRetPct": -1.52,
-   "worstAdversePct": -89.5
+   "worstAdversePct": -33.8
   },
   {
    "name": "Inverse head and shoulders",
    "bias": "bull",
    "confirmed": true,
    "period": "train",
-   "n": 4436,
-   "hitPct": 61.9,
+   "n": 4435,
+   "hitPct": 61.8,
    "lossPct": 12.4,
    "timeoutPct": 0,
    "medianRetPct": 3.57,
@@ -563,12 +563,12 @@
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 2338,
+   "n": 2337,
    "hitPct": 74.6,
    "lossPct": 17.2,
    "timeoutPct": 0,
-   "medianRetPct": -0.09,
-   "worstAdversePct": -88.7
+   "medianRetPct": -0.08,
+   "worstAdversePct": -27
   },
   {
    "name": "Rectangle",
@@ -587,31 +587,31 @@
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 22539,
+   "n": 22523,
    "hitPct": 17.1,
    "lossPct": 62.1,
    "timeoutPct": 0,
    "medianRetPct": -2.55,
-   "worstAdversePct": -80.3
+   "worstAdversePct": -43.9
   },
   {
    "name": "Rising channel",
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 1855,
+   "n": 1852,
    "hitPct": 69.1,
    "lossPct": 19.7,
    "timeoutPct": 0,
    "medianRetPct": 3.43,
-   "worstAdversePct": -56.4
+   "worstAdversePct": -33.8
   },
   {
    "name": "Rising channel",
    "bias": "bull",
    "confirmed": false,
    "period": "train",
-   "n": 13160,
+   "n": 13159,
    "hitPct": 19.8,
    "lossPct": 60.9,
    "timeoutPct": 0,
@@ -635,7 +635,7 @@
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 5969,
+   "n": 5966,
    "hitPct": 4.7,
    "lossPct": 68.8,
    "timeoutPct": 0,
@@ -647,7 +647,7 @@
    "bias": "bear",
    "confirmed": true,
    "period": "test",
-   "n": 6096,
+   "n": 6092,
    "hitPct": 30,
    "lossPct": 38.9,
    "timeoutPct": 0,
@@ -659,12 +659,12 @@
    "bias": "bear",
    "confirmed": false,
    "period": "train",
-   "n": 2960,
+   "n": 2959,
    "hitPct": 5.6,
    "lossPct": 72,
    "timeoutPct": 0,
    "medianRetPct": -3.59,
-   "worstAdversePct": -129.6
+   "worstAdversePct": -50
   },
   {
    "name": "Rising wedge",
@@ -683,7 +683,7 @@
    "bias": "bear",
    "confirmed": true,
    "period": "test",
-   "n": 3541,
+   "n": 3539,
    "hitPct": 6,
    "lossPct": 50.2,
    "timeoutPct": 0,
@@ -707,12 +707,12 @@
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 1527,
+   "n": 1526,
    "hitPct": 22.1,
-   "lossPct": 51.3,
+   "lossPct": 51.2,
    "timeoutPct": 0,
    "medianRetPct": -3.8,
-   "worstAdversePct": -51.5
+   "worstAdversePct": -31.6
   },
   {
    "name": "Symmetrical triangle",
@@ -731,36 +731,36 @@
    "bias": "bull",
    "confirmed": false,
    "period": "test",
-   "n": 8365,
+   "n": 8358,
    "hitPct": 14.9,
    "lossPct": 52.4,
    "timeoutPct": 0,
    "medianRetPct": -2.54,
-   "worstAdversePct": -88.2
+   "worstAdversePct": -44.9
   },
   {
    "name": "Triple bottom",
    "bias": "bull",
    "confirmed": true,
    "period": "test",
-   "n": 1905,
-   "hitPct": 63.4,
-   "lossPct": 16.3,
+   "n": 1901,
+   "hitPct": 63.5,
+   "lossPct": 16.2,
    "timeoutPct": 0,
    "medianRetPct": 3.54,
-   "worstAdversePct": -88.7
+   "worstAdversePct": -29.4
   },
   {
    "name": "Triple bottom",
    "bias": "bull",
    "confirmed": false,
    "period": "train",
-   "n": 3520,
+   "n": 3518,
    "hitPct": 19.8,
    "lossPct": 45.6,
    "timeoutPct": 0,
    "medianRetPct": -1.83,
-   "worstAdversePct": -89.5
+   "worstAdversePct": -45.5
   },
   {
    "name": "Triple bottom",
@@ -779,7 +779,7 @@
    "bias": "bear",
    "confirmed": false,
    "period": "test",
-   "n": 7713,
+   "n": 7706,
    "hitPct": 7.4,
    "lossPct": 52,
    "timeoutPct": 0,
@@ -823,12 +823,14 @@
    "worstAdversePct": -57.9
   }
  ],
+ "badBarMove": 0.5,
+ "skippedForBadBars": 349,
  "definitions": {
   "hitPct": "share of breakouts where the target was reached before the stop within the hold period",
   "lossPct": "share where the stop was reached first",
   "timeoutPct": "share where neither was reached within the hold period",
   "medianRetPct": "median return from the breakout price to the exit (target, stop or last close in the hold period), in the direction of the pattern",
-  "worstAdversePct": "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade"
+  "worstAdversePct": "the largest move against the pattern at any point in the hold period (a drawdown measure). Negative = against the trade. Breakouts whose hold period has a single-day move over 50% are left out as bad data"
  },
  "limits": [
   "Survivorship bias: only stocks listed today are in the packed history.",
