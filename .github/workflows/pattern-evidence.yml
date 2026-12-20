@@ -1,7 +1,7 @@
 name: "Pattern track record (market-wide, train and test periods)"
 
 # Manual run: how each chart pattern did across the market, before and after 2023, with the worst move against each one.
-# Uses the packed price history in this repository (no internet needed). Writes public/pattern-evidence.json and commits it.
+# Uses the packed price history in this repository (no internet needed), including delisted stocks where their history is clean. Writes public/pattern-evidence.json and commits it.
 # Use stocks = 400 for the quick version (about 2 minutes), or a larger number for the full list (about 10 minutes per 1,000 stocks).
 on:
   workflow_dispatch:

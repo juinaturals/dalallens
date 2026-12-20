@@ -1,0 +1,41 @@
+name: "Reversal track record (market-wide, train and test periods)"
+
+# Manual run: how the reversal signals did across the market, before and after 2023, after trading costs and tax,
+# with the worst move against each signal. Uses the packed price history in this repository (no internet needed).
+# Writes public/reversal-evidence.json and commits it. Takes roughly 20-40 minutes for the full list.
+on:
+  workflow_dispatch:
+    inputs:
+      stocks:
+        description: "How many of the most-traded stocks to include"
+        required: false
+        default: "3000"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Build the reversal track record
+        env:
+          STOCKS: ${{ inputs.stocks || '3000' }}
+        run: node scripts/reversal_evidence.mjs
+      - name: Commit and push the result
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/reversal-evidence.json
+          git diff --cached --quiet && exit 0
+          git commit -m "reversal track record $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
