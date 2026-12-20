@@ -1,0 +1,11 @@
+// Offline checks: the pattern track record leaves out breakouts with bad price bars and caps long-side worst moves at -100%.
+import { readFileSync } from "node:fs";
+let fails = 0;
+const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) fails++; };
+const src = readFileSync(new URL("../scripts/pattern_evidence.mjs", import.meta.url), "utf8");
+ok(/const BAD_MOVE = 0\.5/.test(src), "a single-day move over 50% counts as a bad bar");
+ok(/skippedBad\+\+; continue;/.test(src), "breakouts whose holding period has a bad bar are skipped and counted");
+ok(/Math\.max\(\(\(up \? B\[k\]\.low/.test(src) && /up \? -100 : -1e9/.test(src), "worst move for a long cannot be below -100%");
+ok(/skippedForBadBars/.test(src), "the saved file records how many breakouts were skipped");
+console.log(fails ? fails + " FAILED" : "ALL PASS");
+process.exit(fails ? 1 : 0);

@@ -19,6 +19,14 @@ ok(E.summary(ev, "Double bottom", "bull", false).hasRecord === false, "unconfirm
 ok(E.summary(ev, "Rising wedge", "bear", true).test.includes("no market-wide record"), "a pattern with no record says so plainly");
 ok(E.summary(null, "Double bottom", "bull", true).hasRecord === false, "a missing evidence file gives no record, not an error");
 ok(/not a forecast/i.test(s.note), "every summary says it is not a forecast");
+ok(E.grade({ hitPct: 65, medianRetPct: 2 }, { hitPct: 68, medianRetPct: 3 }) === "holds", "a pattern that held up in both periods is graded holds");
+ok(E.grade({ hitPct: 65, medianRetPct: 2 }, { hitPct: 40, medianRetPct: 1 }) === "mixed", "a pattern that weakened in training is mixed, not holds");
+ok(E.grade({ hitPct: 20, medianRetPct: 2 }) === "weak", "under 30% hit rate is weak");
+ok(E.grade({ hitPct: 60, medianRetPct: -1 }) === "weak", "a negative test median is weak");
+ok(E.grade(null, null) === "none", "no record is graded none");
+ok(s.label.startsWith("Confirmed breakout.") && E.summary(ev, "Double bottom", "bull", false).label.startsWith("Unconfirmed breakout."), "labels say confirmed or unconfirmed");
+const bad = { stocks: 1, rows: [{ name: "X", bias: "bull", confirmed: true, period: "test", n: 20, hitPct: 40, lossPct: 40, timeoutPct: 20, medianRetPct: 1, worstAdversePct: -10057 }] };
+ok(E.summary(bad, "X", "bull", true).grade === "mixed", "a record with a bad worst-move figure is still graded from its hit rate and median");
 
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);
