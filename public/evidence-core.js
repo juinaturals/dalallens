@@ -7,26 +7,31 @@
     if (!ev || !Array.isArray(ev.rows)) return null;
     return ev.rows.find((r) => r.name === name && r.bias === bias && r.confirmed === !!confirmed && r.period === period) || null;
   }
+  // After-cost median when the file has it (newer runs); otherwise the plain median.
+  const netMed = (r) => (r.medianRetAfterCostPct != null ? r.medianRetAfterCostPct : r.medianRetPct);
   function sentence(ev, r, label) {
     if (!r) return label + ": no market-wide record for this pattern yet.";
-    return label + ": " + r.n + " breakouts across " + ev.stocks + " stocks. " + pct(r.hitPct) + " reached the target before the stop. Median result " +
-      pct(r.medianRetPct) + ". Worst move against it " + pct(r.worstAdversePct) + ".";
+    return label + ": " + r.n + " breakouts across " + ev.stocks + " stocks. " + pct(r.hitPct) + " reached the target before the stop. Median result after costs " +
+      pct(netMed(r)) + ". Worst move against it " + pct(r.worstAdversePct) + ".";
   }
   // Plain grade from the test period (and the training period when it exists):
   //   "holds"  - reached the target at least half the time and a positive median result, in every period shown
-  //   "weak"   - under 30% reached the target, or a negative median result in the test period
+  //   "weak"   - under 30% reached the target, or a negative median result after costs in the test period
+  //   "weak-high-hit" - at least half reached the target, but the median result after costs is negative
   //   "mixed"  - anything in between
   //   "none"   - no record
   function grade(t, tr) {
     if (!t) return "none";
-    if (t.hitPct < 30 || t.medianRetPct < 0) return "weak";
-    const trOk = !tr || (tr.hitPct >= 50 && tr.medianRetPct > 0);
-    return t.hitPct >= 50 && t.medianRetPct > 0 && trOk ? "holds" : "mixed";
+    const m = netMed(t);
+    if (t.hitPct < 30 || m < 0) return t.hitPct >= 50 ? "weak-high-hit" : "weak";
+    const trOk = !tr || (tr.hitPct >= 50 && netMed(tr) > 0);
+    return t.hitPct >= 50 && m > 0 && trOk ? "holds" : "mixed";
   }
   const GRADE_TEXT = {
     holds: "Record: held up in both periods.",
     mixed: "Record: mixed. Not reliable on its own.",
     weak: "Record: weak. Treat with caution.",
+    "weak-high-hit": "Record: many targets were hit, but losses outweigh the gains after costs. Treat with caution.",
     none: "Record: no market-wide data yet.",
   };
   // summary(ev, "Double bottom", "bull", true) -> { test, train, hasRecord, grade, label }

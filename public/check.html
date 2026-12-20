@@ -32,7 +32,7 @@
  function why(x){return x.err||(x.status?"HTTP "+x.status:"no response")}
  function report(){
   const sc=s=>s.width+"x"+s.height;
-  return{app:"DalalLens phone check",checkVersion:"3 (features of batches 1-5 added)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
+  return{app:"DalalLens phone check",checkVersion:"4 (new data files and their rules added)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
  }
  async function get(path,ms=20000){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
@@ -181,6 +181,48 @@
   // 5. Chart engine
   add("Charts","Unified chart engine loaded",w.DLChart&&w.DLChart.mount?"PASS":"FAIL",w.DLChart?"ok":"DLChart is missing");
   add("Charts","Chart library (LightweightCharts) loads when a chart opens",w.LightweightCharts?"PASS":"INFO","loads on first use; not an error if it has not been opened yet");
+
+  // ---- new data files and the rules that depend on them (add a check here whenever new data is added) ----
+  const E="Evidence data";
+  const pe=await get("/pattern-evidence.json");
+  if(!pe.ok||!pe.json){add(E,"Pattern track record file (pattern-evidence.json) is available",pe.ok?"WARN":"WARN",pe.ok?"file is not JSON":why(pe)+" (run the Pattern track record workflow)")}
+  else{
+   const P=pe.json,rows=Array.isArray(P.rows)?P.rows:[];
+   add(E,"Pattern record has rows and the run date",rows.length&&P.at?"PASS":"FAIL",rows.length+" rows, run "+(P.at||"unknown"));
+   const sums=rows.filter(r=>Math.abs((+r.hitPct||0)+(+r.lossPct||0)+(+r.timeoutPct||0)-100)>0.2).length;
+   add(E,"Hit, loss and timeout shares add to 100% on every row",sums?"FAIL":"PASS",sums?sums+" rows do not add up":"all rows add up");
+   const extreme=rows.filter(r=>(+r.worstAdversePct)<-150).length;
+   add(E,"No impossible worst moves (below -150%)",extreme?"FAIL":"PASS",extreme?extreme+" rows":"none");
+   add(E,"Medians are after costs (medianRetAfterCostPct and costAssumptionPct present)",rows.every(r=>r.medianRetAfterCostPct!=null)&&typeof P.costAssumptionPct==="number"?"PASS":"WARN",typeof P.costAssumptionPct==="number"?"cost "+P.costAssumptionPct+"%":"older file: rerun the workflow");
+   add(E,"Survivorship block recorded (delisted stocks)",P.survivorship?"PASS":"WARN",P.survivorship?"included "+P.survivorship.included+" delisted":"older file: rerun the workflow");
+   add(E,"Bad price bars were removed (skippedForBadBars recorded)",typeof P.skippedForBadBars==="number"?"PASS":"WARN",typeof P.skippedForBadBars==="number"?P.skippedForBadBars+" breakouts skipped":"older file");
+   if(w.DLEvidence&&rows.length){
+    const r0=rows.find(r=>r.period==="test")||rows[0];
+    const sm=w.DLEvidence.summary(P,r0.name,r0.bias,r0.confirmed);
+    add(E,"Pattern cards grade the record (held up, mixed, weak)",/^(Confirmed|Unconfirmed) breakout\. Record: /.test(sm.label)?"PASS":"FAIL",sm.label);
+   }else{add(E,"Pattern cards grade the record (held up, mixed, weak)",w.DLEvidence?"WARN":"FAIL",w.DLEvidence?"no rows to test":"evidence-core.js is not loaded")}
+  }
+  const go=await get("/gate-oos.json");
+  if(!go.ok||!go.json){add(E,"Out-of-sample check file (gate-oos.json) is available",go.ok?"WARN":"WARN",go.ok?"file is not JSON":why(go)+" (run the Gate out-of-sample check workflow)")}
+  else{
+   const G=go.json;
+   add(E,"Out-of-sample check has training and test periods for each group",G.train&&G.test&&G.train.block&&G.test.block&&G.train.pass&&G.test.caution?"PASS":"FAIL",G.samples?"samples "+G.samples.total:"no samples");
+   add(E,"Drawdown numbers recorded (worstDD)",G.test&&G.test.block&&G.test.block.worstDD!=null?"PASS":"WARN",G.test&&G.test.block&&G.test.block.worstDD!=null?"worst blocked drawdown "+G.test.block.worstDD.toFixed(1)+"%":"older file: rerun the workflow");
+   add(E,"Survivorship recorded for the gate study",G.survivorship?"PASS":"WARN",G.survivorship?"included "+G.survivorship.included+" delisted":"older file: rerun the workflow");
+   add(E,"Verdict is written with the actual numbers",G.verdict&&/points/.test(G.verdict)?"PASS":"WARN",G.verdict?G.verdict.slice(0,140):"no verdict");
+  }
+  // Other data files written by the scripts or the nightly job: each must load as valid JSON with content.
+  const OTHER=["reversals.json","all.json","tracker.json","gate-study.json","patterns-daily.json","pattern-stats.json","portfolio-backtest.json"];
+  for(const f of OTHER){
+   const d=await get("/"+f);
+   const good=d.ok&&d.json&&typeof d.json==="object"&&Object.keys(d.json).length>0;
+   add(E,"Data file "+f+" loads",good?"PASS":"WARN",good?(d.len/1024).toFixed(0)+" KB, valid JSON":why(d)+" (the job that writes it may not have run yet)");
+  }
+  add(E,"History check is information only (buy decisions unchanged)",w.DLGateEnforced===false?"PASS":(w.DLGateEnforced===undefined?"WARN":"FAIL"),w.DLGateEnforced===false?"GATE_ENFORCED is off":"switch state: "+w.DLGateEnforced);
+  const tgTxt=await fetch(BASE+"/tg-format.mjs",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");
+  add(E,"Telegram message formats are deployed (tg-format.mjs)",/export function table/.test(tgTxt)?"PASS":"WARN",/export function table/.test(tgTxt)?"ok":"file not found or not the new version");
+  const ev=await get("/evidence-core.js");
+  add(E,"Track record helper is deployed (evidence-core.js)",ev.ok?"PASS":"FAIL",ev.ok?"ok":why(ev));
 
   add("Features","Errors while running the feature checks",ce.length?"FAIL":"PASS",ce.length?ce.slice(0,5).join(" | "):"none");
  }
