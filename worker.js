@@ -20,10 +20,29 @@ const IDX = { "^NSEI": "Nifty 50", "^NSEBANK": "Bank Nifty", "^BSESN": "Sensex",
 const FINRE = /\b(bank|finance|financial|finserv|fincorp|capital|housing|insurance|assurance|nbfc|credit|microfin|amc|securities|broking|holdings?)\b/i;
 const num = (x, d = 2) => (typeof x === "number" && isFinite(x) ? +x.toFixed(d) : null);
 
-// Market hours in IST (UTC+5:30), Mon-Fri 09:15-15:30
+// NSE trading holidays on weekdays, as IST dates. public/holidays.json is the source of truth (loaded below);
+// this short list is only the fallback if that file cannot be read.
+const HOLIDAY_FALLBACK = ["2026-12-25"], HOLIDAY_FALLBACK_THROUGH = "2026-12-31";
+let HOL = new Set(HOLIDAY_FALLBACK), HOL_THROUGH = HOLIDAY_FALLBACK_THROUGH, holAt = 0;
+const istDate = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+async function loadHolidays(env) {
+  if (Date.now() - holAt < 3600000) return;
+  holAt = Date.now() - 3300000;   // on failure, try again in about 5 minutes
+  try {
+    const j = await assetJson(env, "holidays.json");
+    const d = j && Array.isArray(j.dates) ? j.dates.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) : [];
+    if (d.length) {
+      HOL = new Set([...HOLIDAY_FALLBACK, ...d]);
+      HOL_THROUGH = /^\d{4}-\d{2}-\d{2}$/.test(j.completeThrough || "") ? j.completeThrough : HOLIDAY_FALLBACK_THROUGH;
+      holAt = Date.now();
+    }
+  } catch (e) { /* keep the fallback */ }
+}
+
+// Market hours in IST (UTC+5:30), Mon-Fri 09:15-15:30, except NSE holidays
 function isOpen() {
   const n = new Date(Date.now() + 19800000), d = n.getUTCDay(), m = n.getUTCHours() * 60 + n.getUTCMinutes();
-  return d > 0 && d < 6 && m >= 555 && m <= 930;
+  return d > 0 && d < 6 && !HOL.has(n.toISOString().slice(0, 10)) && m >= 555 && m <= 930;
 }
 
 // Edge cache (works on custom domains; silently skipped on workers.dev)
@@ -762,12 +781,15 @@ async function syncApi(rq, env, url) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (event && event.cron === BRIEF_CRON) { await runBrief(env); return; }
-    if (event && event.cron === DIGEST_CRON) { await runDigest(env); return; }
-    await runAlerts(env);
-    await runSharpMoves(env).catch((e) => console.log("sharp moves", (e && e.message) || "error"));
+    await loadHolidays(env);
+    const holiday = HOL.has(istDate());   // weekday NSE holiday: no session, so no brief, digest or sharp-move alerts built on the last session's numbers
+    if (event && event.cron === BRIEF_CRON) { if (!holiday) await runBrief(env); return; }
+    if (event && event.cron === DIGEST_CRON) { if (!holiday) await runDigest(env); return; }
+    await runAlerts(env);   // still runs on holidays so the "last checked" heartbeat stays fresh; nothing new can cross
+    if (!holiday) await runSharpMoves(env).catch((e) => console.log("sharp moves", (e && e.message) || "error"));
   },
   async fetch(rq, env) {
+    await loadHolidays(env);
     const url = new URL(rq.url), p = url.pathname;
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(rq);
     const ip = rq.headers.get("cf-connecting-ip") || "x";
@@ -784,7 +806,7 @@ export default {
     if (p === "/api/health") {
       const kv = kvOf(env);
       const lastRun = kv ? await kv.get("m:lastrun", "json").catch(() => null) : null;
-      return R({ ok: true, marketOpen: isOpen(), v: "b3", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE, alerts: !!kv, telegram: !!(env.TG_TOKEN && env.TG_CHAT), adminSet: !!env.ADMIN_PASSCODE, lastRun });
+      return R({ ok: true, marketOpen: isOpen(), holidays: { today: HOL.has(istDate()), completeThrough: HOL_THROUGH, stale: istDate() > HOL_THROUGH }, v: "b3", ocr: !!env.ANTHROPIC_API_KEY, ocrProtected: !!env.OCR_PASSCODE, alerts: !!kv, telegram: !!(env.TG_TOKEN && env.TG_CHAT), adminSet: !!env.ADMIN_PASSCODE, lastRun });
     }
 
     if (p === "/api/quotes") {
