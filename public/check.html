@@ -32,7 +32,7 @@
  function why(x){return x.err||(x.status?"HTTP "+x.status:"no response")}
  function report(){
   const sc=s=>s.width+"x"+s.height;
-  return{app:"DalalLens phone check",checkVersion:"4 (new data files and their rules added)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
+  return{app:"DalalLens phone check",checkVersion:"6 (reversal display, reversal survivorship, status page added)",time:new Date().toISOString(),site:BASE,screen:{w:screen.width,h:screen.height,dpr:devicePixelRatio},viewport:innerWidth+"x"+innerHeight,userAgent:navigator.userAgent,results:R};
  }
  async function get(path,ms=20000){
   const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
@@ -193,7 +193,7 @@
    add(E,"Hit, loss and timeout shares add to 100% on every row",sums?"FAIL":"PASS",sums?sums+" rows do not add up":"all rows add up");
    const extreme=rows.filter(r=>(+r.worstAdversePct)<-150).length;
    add(E,"No impossible worst moves (below -150%)",extreme?"FAIL":"PASS",extreme?extreme+" rows":"none");
-   add(E,"Medians are after costs (medianRetAfterCostPct and costAssumptionPct present)",rows.every(r=>r.medianRetAfterCostPct!=null)&&typeof P.costAssumptionPct==="number"?"PASS":"WARN",typeof P.costAssumptionPct==="number"?"cost "+P.costAssumptionPct+"%":"older file: rerun the workflow");
+   add(E,"Medians are after costs and tax (costModel recorded)",rows.every(r=>r.medianRetAfterCostPct!=null)&&typeof P.costModel==="string"?"PASS":"WARN",typeof P.costModel==="string"?"liquidity-based cost model":"older file: rerun the workflow");
    add(E,"Survivorship block recorded (delisted stocks)",P.survivorship?"PASS":"WARN",P.survivorship?"included "+P.survivorship.included+" delisted":"older file: rerun the workflow");
    add(E,"Bad price bars were removed (skippedForBadBars recorded)",typeof P.skippedForBadBars==="number"?"PASS":"WARN",typeof P.skippedForBadBars==="number"?P.skippedForBadBars+" breakouts skipped":"older file");
    if(w.DLEvidence&&rows.length){
@@ -202,6 +202,22 @@
     add(E,"Pattern cards grade the record (held up, mixed, weak)",/^(Confirmed|Unconfirmed) breakout\. Record: /.test(sm.label)?"PASS":"FAIL",sm.label);
    }else{add(E,"Pattern cards grade the record (held up, mixed, weak)",w.DLEvidence?"WARN":"FAIL",w.DLEvidence?"no rows to test":"evidence-core.js is not loaded")}
   }
+  const rv=await get("/reversal-evidence.json");
+  if(!rv.ok||!rv.json){add(E,"Reversal track record file (reversal-evidence.json) is available",rv.ok?"WARN":"WARN",rv.ok?"file is not JSON":why(rv)+" (run the Reversal track record workflow)")}
+  else{
+   const R=rv.json,rr=Array.isArray(R.rows)?R.rows:[];
+   add(E,"Reversal record has rows, grades and the run date",rr.length&&R.at&&rr.every(r=>r.side&&r.grade)?"PASS":"FAIL",rr.length+" rows, run "+(R.at||"unknown"));
+   const bad=rr.filter(r=>(+r.worstAdversePct)<-100.01).length;
+   add(E,"Worst moves are capped at -100%",bad?"FAIL":"PASS",bad?bad+" rows below -100%":"all within -100%");
+   add(E,"Reversal medians are after costs and tax (costModel recorded)",rr.every(r=>r.medianRetAfterCostPct!=null)&&typeof R.costModel==="string"?"PASS":"FAIL",typeof R.costModel==="string"?"liquidity-based cost model":"no cost model");
+   add(E,"Bad price bars were removed from reversals (skippedForBadBars recorded)",typeof R.skippedForBadBars==="number"?"PASS":"WARN",typeof R.skippedForBadBars==="number"?R.skippedForBadBars+" signals skipped":"older file");
+  }
+  const stp=await fetch(BASE+"/status.html",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");
+  add(E,"Status page is deployed (status.html)",/DalalLens status/.test(stp)?"PASS":"FAIL",/DalalLens status/.test(stp)?"ok":"missing");
+  const bk=await fetch(BASE+"/backup-core.js",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");
+  const bkp=await fetch(BASE+"/backup.html",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");
+  add(E,"Holdings backup page and module are deployed (backup.html, backup-core.js)",/DLBackup/.test(bk)&&/Save backup file/.test(bkp)?"PASS":"FAIL",/DLBackup/.test(bk)&&/Save backup file/.test(bkp)?"ok":"missing");
+
   const go=await get("/gate-oos.json");
   if(!go.ok||!go.json){add(E,"Out-of-sample check file (gate-oos.json) is available",go.ok?"WARN":"WARN",go.ok?"file is not JSON":why(go)+" (run the Gate out-of-sample check workflow)")}
   else{

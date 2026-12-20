@@ -449,9 +449,19 @@ const q=RV.q.toLowerCase(),r=[...rows.values()].filter(x=>(RV.g=="all"||(RV.g=="
 const done=live.filter(k=>DP[k]).length;
 return`<p class="d">${r.length} stocks shown. Live check ${done}/${live.length}. ${SCAN?.rows?`Full NSE scan: ${SCAN.scanned}/${SCAN.total} on ${SCAN.at.slice(0,10)}.`:"Full NSE scan not run yet (GitHub → Actions → Update market data)."}</p>`+r.slice(0,RV.n).map(x=>`<div class="card"><div data-s="${esc(x.s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer"><b>${esc(x.s)}</b> <span class="tag ${x.g?RV.side=="bull"?"s":"b":""}">${x.g?"Grade "+x.g:"No setup"}</span>${mine().includes(x.s)?'<span class="tag">You own this</span>':""} ₹${f(x.p,1)}<br><span class="k">${esc(x.n)} · Score ${x.sc} · Monthly ${x.m} · Weekly ${x.w} · Daily ${x.d}${x.to!=null&&x.to<5?" · ⚠ thinly traded":""}</span></div></div>`).join("")+(r.length>RV.n?`<button class="chip" onclick="RV.n+=60;rvUp()">Show more (${r.length-RV.n})</button>`:"")}
 const rvUp=()=>{const e=$("rvl");if(e)e.innerHTML=rvList()};
+// Track record of the reversal signals (public/reversal-evidence.json, from the Reversal track record workflow).
+let REV=null;
+function revRecord(){
+ if(REV===null){REV=0;fetch("reversal-evidence.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null).then(x=>{REV=x||{};if(tab=="Reversals")render()})}
+ if(!REV||!Array.isArray(REV.rows))return `<div class="card"><p class="k">Track record: not built yet. Run "Reversal track record" on GitHub (Actions).</p></div>`;
+ const t=REV.rows.filter(x=>x.side===RV.side&&x.period==="test").sort((a,b)=>String(a.grade).localeCompare(String(b.grade)));
+ if(!t.length)return "";
+ const name={A:"A: confirmed",B:"B: developing",C:"C: early"};
+ return `<div class="card"><h3>Track record: ${RV.side=="bull"?"turning up":"turning down"} signals, 2023 on</h3><p class="k">Across ${esc(REV.stocks)} stocks, held about 3 months. Returns after trading costs and tax. Past results, not a forecast.</p><div class="tw"><table><tr><th>Grade</th><th>Signals</th><th>Win rate</th><th>Median after costs</th><th>Worst move</th></tr>${t.map(x=>`<tr><td>${esc(name[x.grade]||x.grade)}</td><td>${esc(x.n)}</td><td>${esc(x.winPct)}%</td><td>${esc(x.medianRetAfterCostPct)}%</td><td>${esc(x.worstAdversePct)}%</td></tr>`).join("")}</table></div><p class="k">${esc(REV.costModel||"")}</p></div>`;
+}
 reversals=function(){if(SCAN===null){SCAN=0;fetch("reversals.json").then(r=>r.ok?r.json():{}).catch(()=>({})).then(x=>{SCAN=x;later()})}
 const chip=(k,v,t)=>`<button class="chip ${RV[k]==v?"on":""}" onclick="RV.${k}='${v}';render()">${t}</button>`;
-return`<div class="card"><div class="row">${chip("side","bull","Turning up")}${chip("side","bear","Turning down")}</div><div class="row" style="margin-top:8px">${chip("g","all","All")}${chip("g","A","A: confirmed")}${chip("g","B","B: developing")}${chip("g","C","C: early")}${chip("g","none","No setup")}${chip("g","mine","My stocks")}</div><input placeholder="Search" value="${esc(RV.q)}" oninput="RV.q=this.value;rvUp()" style="margin-top:8px"><p class="d">Tap a stock to open its analysis page. Setups often fail; use the stop level.</p></div><div id="rvl">${rvList()}</div>`};
+return revRecord()+`<div class="card"><div class="row">${chip("side","bull","Turning up")}${chip("side","bear","Turning down")}</div><div class="row" style="margin-top:8px">${chip("g","all","All")}${chip("g","A","A: confirmed")}${chip("g","B","B: developing")}${chip("g","C","C: early")}${chip("g","none","No setup")}${chip("g","mine","My stocks")}</div><input placeholder="Search" value="${esc(RV.q)}" oninput="RV.q=this.value;rvUp()" style="margin-top:8px"><p class="d">Tap a stock to open its analysis page. Setups often fail; use the stop level.</p></div><div id="rvl">${rvList()}</div>`};
 
 // ---- My Analysis ----
 const COL=["#0b9c82","#e0a847","#4a90e2","#c0392b","#8e5bd0","#2e9e4f","#d9730d","#5b7083","#c2185b","#00838f"];

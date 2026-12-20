@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DalalLens status</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#555;--line:#ddd;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--acc:#2563eb}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--fg:#eee;--mut:#aaa;--line:#333}}
+body{margin:0;padding:16px;font:15px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:20px;margin:4px 0 8px}.k{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;margin-top:10px}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+a{color:var(--acc)}
+</style></head>
+<body>
+<h1>DalalLens status</h1>
+<p class="k">How old each data file is, from the date inside it. A file that is older than its expected age has probably not been updated, so check its job on GitHub Actions.</p>
+<p class="k"><a href="https://github.com/" rel="noopener">Open GitHub Actions</a> · <a href="check">Run checks</a> · <a href="backup.html">Backup</a></p>
+<table id="t"><tr><th>Data</th><th>Last updated</th><th>Age</th><th>Expected</th></tr></table>
+<p class="k" id="note"></p>
+<script>
+(function(){
+  // name, file, how to read its date, how often it should change in days
+  const FILES=[
+    ["Pattern track record","pattern-evidence.json","at",35],
+    ["Reversal track record","reversal-evidence.json","at",35],
+    ["Out-of-sample history check","gate-oos.json","at",35],
+    ["Reversal scan (nightly)","reversals.json","at",2],
+    ["Stock list (slim)","data-list.json","",14],
+    ["Market data","data.json","",2]
+  ];
+  const t=document.getElementById("t"), now=Date.now();
+  const rows=FILES.map(async([name,file,key,expect])=>{
+    try{
+      const r=await fetch(file,{cache:"no-store"});
+      if(!r.ok) return {name,file,expect,when:null,age:null,why:"not built yet ("+r.status+")"};
+      let when=null;
+      if(key){const j=await r.json(); when=j&&j[key]?new Date(j[key]).getTime():null}
+      if(!when){const lm=r.headers.get("last-modified"); when=lm?new Date(lm).getTime():null}
+      return {name,file,expect,when,age:when?(now-when)/864e5:null,why:when?"":"date unknown"};
+    }catch(e){return {name,file,expect,when:null,age:null,why:"could not load"}}
+  });
+  Promise.all(rows).then(list=>{
+    let stale=0;
+    for(const x of list){
+      const ok=x.age!=null&&x.age<=x.expect, late=x.age!=null&&!ok;
+      if(!ok) stale++;
+      const color=ok?"var(--ok)":late?"var(--warn)":"var(--bad)";
+      const row=document.createElement("tr");
+      row.innerHTML=`<td>${x.name}<div class="k">${x.file}</div></td><td>${x.when?new Date(x.when).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"-"}</td><td><span class="dot" style="background:${color}"></span>${x.age!=null?Math.floor(x.age)+" days":x.why}</td><td>${x.expect} days</td>`;
+      t.appendChild(row);
+    }
+    document.getElementById("note").textContent=stale?stale+" item(s) are older than expected or not built yet.":"All data files are within their expected age.";
+  });
+})();
+</script>
+</body></html>
