@@ -68,7 +68,7 @@ for (const { B } of loaded.slice(0, STOCKS)) {
       const ret = ((out === "win" ? x.target : out === "loss" ? x.stop : end) / px - 1) * (up ? 100 : -100);
       const base = { name: x.name, bias: up ? "bull" : "bear", confirmed: !!x.confirmed, period };
       const c = cell(x.name + "|" + base.bias + "|" + (x.confirmed ? "c" : "f") + "|" + period, base);
-      c.n++; c[out]++; c.rets.push(ret); if (worst < c.worst) c.worst = worst;
+      c.n++; c[out === "timeout" ? "to" : out]++; c.rets.push(ret); if (worst < c.worst) c.worst = worst;
       breakouts++;
     }
   }
