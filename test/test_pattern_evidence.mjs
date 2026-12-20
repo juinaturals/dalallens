@@ -7,5 +7,6 @@ ok(/const BAD_MOVE = 0\.5/.test(src), "a single-day move over 50% counts as a ba
 ok(/skippedBad\+\+; continue;/.test(src), "breakouts whose holding period has a bad bar are skipped and counted");
 ok(/Math\.max\(\(\(up \? B\[k\]\.low/.test(src) && /up \? -100 : -1e9/.test(src), "worst move for a long cannot be below -100%");
 ok(/skippedForBadBars/.test(src), "the saved file records how many breakouts were skipped");
+ok(/c\[out === "timeout" \? "to" : out\]\+\+/.test(src), "timeouts are counted (the key the cell uses)");
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);
