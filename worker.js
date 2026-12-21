@@ -7,6 +7,8 @@
 import "./public/engine.js";
 import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage, briefMessage } from "./public/alerts-core.mjs";
 import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
+import { parseDealsCsv, parseDealsJson, parseFiiDii, parsePit, parseSurvList, parsePledge } from "./public/inst-parse.mjs";
+import { parseAmfi, searchAmfi } from "./public/amfi.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -779,6 +781,62 @@ async function syncApi(rq, env, url) {
   return R({ error: "Method not allowed" }, 405);
 }
 
+// ---------- NSE website access (cookie session) for the smart-money probe and price-band lookup ----------
+let NSEC = "", NSECT = 0;
+const NSEH = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "accept-language": "en-US,en;q=0.9", referer: "https://www.nseindia.com/" };
+async function nseWarm(force) {
+  if (!force && NSEC && Date.now() - NSECT < 300000) return NSEC;
+  try {
+    const r = await ft("https://www.nseindia.com/", { headers: { ...NSEH, accept: "text/html" } }, 12000);
+    const sc = typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : [];
+    NSEC = sc.map((c) => c.split(";")[0]).join("; "); NSECT = Date.now();
+  } catch (e) { NSEC = ""; }
+  return NSEC;
+}
+async function nseGet(u, asText) {
+  const go = async () => ft(u, { headers: { ...NSEH, accept: asText ? "text/csv,*/*" : "application/json,*/*", ...(NSEC ? { cookie: NSEC } : {}) } }, 12000);
+  await nseWarm(false);
+  let r = await go();
+  if (r.status === 401 || r.status === 403) { await nseWarm(true); r = await go(); }
+  return r;
+}
+async function nseBand(sym) {
+  const r = await nseGet("https://www.nseindia.com/api/quote-equity?symbol=" + encodeURIComponent(sym));
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null), pi = j && j.priceInfo; if (!pi) return null;
+  const b = String(pi.pPriceBand == null ? "" : pi.pPriceBand).trim(), band = /^\d+(\.\d+)?$/.test(b) ? +b : /no band/i.test(b) ? 0 : null;
+  const n = (v) => { const x = parseFloat(String(v == null ? "" : v).replace(/,/g, "")); return Number.isFinite(x) ? x : null; };
+  const sv = j.securityInfo && j.securityInfo.surveillance || {};
+  return { band, upper: n(pi.upperCP), lower: n(pi.lowerCP), prev: n(pi.previousClose ?? pi.basePrice), last: n(pi.lastPrice), surv: sv.surv && sv.surv !== "-" ? String(sv.surv) : "", desc: sv.desc && sv.desc !== "-" ? String(sv.desc) : "" };
+}
+async function instProbe() {
+  const now = new Date(Date.now() + 19800000), p2 = (n) => String(n).padStart(2, "0"), dmy = (d) => p2(d.getUTCDate()) + "-" + p2(d.getUTCMonth() + 1) + "-" + d.getUTCFullYear(), from = new Date(Date.now() + 19800000 - 14 * 864e5);
+  const A = "https://nsearchives.nseindia.com/content/equities/", W = "https://www.nseindia.com/api/";
+  const tests = [
+    ["FII / DII flows", W + "fiidiiTradeReact", false, (b) => parseFiiDii(JSON.parse(b)).rows.length],
+    ["Bulk deals (archive CSV)", A + "bulk.csv", true, (b) => parseDealsCsv(b, "bulk").rows.length],
+    ["Block deals (archive CSV)", A + "block.csv", true, (b) => parseDealsCsv(b, "block").rows.length],
+    ["Bulk and block deals (JSON)", W + "snapshot-capital-market-largedeal", false, (b) => parseDealsJson(JSON.parse(b)).rows.length],
+    ["Insider trading disclosures", W + "corporates-pit?index=equities&from_date=" + dmy(from) + "&to_date=" + dmy(now), false, (b) => parsePit(JSON.parse(b)).rows.length],
+    ["Promoter pledge", W + "corporate-pledgedata?index=equities", false, (b) => parsePledge(JSON.parse(b)).count],
+    ["ASM list", W + "reportASM", false, (b) => parseSurvList(JSON.parse(b), "asm").count],
+    ["GSM list", W + "reportGSM", false, (b) => parseSurvList(JSON.parse(b), "gsm").count],
+    ["Price band and surveillance (one stock)", W + "quote-equity?symbol=RELIANCE", false, (b) => (JSON.parse(b).priceInfo ? 1 : 0)],
+    ["AMFI mutual fund NAVs", "https://www.amfiindia.com/spages/NAVAll.txt", true, (b) => (b.match(/;/g) || []).length > 1000 ? 1 : 0],
+  ];
+  const out = [];
+  for (const [name, u, text, read] of tests) {
+    const t0 = Date.now();
+    try {
+      const r = u.includes("amfiindia") ? await ft(u, YH, 15000) : await nseGet(u, text);
+      const body = await r.text(); let rows = 0, error = "";
+      if (r.ok) { try { rows = read(body); if (!rows) error = "reachable, but no rows could be read from the answer"; } catch (e) { error = "reachable, but the answer was not in the expected format"; } } else error = "HTTP " + r.status;
+      out.push({ name, url: u.replace(/\?.*$/, ""), ok: r.ok && rows > 0, status: r.status, rows, error, ms: Date.now() - t0 });
+    } catch (e) { out.push({ name, url: u.replace(/\?.*$/, ""), ok: false, status: 0, rows: 0, error: String((e && e.message) || e).slice(0, 100), ms: Date.now() - t0 }); }
+  }
+  return { at: new Date().toISOString(), note: "From this Worker's own network. A source that fails here may still work from GitHub Actions, and the other way round.", results: out };
+}
+
 export default {
   async scheduled(event, env, ctx) {
     await loadHolidays(env);
@@ -1025,6 +1083,36 @@ export default {
       if (limited("E" + ip, 20)) return R({ error: "Too many requests. Try again in a minute." }, 429);
       try { return R(await cached("nseall", isOpen() ? 300 : 3600, () => nseEquities({ limit: 5000 }), (v) => !!(v && v.stocks && v.stocks.length)), 200, "public, max-age=60"); }
       catch (e) { return R({ error: String(e.message || e).slice(0, 200) }, 502); }
+    }
+
+    // Smart money, surveillance and funds. Each is read-only, rate-limited and cached.
+    //   /api/inst/probe      can this Worker reach each NSE source, and can its answer be read? (status codes only, nothing guessed)
+    //   /api/surv?symbols=   price band, circuit limits and NSE's surveillance field for up to 20 stocks (holdings)
+    //   /api/mfnav?q= | ?codes=   mutual fund NAVs from AMFI's daily file
+    if (p === "/api/inst/probe") {
+      if (limited("ip" + ip, 4)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try { return R(await cached("instprobe", 600, () => instProbe(), (v) => !!v), 200, "public, max-age=60"); } catch (e) { return R({ error: String((e && e.message) || e).slice(0, 200) }, 502); }
+    }
+    if (p === "/api/surv") {
+      const want = [...new Set((url.searchParams.get("symbols") || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => SYM.test(x)))].slice(0, 20);
+      if (!want.length) return R({ error: "No symbols" }, 400);
+      if (limited("sv" + ip, 20)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      const quotes = {}, missing = [];
+      await Promise.allSettled(want.map(async (sym) => {
+        try { const q = await cached("survq:" + sym, 900, () => nseBand(sym), (v) => !!v); if (q) quotes[sym] = q; else missing.push(sym); } catch (e) { missing.push(sym); }
+      }));
+      return R({ quotes, missing }, 200, "public, max-age=300");
+    }
+    if (p === "/api/mfnav") {
+      if (limited("mf" + ip, 40)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+      try {
+        const all = await cached("amfi", 21600, async () => { const r = await ft("https://www.amfiindia.com/spages/NAVAll.txt", YH, 25000); if (!r.ok) throw new Error("AMFI answered " + r.status); return parseAmfi(await r.text()); }, (v) => v && v.length > 1000);
+        const codes = (url.searchParams.get("codes") || "").split(",").map((x) => x.trim()).filter((x) => /^\d{4,7}$/.test(x)).slice(0, 60);
+        if (codes.length) { const set = new Set(codes); return R({ navs: all.filter((x) => set.has(x.code)).map(({ code, nav, date, name }) => ({ code, nav, date, name })) }, 200, "public, max-age=1800"); }
+        const q = (url.searchParams.get("q") || "").trim();
+        if (q.length < 3) return R({ error: "Type at least 3 letters of the fund name." }, 400);
+        return R({ results: searchAmfi(all, q, 25).map(({ code, isin, name, nav, date, cat }) => ({ code, isin, name, nav, date, cat })) }, 200, "public, max-age=1800");
+      } catch (e) { return R({ error: "Fund prices are not available right now: " + String((e && e.message) || e).slice(0, 120) }, 502); }
     }
 
     // Batch G: dollar index, US 10-year yield, Brent, gold and USD/INR, about 3 months of daily closes.
