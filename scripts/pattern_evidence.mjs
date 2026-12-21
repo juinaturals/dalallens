@@ -7,6 +7,9 @@
 // Settings: STOCKS (most traded first, default 400), STEP (default 7), BARS (default 1500), HOLD (default 30).
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadDays, makeTail, extend, unsafe } from "./lib/tail.mjs";
+// Sessions saved since the packed history ends (history/daily, written by fetch_bhav_daily.mjs). An empty folder means packed history only, as before.
+const TAIL = makeTail(loadDays(new URL("../history/daily/", import.meta.url)));
 globalThis.window = globalThis;
 await import("../public/patterns.js"); await import("../public/detect.js");
 const codecSrc = await readFile(new URL("../public/history-codec.js", import.meta.url), "utf8");
@@ -29,7 +32,7 @@ const loaded = [];
 for (const [sh, f] of all) {
   try {
     const b = await readFile(new URL(sh + "/" + f, root));
-    const h = await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    const h = extend(unsafe(f.slice(0, -4)), await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), TAIL);
     if (h.length < 400) continue;
     const B = h.map((x) => ({ time: x.d, open: x.o, high: x.h, low: x.l, close: x.c, volume: x.v }));
     loaded.push({ B, tov: B.slice(-60).reduce((s, x) => s + x.close * x.volume, 0) / 60 });

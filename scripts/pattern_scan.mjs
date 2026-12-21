@@ -1,6 +1,9 @@
 // Daily pattern scan of every stock in the packed 10-year price files -> public/patterns-daily.json
 // Runs the same detector the chart uses (public/detect.js): 17 chart patterns and 16 candle patterns. No network needed.
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { loadDays, makeTail, extend } from "./lib/tail.mjs";
+// Sessions saved since the packed history ends (history/daily, written by fetch_bhav_daily.mjs). An empty folder means packed history only, as before.
+const TAIL = makeTail(loadDays(new URL("../history/daily/", import.meta.url)));
 globalThis.window = globalThis;
 await import("../public/patterns.js"); await import("../public/detect.js"); await import("../public/history-codec.js");
 const root = new URL("../packed/prices/", import.meta.url);
@@ -15,7 +18,7 @@ for (const shard of await readdir(root)) {
     const sym = unsafe(f.slice(0, -4)); if (sym.startsWith("^")) continue;
     try {
       const b = await readFile(new URL(shard + "/" + f, root));
-      const h = await DLHistory.decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+      const h = extend(sym, await DLHistory.decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), TAIL);
       if (h.length < 120) continue; seen++;
       const B = h.map((x) => ({ time: x.d, open: x.o, high: x.h, low: x.l, close: x.c, volume: x.v }));
       const last = B.at(-1); newest = Math.max(newest, last.time);

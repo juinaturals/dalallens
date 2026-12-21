@@ -11,9 +11,10 @@ vm.runInNewContext(readFileSync(new URL("public/demote-core.js", root), "utf8"),
 const core = mod.exports;
 
 const rev = read("public/reversal-evidence.json"), pat = read("public/pattern-evidence.json"), oos = read("public/gate-oos.json");
+const factor = read("public/factor-lab.json");
 const prev = read("public/demotions.json");
 const at = new Date().toISOString();
-const res = core.evaluate(rev, pat, oos, { at });
+const res = core.evaluate(rev, pat, oos, { at, factor });
 delete res.byId;
 const changes = core.diff(prev, res).map((c) => ({ ...c, at }));
 res.log = [...changes, ...((prev && prev.log) || [])].slice(0, 40);

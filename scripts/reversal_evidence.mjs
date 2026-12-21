@@ -5,6 +5,9 @@
 // Settings: STOCKS (most traded first, default 3000), STEP (default 10), BARS (default 1000), HOLD (default 63).
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import vm from "node:vm";
+import { loadDays, makeTail, extend, unsafe } from "./lib/tail.mjs";
+// Sessions saved since the packed history ends (history/daily, written by fetch_bhav_daily.mjs). An empty folder means packed history only, as before.
+const TAIL = makeTail(loadDays(new URL("../history/daily/", import.meta.url)));
 import "../public/engine.js";
 import { afterCostAndTax, describeModel } from "../public/cost-core.mjs";
 
@@ -25,7 +28,7 @@ const loaded = [];
 for (const [dir, f] of files) {
   try {
     const b = await readFile(new URL(dir + "/" + f, root));
-    const h = await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    const h = extend(unsafe(f.slice(0, -4)), await decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), TAIL);
     if (h.length < MIN_WARM + HOLD + 50) continue;
     const tov = h.slice(-60).reduce((t, x) => t + x.c * (x.v || 0), 0) / 60 / 1e7; // ₹ crore per day
     loaded.push({ h, tov });

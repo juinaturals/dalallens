@@ -2,6 +2,9 @@
 // then checks whether price reached the target before the stop within HOLD bars. Writes public/pattern-stats.json.
 // Settings by environment: STOCKS (default 400, most traded first), STEP (days between checks, default 7), BARS (history length, default 1500), HOLD (default 30).
 import { readdir, readFile, writeFile } from "node:fs/promises";
+import { loadDays, makeTail, extend, unsafe } from "./lib/tail.mjs";
+// Sessions saved since the packed history ends (history/daily, written by fetch_bhav_daily.mjs). An empty folder means packed history only, as before.
+const TAIL = makeTail(loadDays(new URL("../history/daily/", import.meta.url)));
 globalThis.window = globalThis;
 await import("../public/patterns.js"); await import("../public/detect.js"); await import("../public/history-codec.js");
 const E = process.env, STOCKS = +E.STOCKS || 400, STEP = +E.STEP || 7, BARS = +E.BARS || 1500, HOLD = +E.HOLD || 30, WIN = 260;
@@ -10,7 +13,7 @@ for (const sh of await readdir(root)) for (const f of await readdir(new URL(sh +
 const loaded = [];
 for (const [sh, f] of all) {
   try {
-    const b = await readFile(new URL(sh + "/" + f, root)), h = await DLHistory.decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    const b = await readFile(new URL(sh + "/" + f, root)), h0 = await DLHistory.decodeHistory(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), h = extend(unsafe(f.slice(0, -4)), h0, TAIL);
     if (h.length < 400) continue;
     const B = h.map((x) => ({ time: x.d, open: x.o, high: x.h, low: x.l, close: x.c, volume: x.v }));
     loaded.push({ f, B, tov: B.slice(-60).reduce((s, x) => s + x.close * x.volume, 0) / 60 });

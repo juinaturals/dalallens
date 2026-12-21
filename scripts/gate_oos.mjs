@@ -10,6 +10,9 @@ import vm from "node:vm";
 import "../public/engine.js";
 import "../public/proof-core.js";
 import { studySeries, runStudy, summarise } from "./gate_study.mjs";
+import { loadDays, makeTail, extend, extendIndex, unsafe } from "./lib/tail.mjs";
+// Sessions saved since the packed history ends (history/daily, written by fetch_bhav_daily.mjs). Empty folder = packed history only, as before.
+const TAIL = makeTail(loadDays(new URL("../history/daily/", import.meta.url)));
 
 const TEST_FROM = "2023-01-01";
 const MIN_N = 30;          // fewer samples than this in a group means no conclusion
@@ -28,7 +31,7 @@ const toSeries = (bars) => ({ t: bars.map((b) => b.d), c: bars.map((b) => +b.c),
 
 const files = [];
 for (const dir of (await readdir(PACKED)).sort()) for (const f of await readdir(join(PACKED, dir))) if (f.endsWith(".bin")) files.push(join(PACKED, dir, f));
-const bench = toSeries(await decodeHistory(await readFile(join(PACKED, "I", "IDX_NSEI.bin"))));
+const bench = toSeries(extendIndex(await decodeHistory(await readFile(join(PACKED, "I", "IDX_NSEI.bin"))), TAIL));
 
 // Survivorship: add the stocks that were later delisted (history/bhav_index.json marks them, and their daily bars are in packed/bhav).
 // Their raw closes are not adjusted for splits or bonus issues, so a stock is left out if the index flags a possible corporate action
@@ -57,7 +60,7 @@ const series = [], failed = [];
 const picked = files.filter((_, i) => i % every === 0 && basename(_, ".bin") !== "IDX_NSEI");
 for (const f of picked) {
   const sym = basename(f, ".bin");
-  try { series.push(studySeries(sym, toSeries(await decodeHistory(await readFile(f))), bench)); }
+  try { series.push(studySeries(sym, toSeries(extend(unsafe(sym), await decodeHistory(await readFile(f)), TAIL)), bench)); }
   catch (e) { failed.push({ sym, why: String(e.message || e).slice(0, 80) }); }
 }
 for (const { sym, S } of delistedSeries) {

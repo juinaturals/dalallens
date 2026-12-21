@@ -125,7 +125,18 @@ try {
   // Insider trading disclosures, last 30 days (merged into a 120-day window)
   {
     const from = new Date(Date.now() - 30 * 864e5);
-    await feed("insider", [{ url: W + "corporates-pit?index=equities&from_date=" + dmy(from) + "&to_date=" + dmy(now), parse: json((j) => { const r = parsePit(j); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; }) }], (o) => {
+    // The first request returned an empty shell on the first live run. The alternatives below change one thing at a time (window length, other
+    // NSE host, with and without dates) so status.json shows which one NSE answers. The first that returns rows wins.
+    const parsePitJ = json((j) => { const r = parsePit(j); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; });
+    const win = (days) => dmy(new Date(Date.now() - days * 864e5));
+    const pitUrls = [
+      W + "corporates-pit?index=equities&from_date=" + dmy(from) + "&to_date=" + dmy(now),
+      W + "corporates-pit?index=equities&from_date=" + win(7) + "&to_date=" + dmy(now),
+      W + "corporates-pit?index=equities",
+      "https://www.nseindia.com/api/corporates-pit?index=equities&from_date=" + dmy(from) + "&to_date=" + dmy(now),
+      W + "corporates-pit?from_date=" + dmy(from) + "&to_date=" + dmy(now),
+    ];
+    await feed("insider", pitUrls.map((url) => ({ url, parse: parsePitJ })), (o) => {
       const old = read("insider.json", {}).rows || [], m = new Map();
       for (const x of [...old, ...o.data]) m.set([x.date, x.sym, x.person, x.type, x.qty].join("|"), x);
       write("insider.json", { at: status.at, rows: keep([...m.values()], 120).sort((a, b) => b.date.localeCompare(a.date)) });
@@ -133,7 +144,18 @@ try {
   }
 
   // Promoter pledge
-  await feed("pledge", [{ url: W + "corporate-pledgedata?index=equities", parse: json((j) => { const r = parsePledge(j); return { count: r.count, data: r.map, dropped: r.dropped }; }) }], (o) => write("pledge.json", { at: status.at, map: o.data }));
+  {
+    const parsePledgeJ = json((j) => { const r = parsePledge(j); return { count: r.count, data: r.map, dropped: r.dropped }; });
+    const d30 = dmy(new Date(Date.now() - 30 * 864e5)), d = dmy(now);
+    const urls = [
+      W + "corporate-pledgedata?index=equities",
+      W + "corporate-pledgedata?index=equities&from_date=" + d30 + "&to_date=" + d,
+      W + "corporate-pledgedata?index=equities&from_date=" + dmy(new Date(Date.now() - 120 * 864e5)) + "&to_date=" + d,
+      "https://www.nseindia.com/api/corporate-pledgedata?index=equities",
+      W + "corporate-pledgedata",
+    ];
+    await feed("pledge", urls.map((url) => ({ url, parse: parsePledgeJ })), (o) => write("pledge.json", { at: status.at, map: o.data }));
+  }
 
   // Surveillance: ASM, GSM and trade-for-trade series
   {
