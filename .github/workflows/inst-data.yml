@@ -1,0 +1,36 @@
+name: "Institutional, insider and surveillance data"
+
+# Weekdays 15:45 UTC (21:15 IST), after NSE has published the day's FII/DII figures and deals.
+# Writes public/inst/*.json. Every source that fails is named in public/inst/status.json (shown in the portal's Smart money tab),
+# and its previous data is kept. NSE sometimes blocks cloud IP addresses, so a red source here is information, not a crash.
+on:
+  schedule:
+    - cron: "45 15 * * 1-5"
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  inst:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Fetch the data
+        run: node scripts/fetch_inst.mjs
+      - name: Commit and push
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/inst
+          git diff --cached --quiet && exit 0
+          git commit -m "institutional data $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1

@@ -1,9 +1,11 @@
 name: "Gate out-of-sample check"
 
-# Manual run: splits the history-gate study into a training period and a test period, using the packed price
+# Runs every Sunday (and by hand): splits the history-gate study into a training period and a test period, using the packed price
 # history in this repository (no internet needed). Writes public/gate-oos.json and commits it.
 # Full run takes roughly an hour (it includes the delisted stocks). Read the verdict before changing any buy or history rule.
 on:
+  schedule:
+    - cron: "0 3 * * 0"   # Sunday 03:00 UTC (08:30 IST): refresh the out-of-sample history check weekly
   workflow_dispatch:
     inputs:
       sample:
@@ -25,10 +27,12 @@ jobs:
         with: {node-version: "22"}
       - name: Run the out-of-sample check
         run: node scripts/gate_oos.mjs "${{ inputs.sample || '1' }}"
+      - name: Update the signal rules (demotions)
+        run: node scripts/demotions.mjs
       - name: Commit and push the result
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add public/gate-oos.json
+          git add public/gate-oos.json public/demotions.json
           git diff --cached --quiet && exit 0
           git commit -m "gate out-of-sample check $(date -u +%F)"
           for i in 1 2 3; do

@@ -1,9 +1,11 @@
 name: "Reversal track record (market-wide, train and test periods)"
 
-# Manual run: how the reversal signals did across the market, before and after 2023, after trading costs and tax,
+# Runs every Saturday (and by hand): how the reversal signals did across the market, before and after 2023, after trading costs and tax,
 # with the worst move against each signal. Uses the packed price history in this repository (no internet needed).
 # Writes public/reversal-evidence.json and commits it. Takes roughly 20-40 minutes for the full list.
 on:
+  schedule:
+    - cron: "0 3 * * 6"   # Saturday 03:00 UTC (08:30 IST): refresh the reversal track record weekly
   workflow_dispatch:
     inputs:
       stocks:
@@ -27,10 +29,12 @@ jobs:
         env:
           STOCKS: ${{ inputs.stocks || '3000' }}
         run: node scripts/reversal_evidence.mjs
+      - name: Update the signal rules (demotions)
+        run: node scripts/demotions.mjs
       - name: Commit and push the result
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add public/reversal-evidence.json
+          git add public/reversal-evidence.json public/demotions.json
           git diff --cached --quiet && exit 0
           git commit -m "reversal track record $(date -u +%F)"
           for i in 1 2 3; do

@@ -1,9 +1,11 @@
 name: Gate study
 
-# Manual run: tests whether the history check's "held back" buys really did worse than buying on any day.
+# Runs monthly (and by hand): tests whether the history check's "held back" buys really did worse than buying on any day.
 # Writes public/gate-study.json and commits it. Needs internet access (Yahoo Finance).
 # Shares the market-data lock with the other jobs, so it never commits at the same time as the nightly update.
 on:
+  schedule:
+    - cron: "0 6 15 * *"   # 15th of each month, 06:00 UTC: the study uses Yahoo, so it runs monthly
   workflow_dispatch:
 
 permissions: {contents: write}
@@ -20,10 +22,12 @@ jobs:
         with: {node-version: "20"}
       - name: Run the gate study
         run: node scripts/gate_backtest.mjs
+      - name: Update the signal rules (demotions)
+        run: node scripts/demotions.mjs
       - name: Commit and push the result
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add public/gate-study.json
+          git add public/gate-study.json public/demotions.json
           git diff --cached --quiet && exit 0
           git commit -m "gate study $(date -u +%F)"
           for i in 1 2 3; do

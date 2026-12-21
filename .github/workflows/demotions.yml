@@ -1,0 +1,32 @@
+name: "Signal rules (demotions)"
+
+# Recomputes which signal types are demoted (public/demotions.json) from the saved evidence files. No network, takes seconds.
+# The four evidence workflows already do this after each of their own runs; use this one to rebuild the rules by hand.
+on:
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: node scripts/demotions.mjs
+      - name: Commit and push the result
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/demotions.json
+          git diff --cached --quiet && exit 0
+          git commit -m "signal rules $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
