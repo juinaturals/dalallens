@@ -29,13 +29,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const status = { at: new Date().toISOString(), feeds: {} };
 let cookie = "";
-let anyReply = false, noReplyInRow = 0, nseGaveUp = false;
+let noReplyInRow = 0, nseGaveUp = false;   // counts only data requests; the homepage warm-up does not reset or trip it
 
 async function warm() {
   if (nseGaveUp) return;
   try {
     const r = await fetch("https://www.nseindia.com/", { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(REQUEST_MS) });
-    anyReply = true; noReplyInRow = 0;
     const sc = typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : [];
     cookie = sc.map((c) => c.split(";")[0]).join("; ");
   } catch (e) { cookie = ""; }
@@ -47,14 +46,14 @@ async function get(url, asText) {
   for (let i = 0; i < ATTEMPTS; i++) {
     try {
       const r = await fetch(url, { headers: { "user-agent": UA, accept: asText ? "text/csv,*/*" : "application/json,text/plain,*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.nseindia.com/", ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(REQUEST_MS) });
-      anyReply = true; noReplyInRow = 0;
+      noReplyInRow = 0;   // any HTTP answer, even an error status, means NSE is reachable
       const body = await r.text();
       if (r.ok) return { ok: true, status: r.status, body };
       last = { ok: false, status: r.status, error: "HTTP " + r.status };
       if (r.status === 401 || r.status === 403) await warm();
     } catch (e) {
       last = { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 120) };
-      if (!anyReply && ++noReplyInRow >= GIVE_UP_AFTER) {
+      if (++noReplyInRow >= GIVE_UP_AFTER) {
         nseGaveUp = true;
         console.log("NSE gave no reply to " + GIVE_UP_AFTER + " requests in a row; skipping the rest of this run.");
         return { ok: false, status: 0, error: "NSE gave no reply (" + last.error + "); remaining sources skipped" };

@@ -4,6 +4,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const SITES = [
   ["NSE website", "https://www.nseindia.com/"],
+  ["NSE FII/DII API (the data endpoint that times out)", "https://www.nseindia.com/api/fiidiiTradeReact"],
   ["NSE archives (bhavcopy host)", "https://nsearchives.nseindia.com/"],
   ["BSE website", "https://www.bseindia.com/"],
   ["BSE API", "https://api.bseindia.com/"],
