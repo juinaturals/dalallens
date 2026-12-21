@@ -1,0 +1,37 @@
+name: "Factor lab (walk-forward)"
+
+# Tests six simple market-wide rankings (momentum, 52-week high, low volatility, reversal, trend) on the packed price history plus the daily
+# files in history/daily: top fifth, held a month, after costs, year by year, and chosen each year from earlier years only.
+# Writes public/factor-lab.json, then recomputes the signal rules (public/demotions.json). Offline, takes about a minute.
+on:
+  schedule:
+    - cron: "30 6 * * 0"   # Sunday 06:30 UTC (12:00 IST), after the Saturday and Sunday evidence jobs
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: node scripts/factor_lab.mjs
+      - name: Update the signal rules (demotions)
+        run: node scripts/demotions.mjs
+      - name: Commit and push the result
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/factor-lab.json public/demotions.json
+          git diff --cached --quiet && exit 0
+          git commit -m "factor lab $(date -u +%F)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
