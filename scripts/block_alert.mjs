@@ -73,4 +73,5 @@ if (fresh.length) {
 // Forget keys older than two days so the file stays small
 const cutoff = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
 for (const k of Object.keys(sent)) { const d = k.split("|")[1]; if (d && d < cutoff) delete sent[k]; }
-if (fresh.length || Object.keys(sent).length) writeFileSync(sentFile, JSON.stringify(sent));
+// Always write the file, even when empty, so the workflow has something to commit.
+writeFileSync(sentFile, JSON.stringify(sent));
