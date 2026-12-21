@@ -74,7 +74,7 @@ async function feed(name, sources, onData) {
     if (!r.ok) { tried.push({ url: s.url, ok: false, status: r.status, error: r.error }); continue; }
     try {
       const out = s.parse(r.body);
-      if (!out || !out.count) { tried.push({ url: s.url, ok: false, status: r.status, error: "answer had no usable rows" + (out && out.dropped ? " (" + out.dropped + " dropped)" : "") }); continue; }
+      if (!out || !out.count) { tried.push({ url: s.url, ok: false, status: r.status, error: "answer had no usable rows" + (out && out.dropped ? " (" + out.dropped + " dropped)" : ""), sample: String(r.body).slice(0, 300) }); continue; }
       onData(out);
       status.feeds[name] = { ok: true, url: s.url, rows: out.count, dropped: out.dropped || 0, tried };
       console.log(name + ": ok, " + out.count + " rows from " + s.url);
@@ -111,7 +111,8 @@ try {
   const dealsDone = () => { const old = read("deals.json", {}).rows || [], m = new Map(); for (const x of [...old, ...got]) m.set(dealKey(x), x); write("deals.json", { at: status.at, rows: keep([...m.values()], 90).sort((a, b) => b.date.localeCompare(a.date)) }); };
   await feed("deals_bulk", [{ url: A + "bulk.csv", text: true, parse: (b) => { const r = parseDealsCsv(b, "bulk"); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; } }], (o) => got.push(...o.data));
   await feed("deals_block", [{ url: A + "block.csv", text: true, parse: (b) => { const r = parseDealsCsv(b, "block"); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; } }], (o) => got.push(...o.data));
-  if (!got.length) await feed("deals_json", [{ url: W + "snapshot-capital-market-largedeal", parse: json((j) => { const r = parseDealsJson(j); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; }) }], (o) => got.push(...o.data));
+  if (got.length) status.feeds.deals_json = { ok: true, skipped: true, tried: [{ url: "not needed", ok: true, error: "not needed: the bulk and block files worked" }] };
+  else await feed("deals_json", [{ url: W + "snapshot-capital-market-largedeal", parse: json((j) => { const r = parseDealsJson(j); return { count: r.rows.length, data: r.rows, dropped: r.dropped }; }) }], (o) => got.push(...o.data));
   if (got.length) dealsDone();
 
   // Insider trading disclosures, last 30 days (merged into a 120-day window)
