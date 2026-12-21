@@ -3,7 +3,7 @@
  let memo=null,at=0;
  const B=()=>{if(Date.now()-at>2000){at=Date.now();try{memo=H.length?mxInternals.build():null}catch(e){console.error(e);memo=null}}return memo};
  const name=a=>a==="REDUCE"?"TRIM":a;
- const call=s=>{const x=B()?.L.find(x=>x.h.s===s);if(!x)return null;const g=x.act==="TOP UP"&&window.dlGuard?dlGuard(s,x.s.price):"";return g?{act:"HOLD",q:0,why:"Not a buy now: "+g+".",price:x.s.price}:{act:name(x.act),q:x.q||0,why:x.why,price:x.s.price}};
+ const call=s=>{const x=B()?.L.find(x=>x.h.s===s);if(!x)return null;const g=x.act==="TOP UP"&&window.dlGuard?dlGuard(s,x.s.price):"";return g?{act:"HOLD",q:0,why:"Not a buy now: "+g+".",price:x.s.price,stop:x.stop,held:x.h.q}:{act:name(x.act),q:x.q||0,why:x.why,price:x.s.price,stop:x.stop,held:x.h.q}};
  window.dlCall=call;
  // Older engines keep their extra detail but take the action and quantity from here.
  const adv=advise;advise=(h,s,t)=>{const r=adv(h,s,t),c=call(h.s);return c?{...r,act:c.act,q:c.q,at:c.price,why:c.why}:r};
@@ -12,7 +12,10 @@
  // "Add to basket" buttons: the order goes to the basket (basket.js), where it is checked and exported for your broker. Nothing is placed from here.
  window.dlBk=el=>{const d=el.dataset;if(window.DLBasket){DLBasket.add({sym:d.s,side:d.side,qty:+d.q,price:+d.px,type:"LIMIT",src:"Portfolio call: "+d.act,why:d.why});el.textContent="In basket ✓";el.disabled=true}};
  const bk=(s,side,q,px,act,why)=>q>0&&px>0&&window.DLBasket?` <button class="chip" data-s="${esc(s)}" data-side="${side}" data-q="${q}" data-px="${(+px).toFixed(2)}" data-act="${esc(act)}" data-why="${esc(String(why||"").slice(0,160))}" onclick="dlBk(this)">＋ Basket</button>`:"";
- const line=(s,c)=>`<p><b data-s="${esc(s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer;text-decoration:underline dotted">${esc(s)}</b> <span class="tag ${c.act==="TOP UP"?"s":c.act==="HOLD"?"":"b"}">${c.act}${c.q?" "+c.q+" · about ₹"+Math.round(c.q*c.price).toLocaleString("en-IN"):""}</span><br><span class="k">${esc(c.why)}</span>${bk(s,c.act==="TOP UP"?"BUY":"SELL",c.q,c.price,c.act,c.why)}</p>`;
+ // A stop for a share you hold, at the exit level the analysis already computes. It goes to the basket as a stop order; for a stop that lasts, export it as a GTT list.
+ window.dlStop=el=>{const d=el.dataset;if(window.DLBasket){DLBasket.add({sym:d.s,side:"SELL",qty:+d.q,type:"SL",trigger:+d.t,price:+d.t*0.99,src:"Stop for a holding"});el.textContent="Stop in basket ✓";el.disabled=true}};
+ const stp=(s,c)=>c.stop>0&&c.held>0&&c.price>0&&c.stop<c.price&&window.DLBasket?` <button class="chip" data-s="${esc(s)}" data-q="${c.held}" data-t="${(+c.stop).toFixed(2)}" onclick="dlStop(this)" title="Exit level ₹${(+c.stop).toFixed(2)}">＋ Stop ₹${Math.round(c.stop)}</button>`:"";
+ const line=(s,c)=>`<p><b data-s="${esc(s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer;text-decoration:underline dotted">${esc(s)}</b> <span class="tag ${c.act==="TOP UP"?"s":c.act==="HOLD"?"":"b"}">${c.act}${c.q?" "+c.q+" · about ₹"+Math.round(c.q*c.price).toLocaleString("en-IN"):""}</span><br><span class="k">${esc(c.why)}</span>${bk(s,c.act==="TOP UP"?"BUY":"SELL",c.q,c.price,c.act,c.why)}${stp(s,c)}</p>`;
  function falls(rows){
   let lots={};try{lots=dlTax.ledger(JSON.parse(localStorage.getItem("dl_trades"))||[]).openLots}catch(e){}
   const hit=[],none=[];

@@ -142,6 +142,17 @@ export function parsePledge(j) {
   return { map: out, count: Object.keys(out).length, dropped };
 }
 
+// ---- delivery %: the share of a day's traded shares that were taken into holding instead of squared off the same day ----
+// d = public/deliv.json { dates, rows: { SYM: [pct or null per date] } }. Returns the latest figure against the average of the days before it.
+export function delivery(sym, d) {
+  const a = d && d.rows && d.rows[sym];
+  if (!Array.isArray(a)) return null;
+  const v = a.filter((x) => typeof x === "number"), last = a[a.length - 1];
+  if (typeof last !== "number" || v.length < 8) return null;               // needs a week of history to say anything
+  const prior = v.slice(0, -1), avg = prior.reduce((t, x) => t + x, 0) / prior.length;
+  return { last, avg: Math.round(avg * 10) / 10, n: v.length, diff: Math.round((last - avg) * 10) / 10, date: (d.dates || [])[a.length - 1] || "" };
+}
+
 // ---- what happened in a stock (used for holdings, watchlist and the stock page) ----
 const cutoff = (days, today) => { const t = new Date((today ? Date.parse(today) : Date.now()) - days * 864e5); return t.toISOString().slice(0, 10); };
 export function activity(sym, d, days = 30, today) {
@@ -156,5 +167,8 @@ export function activity(sym, d, days = 30, today) {
   if (pl) A.push(pl + " pledge-related disclosure" + (pl > 1 ? "s" : ""));
   const pledge = d && d.pledge && d.pledge[sym];
   if (pledge && pledge.pct >= 10) A.push("Promoters have pledged " + pledge.pct.toFixed(1) + "% of their shares");
-  return { sym, deals, insider: ins, lines: A, flags: { dealSell: dealNet < 0 && deals.length > 0, insiderSell: sell > buy && sell > 0, pledgeHigh: !!(pledge && pledge.pct >= 25) } };
+  const dv = delivery(sym, d && d.deliv);
+  if (dv && dv.diff >= 15 && dv.last >= 50) A.push("Delivery was high on " + dv.date + ": " + dv.last + "% of shares traded were taken into holding, against a " + dv.avg + "% average");
+  else if (dv && dv.diff <= -15) A.push("Delivery was low on " + dv.date + ": " + dv.last + "% against a " + dv.avg + "% average, so more of the day's trading was same-day");
+  return { sym, deals, insider: ins, delivery: dv, lines: A, flags: { dealSell: dealNet < 0 && deals.length > 0, insiderSell: sell > buy && sell > 0, pledgeHigh: !!(pledge && pledge.pct >= 25) } };
 }

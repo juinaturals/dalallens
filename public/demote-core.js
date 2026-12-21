@@ -63,6 +63,27 @@
         rules.push(rule({ id: "pat:" + name + ":" + bias + ":" + c, kind: "pattern", label: name + " (" + (bias === "bull" ? "bullish" : "bearish") + ", " + (conf ? "confirmed" : "unconfirmed") + ")", name, bias, confirmed: conf }, pick("test"), pick("train")));
       }
     }
+    if (opts.factor && Array.isArray(opts.factor.factors)) {
+      // Factor lab: does ranking the whole market on a simple rule and holding the top fifth beat the market, after costs?
+      for (const f of opts.factor.factors) {
+        const st = f.status === "demoted" || f.status === "marginal" || f.status === "supported" ? f.status : "nodata";
+        const head = "Top fifth made " + f.topCagrPct + "% a year after costs, against " + f.universeCagrPct + "% for all eligible stocks (" + (f.excessCagrPts > 0 ? "+" : "") + f.excessCagrPts + " points), over " + f.months + " months";
+        const reason = st === "demoted" ? head + ". No edge, so it is not used for decisions." : st === "supported" ? head + ". t-statistic " + f.tStat + ", ahead of the universe in " + f.yearsBeatUniverse + " of " + f.years.length + " years." : st === "marginal" ? head + ". t-statistic " + f.tStat + ": ahead, but not firmly enough to lean on." : "Not enough months to judge.";
+        rules.push({ id: "fac:" + f.id, kind: "factor", label: "Factor: " + f.label, n: f.months, testMedian: f.excessCagrPts == null ? null : f.excessCagrPts, trainMedian: null, status: st, severity: st === "demoted" ? "all-periods" : "", reason });
+      }
+      const sc = opts.factor.scores;
+      if (sc && Array.isArray(sc.cols)) for (const c of sc.cols) {
+        const st = c.status === "collecting" ? "thin" : c.status;
+        rules.push({ id: "score:" + c.id, kind: "score", label: "Portal score: " + c.label, n: c.months, testMedian: c.avgMonthlyExcessPct, trainMedian: null, status: st, severity: st === "demoted" ? "all-periods" : "",
+          reason: st === "thin" ? "Collecting: " + c.months + " of " + sc.needed + " monthly snapshots judged. Not validated yet, so not used for decisions beyond what it already does." : "Top fifth on this column beat all stocks by " + c.avgMonthlyExcessPct + "% a month after costs over " + c.months + " months (t-statistic " + c.tStat + ", ahead in " + c.hitRatePct + "% of months)." });
+      }
+      const w = opts.factor.walkForward;
+      if (w) {
+        const gap = Math.round((w.cagrPct - w.universeCagrPct) * 100) / 100;
+        const st = w.cagrPct <= w.universeCagrPct ? "demoted" : gap >= 2 ? "supported" : "marginal";
+        rules.push({ id: "fac:walkforward", kind: "factor", label: "Choosing a factor each year from earlier years only", n: w.months, testMedian: gap, trainMedian: null, status: st, severity: "", reason: "Walk-forward " + w.from.slice(0, 4) + " to " + w.to.slice(0, 4) + ": " + w.cagrPct + "% a year against " + w.universeCagrPct + "% for all eligible stocks and " + w.niftyCagrPct + "% for Nifty. Each year's factor was picked using earlier months only." });
+      }
+    }
     if (oos && oos.test && oos.test.pass) {
       const p = oos.test.pass, all = oos.test.all, tr = oos.train && oos.train.pass;
       const cost = opts.gateCost != null ? opts.gateCost : GATE_COST;
@@ -83,8 +104,9 @@
     const byId = {};
     rules.forEach((r) => { byId[r.id] = r; });
     return {
-      at: opts.at || null, dataThrough: (oos && oos.period && oos.period.to) || null, minN: MIN_N, margin: MARGIN, gateCost: opts.gateCost != null ? opts.gateCost : GATE_COST,
+      at: opts.at || null, signalsThrough: (oos && oos.period && oos.period.to) || null, minN: MIN_N, margin: MARGIN, gateCost: opts.gateCost != null ? opts.gateCost : GATE_COST,
       sources: { reversal: (rev && rev.at) || null, pattern: (pat && pat.at) || null, gate: (oos && oos.at) || null },
+      factorThrough: (opts.factor && opts.factor.dataThrough) || null,
       costModel: (rev && rev.costModel) || (pat && pat.costModel) || "", counts, rules, byId,
     };
   }

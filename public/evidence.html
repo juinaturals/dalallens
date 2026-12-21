@@ -17,7 +17,7 @@ a{color:var(--acc)}
 </style></head>
 <body>
 <h1>Signal rules</h1>
-<p class="k">Which signal types the portal still leans on, worked out from their own track record after costs. Educational only. Past results, not a forecast. <a href="/">Back to the portal</a> · <a href="status.html">Data status</a> · <a href="gate.html">History-check study</a></p>
+<p class="k">Which signal types the portal still leans on, worked out from their own track record after costs. Educational only. Past results, not a forecast. <a href="/">Back to the portal</a> · <a href="factors.html">Factor lab</a> · <a href="status.html">Data status</a> · <a href="gate.html">History-check study</a></p>
 <div class="box"><b>The rule.</b> A signal type whose median result in the <b>test period (2023 on) after costs and tax is below zero</b> is <b>demoted</b>. It is still shown, but it is labelled, it stops feeding the Ideas score, the portfolio WATCH call and the history check's Pass, and it is not used as a reason to act. It is <b>promoted again automatically</b> when a later refresh turns positive. Fewer than <span id="minn">100</span> test signals is treated as too thin to judge, in either direction.</div>
 <div id="stale" class="box" style="border:1px solid var(--warn)" hidden></div>
 <div id="sum" class="k">Loading…</div>
@@ -44,17 +44,19 @@ You can still run any of them by hand from the Actions tab.
   if(!d||!Array.isArray(d.rules)){document.getElementById("sum").textContent="demotions.json has not been built yet. Run any evidence workflow (Actions), or \"Signal rules\".";return}
   document.getElementById("minn").textContent=d.minN;
   const c=d.counts||{};
-  const warnEl=document.getElementById("stale");
-  if(d.dataThrough){const age=Math.round((Date.now()-new Date(d.dataThrough).getTime())/864e5);if(age>21){warnEl.hidden=false;warnEl.innerHTML=`<b>The price history behind these tests ends on ${esc(d.dataThrough)}, ${age} days ago.</b> Re-running the tests on a schedule only reproduces the same numbers until the history is refreshed (Actions: History fetch, then History pack). The rules below are as fresh as that history.`}}
-  document.getElementById("sum").innerHTML=`<b>${c.demoted||0}</b> demoted · <b>${c.supported||0}</b> supported · ${c.marginal||0} marginal · ${c.thin||0} too thin · ${c.nodata||0} no record. Rules computed ${esc((d.at||"").slice(0,10))}.`;
+  const warnEl=document.getElementById("stale"),st=d.signalsThrough;
+  if(st){const age=Math.round((Date.now()-new Date(st).getTime())/864e5);
+    // every signal needs a 3-month outcome, so the newest one tested normally trails today by about 3 months
+    if(age>150){warnEl.hidden=false;warnEl.innerHTML=`<b>The newest signal tested is from ${esc(st)}, ${age} days ago.</b> It normally trails today by about 3 months (each signal needs a 3-month outcome), so this is longer than expected. Check that the price history is still being refreshed.`}}
+  document.getElementById("sum").innerHTML=`<b>${c.demoted||0}</b> demoted · <b>${c.supported||0}</b> supported · ${c.marginal||0} marginal · ${c.thin||0} too thin · ${c.nodata||0} no record. Rules computed ${esc((d.at||"").slice(0,10))}.${st?` Signals tested up to ${esc(st)}, the newest with a full 3-month outcome.`:""}`;
   let flt="all";
-  const kinds={reversal:"Reversal",pattern:"Pattern",gate:"History check"},names=["all","demoted","supported","marginal","thin"];
+  const kinds={reversal:"Reversal",pattern:"Pattern",gate:"History check",factor:"Factor lab",score:"Portal score"},names=["all","demoted","supported","marginal","thin"];
   function paint(){
     document.getElementById("chips").innerHTML=names.map(n=>`<button class="${n===flt?"on":""}" data-f="${n}">${n==="all"?"All":n[0].toUpperCase()+n.slice(1)}</button>`).join("");
     document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>{flt=b.dataset.f;paint()});
     const rows=d.rules.filter(r=>flt==="all"||r.status===flt);
     const t=document.getElementById("t");
-    t.innerHTML=t.rows[0].outerHTML+rows.map(r=>`<tr><td>${esc(r.label)}<div class="k">${esc(r.reason)}</div></td><td>${esc(kinds[r.kind]||r.kind)}</td><td class="n">${esc(r.n)}</td><td class="n">${f(r.testMedian)}</td><td class="n">${f(r.trainMedian)}</td><td><span class="st ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("");
+    t.innerHTML=t.rows[0].outerHTML+rows.map(r=>`<tr><td>${esc(r.label)}<div class="k">${esc(r.reason)}</div></td><td>${esc(kinds[r.kind]||r.kind)}</td><td class="n">${esc(r.n)}</td><td class="n">${r.kind==="score"?(r.testMedian==null||r.status==="thin"?"collecting":(r.testMedian>0?"+":"")+r.testMedian+"% a month"):r.kind==="factor"?(r.testMedian==null?"–":(r.testMedian>0?"+":"")+r.testMedian+" pts a year"):f(r.testMedian)}</td><td class="n">${f(r.trainMedian)}</td><td><span class="st ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("");
   }
   paint();
   const lg=d.log||[];

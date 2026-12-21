@@ -19,8 +19,9 @@
   async function load() {
     if (S.loaded || S.loading) return; S.loading = true;
     try { S.P = await import("./inst-parse.mjs"); } catch (e) { S.P = null; }
-    const parts = await Promise.all(NAMES.map((n) => getJson("inst/" + n + ".json")));
+    const parts = await Promise.all([...NAMES.map((n) => getJson("inst/" + n + ".json")), getJson("deliv.json")]);
     NAMES.forEach((n, i) => { S.data[n] = parts[i]; });
+    S.data.deliv = parts[NAMES.length];
     S.status = S.data.status; S.loaded = true; S.loading = false;
     loadDD(); redraw();
   }
@@ -43,7 +44,7 @@
     for (const x of [...m, ...a]) { const k = [x.date, x.sym, x.client, x.side, x.qty].join("|"); if (!seen.has(k)) { seen.add(k); out.push(x); } }
     return out.sort((x, y) => y.date.localeCompare(x.date));
   }
-  const bundle = () => ({ deals: allDeals(), insider: (S.data.insider && S.data.insider.rows) || [], pledge: (S.data.pledge && S.data.pledge.map) || {} });
+  const bundle = () => ({ deals: allDeals(), insider: (S.data.insider && S.data.insider.rows) || [], pledge: (S.data.pledge && S.data.pledge.map) || {}, deliv: S.data.deliv || null });
   const mine = () => [...new Set([...(typeof H !== "undefined" ? H.map((h) => h.s) : []), ...(typeof WL !== "undefined" ? WL : [])])];
   const held = () => [...new Set((typeof H !== "undefined" ? H : []).map((h) => h.s))];
   const activity = (sym, days) => (S.P ? S.P.activity(sym, bundle(), days || 30) : { lines: [], flags: {} });

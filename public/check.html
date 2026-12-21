@@ -228,7 +228,7 @@
    add(E,"Verdict is written with the actual numbers",G.verdict&&/points/.test(G.verdict)?"PASS":"WARN",G.verdict?G.verdict.slice(0,140):"no verdict");
   }
   // Other data files written by the scripts or the nightly job: each must load as valid JSON with content.
-  const OTHER=["reversals.json","all.json","tracker.json","gate-study.json","patterns-daily.json","pattern-stats.json","portfolio-backtest.json","demotions.json"];
+  const OTHER=["reversals.json","all.json","tracker.json","gate-study.json","patterns-daily.json","pattern-stats.json","portfolio-backtest.json","demotions.json","factor-lab.json","deliv.json","bhav-status.json","holidays.json"];
   for(const f of OTHER){
    const d=await get("/"+f);
    const good=d.ok&&d.json&&typeof d.json==="object"&&Object.keys(d.json).length>0;

@@ -45,6 +45,8 @@
       if (o.side === "BUY" && d > 3) add("medium", "Buy limit is " + d.toFixed(1) + "% above the last price: it will fill at once, probably above where you meant to.");
       if (o.side === "SELL" && d < -3) add("medium", "Sell limit is " + Math.abs(d).toFixed(1) + "% below the last price: it will fill at once, probably below where you meant to.");
     }
+    if (o.side === "SELL" && (o.type === "SL" || o.type === "SLM")) add("medium", "A stop order on shares you already hold lasts one day at most brokers. For a stop that stays, set it as a GTT (Kite: the GTT list export). A stop does not guarantee the price: a gap down fills below it.");
+    if (o.type === "SL" && o.trigger > 0 && o.price > 0 && ((o.side === "SELL" && o.price > o.trigger) || (o.side === "BUY" && o.price < o.trigger))) add("high", "The limit price is on the wrong side of the trigger, so the stop order may never fill.");
     if (ctx.risk && ctx.risk.flags) for (const f of ctx.risk.flags) if (f.level === "high" && !(o.side === "SELL" && f.kind === "lock-up")) add(o.side === "BUY" ? "high" : "medium", f.text);
     return out;
   }
@@ -63,6 +65,7 @@
   const GENERIC = ["Exchange", "Symbol", "Transaction Type", "Quantity", "Order Type", "Price", "Trigger Price", "Product", "Validity"];
   const FORMATS = {
     generic: { name: "Generic CSV", note: "Plain columns. Use it to check the orders, or to paste into a sheet." },
+    kitegtt: { name: "Zerodha Kite: GTT stop list (type into Kite)", note: "Kite cannot take GTT orders from a file or a link, so this gives one line per stop to enter as a GTT (Kite: Orders, GTT, new). GTT lasts a year. Only sell stops that have a trigger price are listed. A stop is not a guaranteed price: a gap down fills below it." },
     kitepub: { name: "Zerodha Kite: open the basket in Kite", note: "Sends the orders to Kite as a basket that you review and place yourself on Kite. Kite has no CSV upload, so this uses its basket link, which needs the API key of a Kite Connect app you create at developers.kite.trade. I could not test it against Kite: try it with one share first." },
     indmoney: { name: "INDmoney (type the orders in the app)", note: "I do not know of a basket or file upload for Indian stocks on INDmoney, so this gives a clean order list to type or tick off in the app, with the checks done here. If INDmoney gives you a sample import file, send it and I will match it." },
     kite: { name: "Zerodha Kite (JSON)", note: "Kite Connect style order list (variety, tradingsymbol, transaction_type ...). Kite's own basket page takes orders typed or sent through its API; check it against Kite's current documentation." },
@@ -108,6 +111,10 @@
   function exportAs(orders, fmt) {
     fmt = fmt || { kind: "generic" };
     if (fmt.kind === "kitepub") return { name: "dalallens-kite-basket.html", mime: "text/html", body: kiteHtml(orders, fmt.kiteKey) };
+    if (fmt.kind === "kitegtt") {
+      const L = orders.filter((o) => o.side === "SELL" && (o.type === "SL" || o.type === "SLM") && o.trigger > 0);
+      return { name: "dalallens-kite-gtt.txt", mime: "text/plain", body: L.length ? "Kite GTT stops (Orders, GTT, new, single trigger). Review each one before you confirm:\r\n" + L.map((o) => o.sym + ": SELL " + o.qty + ", trigger price " + o.trigger + ", order price " + (o.price > 0 ? o.price : roundTick(o.trigger * 0.99)) + " (limit)").join("\r\n") : "No stop orders with a trigger price in the basket. Add a stop from a holding first." };
+    }
     if (fmt.kind === "indmoney") return { name: "dalallens-indmoney-orders.txt", mime: "text/plain", body: "Orders to place in INDmoney (review each one in the app before you confirm):\r\n" + toText(orders) };
     if (fmt.kind === "kite") return { name: "dalallens-basket.json", mime: "application/json", body: toKiteJson(orders) };
     if (fmt.kind === "text") return { name: "dalallens-basket.txt", mime: "text/plain", body: toText(orders) };
