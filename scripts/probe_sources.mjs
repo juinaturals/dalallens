@@ -28,7 +28,7 @@ for (const s of SITES) {
     const ct = r.headers.get("content-type") || "";
     const looksJson = /^\s*[\[{]/.test(body), looksHtml = /^\s*<(!doctype|html)/i.test(body);
     const shape = s.want === "json" ? looksJson : s.want === "html" ? looksHtml : s.want === "csv" ? !looksHtml && body.includes(",") : r.ok;
-    const row = { name: s.name, status: r.status, finalUrl: r.url, contentType: ct, bytes: body.length, ms: Date.now() - t0, snippet: body.slice(0, 600), links: looksHtml ? [...new Set([...body.matchAll(/href="([^"]+)"/gi)].map((m) => m[1]).filter((h) => /fpi|report|fii|dii|fiidii|daily|flow|bulk|block/i.test(h)))].slice(0, 60) : undefined, dataLooksRight: shape && r.status < 400, note: shape ? "" : (looksHtml ? "got an HTML page, probably a block or error page" : "unexpected body") };
+    const row = { name: s.name, status: r.status, finalUrl: r.url, contentType: ct, bytes: body.length, ms: Date.now() - t0, snippet: body.slice(0, 600), links: looksHtml ? [...new Set([...body.matchAll(/href="([^"]+)"/gi)].map((m) => m[1]).filter((h) => /fpi|report|fii|dii|fiidii|daily|flow|bulk|block|insider|pit|pledge|corporate-filings/i.test(h)))].slice(0, 60) : undefined, dataLooksRight: shape && r.status < 400, note: shape ? "" : (looksHtml ? "got an HTML page, probably a block or error page" : "unexpected body") };
     results.push(row);
     console.log(`${s.name}: HTTP ${r.status}, ${body.length} bytes, ${row.ms} ms, data ${row.dataLooksRight ? "looks right" : "NOT right" + (row.note ? " (" + row.note + ")" : "")}`);
   } catch (e) {

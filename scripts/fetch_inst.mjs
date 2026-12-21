@@ -70,10 +70,17 @@ async function get(url, asText) {
 async function feed(name, sources, onData) {
   const tried = [];
   for (const s of sources) {
-    const r = await get(s.url, s.text);
+    let r = await get(s.url, s.text);
     if (!r.ok) { tried.push({ url: s.url, ok: false, status: r.status, error: r.error }); continue; }
+    let out;
+    try { out = s.parse(r.body); } catch (e) { out = null; }
+    // NSE sometimes answers with an empty shell ({"data":[]}) when the session is stale. Refresh the session and ask once more.
+    if ((!out || !out.count) && s.url.includes("nseindia.in")) {
+      await warm();
+      const again = await get(s.url, s.text);
+      if (again.ok) { r = again; try { out = s.parse(again.body); } catch (e) { out = null; } }
+    }
     try {
-      const out = s.parse(r.body);
       if (!out || !out.count) { tried.push({ url: s.url, ok: false, status: r.status, error: "answer had no usable rows" + (out && out.dropped ? " (" + out.dropped + " dropped)" : ""), sample: String(r.body).slice(0, 300) }); continue; }
       onData(out);
       status.feeds[name] = { ok: true, url: s.url, rows: out.count, dropped: out.dropped || 0, tried };
