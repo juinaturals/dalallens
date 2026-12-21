@@ -63,5 +63,23 @@ const txt = "Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Sche
 const am = parseAmfi(txt);
 ok(am.length === 2 && am[0].nav === 56.78 && am[0].date === "2026-12-19" && /Large Cap/.test(am[0].cat), "AMFI file: rows read with the category line above them, bad NAV dropped");
 ok(searchAmfi(am, "axis bluechip")[0].code === "120465" && searchAmfi(am, "bluechip direct")[0].code === "120465" && searchAmfi(am, "zz").length === 0, "fund search ranks Direct Growth first and needs every word");
+
+// Kite / INDmoney holdings: exchange-traded funds are not ordinary equity, and a company with GOLD in its name is not gold
+ok(W.classify({ type: "stock", sym: "GOLDBEES" }) === "gold" && W.classify({ type: "stock", sym: "SILVERBEES" }) === "gold" && W.classify({ type: "stock", sym: "SGBMAR30" }) === "gold", "gold ETFs held as shares in Kite count as gold");
+ok(W.classify({ type: "stock", sym: "LIQUIDBEES" }) === "cash" && W.classify({ type: "stock", sym: "LTGILTBEES" }) === "debt" && W.classify({ type: "stock", sym: "NIFTYBEES" }) === "equity", "liquid, gilt and index ETFs are cash, debt and equity");
+ok(W.classify({ type: "stock", sym: "GOLDIAM" }) === "equity" && W.classify({ type: "stock", sym: "GOLDSTAR" }) === "equity" && W.etfInfo("GOLDTECH") === null && W.etfInfo("TCS") === null, "GOLDIAM, GOLDSTAR and GOLDTECH are ordinary companies");
+ok(W.etfInfo("NIFTYBEES.NS").cls === "equity" && W.etfInfo("") === null, "symbols with .NS are read; blank is not an ETF");
+
+// fund file import
+const zer = "Symbol,ISIN,Quantity Available,Quantity Long Term,Average Price,Previous Closing Price,Unrealized P&L\nParag Parikh Flexi Cap Fund - Direct Plan - Growth,INF879O01027,1200.55,1200.55,62.1,81.4,23000\nGOLDBEES,INF204KB17I5,100,100,60,75,1500\nTCS,INE467B01029,10,10,3000,3500,5000\nQuant Small Cap Fund Direct Growth,INF966L01689,\"1,500.5\",0,210,250,5000\n";
+let ff = W.parseFundCsv(zer);
+ok(ff.rows.length === 2 && ff.skippedEtf === 1, "Zerodha file: two funds read; the ETF is skipped; the share is ignored");
+ok(ff.rows[0].units === 1200.55 && ff.rows[0].avg === 62.1 && ff.rows[1].units === 1500.5, "units, average NAV and thousands separators are read");
+const ind = "Scheme Name,ISIN,Units,Invested Amount,Current Value\nHDFC Mid-Cap Opportunities Fund Direct Growth,INF179K01XQ0,50,\"10,000\",15000\n";
+ff = W.parseFundCsv(ind);
+ok(ff.rows.length === 1 && ff.rows[0].avg === 200, "an export with only invested amount gives average NAV = invested / units");
+ok(W.parseFundCsv("hello\nworld").error !== "" && W.parseFundCsv("").rows.length === 0, "a file that is not a holdings export gives a clear message, not a crash");
+const am2 = parseAmfi("Open Ended Schemes(Equity Scheme - Large Cap Fund)\n\nAxis Mutual Fund\n\n120465;INF846K01DP8;INF846K01DQ6;Axis Bluechip Fund - Direct Plan - Growth;56.78;19-Dec-2026\n");
+ok(am2[0].isin === "INF846K01DP8" && am2[0].isin2 === "INF846K01DQ6", "AMFI rows keep both ISINs so a reinvestment-plan unit still matches");
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);

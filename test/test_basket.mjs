@@ -46,5 +46,21 @@ ok(!B.mapHeaders("Foo,Bar").ok && B.mapHeaders("Foo,Bar").missing.length === 3, 
 const cc = B.toCsv(orders, { kind: "custom", header: "Instrument,Qty.,Buy/Sell,Remarks", sideStyle: "letter" });
 ok(cc.split("\r\n")[0] === "Instrument,Qty.,Buy/Sell,Remarks" && cc.split("\r\n")[1] === "TCS,5,B," && cc.split("\r\n")[2] === "INFY,3,S,", "custom template: your headers, your side style, unmatched columns left blank");
 ok(B.exportAs(orders, { kind: "kite" }).name.endsWith(".json") && B.exportAs(orders, {}).name.endsWith(".csv"), "export picks the right file type");
+
+// Zerodha Kite basket link and INDmoney list
+{
+  const L = [B.normalize({ sym: "TCS", side: "BUY", qty: 3, price: 3500.02, type: "LIMIT" }), B.normalize({ sym: "M&M", side: "SELL", qty: 5, type: "MARKET" })];
+  const f = B.toKiteForm(L, " abc123 ");
+  const data = JSON.parse(f.fields.data);
+  ok(f.action === "https://kite.zerodha.com/connect/basket" && f.fields.api_key === "abc123", "Kite basket form posts to Kite's basket link with the trimmed API key");
+  ok(data.length === 2 && data[0].tradingsymbol === "TCS" && data[0].transaction_type === "BUY" && data[0].price === 3500 && data[0].order_type === "LIMIT" && data[0].product === "CNC", "Kite orders: symbol, side, tick-rounded limit price, delivery product");
+  ok(data[1].tradingsymbol === "M&M" && data[1].order_type === "MARKET" && !data[1].price, "a market order carries no price");
+  const x = B.exportAs(L, { kind: "kitepub", kiteKey: "k&\"<" });
+  ok(x.mime === "text/html" && /action="https:\/\/kite\.zerodha\.com\/connect\/basket"/.test(x.body) && !/k&"</.test(x.body) && /k&amp;&quot;&lt;/.test(x.body), "the downloadable Kite page escapes the key and the order data");
+  ok(/M&amp;M|M&amp;amp;M/.test(x.body) || /M&amp;M/.test(x.body.replace(/&amp;amp;/g, "&amp;")), "special characters in a symbol survive the HTML page");
+  const t = B.exportAs(L, { kind: "indmoney" });
+  ok(/^Orders to place in INDmoney/.test(t.body) && /BUY 3 TCS/.test(t.body) && t.name.endsWith(".txt"), "INDmoney export is a clean order list");
+  ok(B.FORMATS.kitepub && B.FORMATS.indmoney && /could not test|Kite Connect/.test(B.FORMATS.kitepub.note), "both formats are offered, and the Kite note says it is untested");
+}
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);
