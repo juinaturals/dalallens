@@ -1,60 +1,67 @@
 {
- "at": "2026-12-21T03:05:33.522Z",
+ "at": "2026-12-21T03:28:00.129Z",
  "results": [
   {
    "name": "NSE website",
    "url": "https://www.nseindia.com/",
    "status": 301,
-   "ms": 168,
+   "ms": 263,
+   "ok": true
+  },
+  {
+   "name": "NSE FII/DII API (the data endpoint that times out)",
+   "url": "https://www.nseindia.com/api/fiidiiTradeReact",
+   "status": 301,
+   "ms": 53,
    "ok": true
   },
   {
    "name": "NSE archives (bhavcopy host)",
    "url": "https://nsearchives.nseindia.com/",
    "status": 404,
-   "ms": 428,
+   "ms": 913,
    "ok": true
   },
   {
    "name": "BSE website",
    "url": "https://www.bseindia.com/",
    "status": 200,
-   "ms": 185,
+   "ms": 113,
    "ok": true
   },
   {
    "name": "BSE API",
    "url": "https://api.bseindia.com/",
    "status": 403,
-   "ms": 150,
+   "ms": 121,
    "ok": true
   },
   {
    "name": "NSDL FPI (FII flows source)",
    "url": "https://www.fpi.nsdl.co.in/",
    "status": 200,
-   "ms": 1157,
+   "ms": 3587,
    "ok": true
   },
   {
    "name": "SEBI",
    "url": "https://www.sebi.gov.in/",
    "status": 200,
-   "ms": 1281,
+   "ms": 1956,
    "ok": true
   },
   {
    "name": "Zerodha Kite API host",
    "url": "https://api.kite.trade/",
    "status": 200,
-   "ms": 325,
+   "ms": 358,
    "ok": true
   },
   {
    "name": "Yahoo Finance",
    "url": "https://query1.finance.yahoo.com/v8/finance/chart/RELIANCE.NS?range=5d&interval=1d",
    "status": 200,
-   "ms": 134,
+   "ms": 89,
    "ok": true
   }
  ]
