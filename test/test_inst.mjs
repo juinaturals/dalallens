@@ -70,5 +70,18 @@ a = S.assess({ sym: "EEE", value: 1e5, tov: null, surv: {} });
 ok(a.level === "unknown", "no traded-value data is reported as unknown, not as safe");
 ok(S.buyWarning(S.assess({ sym: "BBB", value: 1, tov: 80, surv: { gsm: { BBB: {} } } })) !== "" && S.buyWarning(S.assess({ sym: "D", value: 1e5, tov: 80, surv: {} })) === "", "buy warning only for high-risk flags");
 ok(!S.priceBandCheck(120, 100, 10).ok && S.priceBandCheck(105, 100, 10).ok && S.priceBandCheck(105, 100, null).ok, "a limit price outside the band is caught; no band means no complaint");
+
+// delivery %
+{
+  const dates = Array.from({ length: 20 }, (_, i) => "2026-12-" + String(i + 1).padStart(2, "0"));
+  const d = { dates, rows: { HIGH: [...Array(19).fill(40), 70], LOW: [...Array(19).fill(60), 30], FLAT: [...Array(19).fill(50), 52], SHORT: [50, 60, 70], GAPS: [...Array(10).fill(null), ...Array(9).fill(45), 80] } };
+  ok(P.delivery("HIGH", d).avg === 40 && P.delivery("HIGH", d).diff === 30 && P.delivery("HIGH", d).date === "2026-12-20", "delivery: latest against the average of the days before it");
+  ok(P.delivery("SHORT", d) === null && P.delivery("NONE", d) === null && P.delivery("HIGH", null) === null, "delivery: under a week of history, an unknown stock or no file says nothing");
+  ok(P.delivery("GAPS", d).n === 10 && P.delivery("GAPS", d).avg === 45, "delivery: missing days are ignored, not counted as zero");
+  ok(P.activity("HIGH", { deliv: d }, 30, "2026-12-21").lines.some((l) => /Delivery was high/.test(l)), "high delivery shows as a line on the stock");
+  ok(P.activity("LOW", { deliv: d }, 30, "2026-12-21").lines.some((l) => /Delivery was low/.test(l)), "low delivery shows as a line on the stock");
+  ok(P.activity("FLAT", { deliv: d }, 30, "2026-12-21").lines.length === 0, "an ordinary day adds no line");
+  ok(!/buy|sell|bullish|bearish/i.test(P.activity("HIGH", { deliv: d }, 30, "2026-12-21").lines.join(" ")), "the delivery line states a fact and gives no buy or sell view");
+}
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);

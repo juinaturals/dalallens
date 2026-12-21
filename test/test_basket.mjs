@@ -62,5 +62,18 @@ ok(B.exportAs(orders, { kind: "kite" }).name.endsWith(".json") && B.exportAs(ord
   ok(/^Orders to place in INDmoney/.test(t.body) && /BUY 3 TCS/.test(t.body) && t.name.endsWith(".txt"), "INDmoney export is a clean order list");
   ok(B.FORMATS.kitepub && B.FORMATS.indmoney && /could not test|Kite Connect/.test(B.FORMATS.kitepub.note), "both formats are offered, and the Kite note says it is untested");
 }
+
+// stops and Kite GTT
+{
+  const sl = B.normalize({ sym: "TCS", side: "SELL", qty: 10, type: "SL", trigger: 3400, price: 3366 });
+  ok(sl.type === "SL" && sl.trigger === 3400 && sl.price === 3366, "a stop-limit sell keeps its trigger and limit");
+  const c = B.checks(sl, {});
+  ok(c.some((x) => /GTT/.test(x.text)), "a stop on shares you hold warns that a normal stop lasts one day, and points to GTT");
+  ok(B.checks(B.normalize({ sym: "TCS", side: "SELL", qty: 1, type: "SL", trigger: 3400, price: 3450 }), {}).some((x) => x.level === "high" && /wrong side/.test(x.text)), "a sell stop whose limit is above its trigger is flagged");
+  const g = B.exportAs([sl, B.normalize({ sym: "INFY", side: "BUY", qty: 1, type: "LIMIT", price: 1500 }), B.normalize({ sym: "SBIN", side: "SELL", qty: 5, type: "SLM", trigger: 800 })], { kind: "kitegtt" });
+  ok(/TCS: SELL 10, trigger price 3400, order price 3366/.test(g.body) && /SBIN: SELL 5, trigger price 800, order price 792/.test(g.body) && !/INFY/.test(g.body), "the GTT list has the sell stops only, and gives a limit just under a stop-market trigger");
+  ok(/No stop orders/.test(B.exportAs([B.normalize({ sym: "A", side: "BUY", qty: 1, type: "LIMIT", price: 10 })], { kind: "kitegtt" }).body), "no stops in the basket gives a clear message, not an empty file");
+  ok(B.FORMATS.kitegtt && /cannot take GTT/.test(B.FORMATS.kitegtt.note), "the format says plainly that Kite takes GTT by hand");
+}
 console.log(fails ? fails + " FAILED" : "ALL PASS");
 process.exit(fails ? 1 : 0);
