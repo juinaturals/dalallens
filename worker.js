@@ -1109,6 +1109,8 @@ export default {
         const all = await cached("amfi", 21600, async () => { const r = await ft("https://www.amfiindia.com/spages/NAVAll.txt", YH, 25000); if (!r.ok) throw new Error("AMFI answered " + r.status); return parseAmfi(await r.text()); }, (v) => v && v.length > 1000);
         const codes = (url.searchParams.get("codes") || "").split(",").map((x) => x.trim()).filter((x) => /^\d{4,7}$/.test(x)).slice(0, 60);
         if (codes.length) { const set = new Set(codes); return R({ navs: all.filter((x) => set.has(x.code)).map(({ code, nav, date, name }) => ({ code, nav, date, name })) }, 200, "public, max-age=1800"); }
+        const isins = (url.searchParams.get("isins") || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^INF[A-Z0-9]{9}$/.test(x)).slice(0, 80);
+        if (isins.length) { const set = new Set(isins); return R({ navs: all.filter((x) => set.has(x.isin) || set.has(x.isin2)).map(({ code, isin, isin2, nav, date, name }) => ({ code, isin, isin2, nav, date, name })) }, 200, "public, max-age=1800"); }
         const q = (url.searchParams.get("q") || "").trim();
         if (q.length < 3) return R({ error: "Type at least 3 letters of the fund name." }, 400);
         return R({ results: searchAmfi(all, q, 25).map(({ code, isin, name, nav, date, cat }) => ({ code, isin, name, nav, date, cat })) }, 200, "public, max-age=1800");
