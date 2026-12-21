@@ -94,7 +94,7 @@ with sync_playwright() as p:
     pg.evaluate("go('Research')")
     check("Research has a History check column", "History check" in pg.evaluate("document.body.innerText"))
     try:
-        pg.wait_for_function("[...document.querySelectorAll('table td')].some(td => /Supports buying|Mixed|Does not support buying/.test(td.innerText))", timeout=90000)
+        pg.wait_for_function("[...document.querySelectorAll('table td')].some(td => /Supports buying|No red flags|Mixed|Does not support buying/.test(td.innerText))", timeout=90000)
         check("history column fills with verdicts", True)
     except Exception:
         check("history column fills with verdicts", False, "no verdict text appeared")
