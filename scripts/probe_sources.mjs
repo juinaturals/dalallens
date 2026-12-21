@@ -1,4 +1,4 @@
-// Source probe (v6). Checks which NSE and other data sources answer from the GitHub runner, and whether the answer has the expected shape.
+// Source probe (v7). Checks which NSE and other data sources answer from the GitHub runner, and whether the answer has the expected shape.
 // It also reads NSE's report-index pages and prints the links to insider-trading and pledge pages, so they can be wired into the nightly job.
 // Results go to the log and to public/inst/probe.json. Run from the Actions tab ("Source probe"). Nothing is stored beyond status and a short sample.
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -24,7 +24,9 @@ const CHECKS = [
 ];
 // NSE pages that list other NSE reports; the probe reads them and prints links that look like insider, pledge or shareholding reports
 const INDEX_PAGES = [NSE_IN + "/all-reports", NSE_IN + "/companies-listing/corporate-filings-annual-reports"];
-const LINK_WORDS = /insider|pit|pledge|shareholding|corporate-filings|bulk|block/i;
+const LINK_WORDS = /insider|pit-|pit$|pledge|shareholding/i;
+// Report pages that load their data from an API in the browser; the probe reads their scripts to find that API path
+const DATA_PAGES = [NSE_IN + "/companies-listing/corporate-filings-insider-trading", NSE_IN + "/companies-listing/corporate-filings-pledged-data"];
 
 let cookie = "";
 const rows = [];
@@ -79,8 +81,28 @@ for (const page of INDEX_PAGES) {
   } catch (e) { console.log(`index page ${page}: no reply (${String((e && e.message) || e).slice(0, 60)})`); }
 }
 const links = [...found].sort();
-console.log(`\nDiscovered report links (${links.length}):`);
+console.log(`\nRelevant report links (${links.length}):`);
 for (const l of links) console.log("  " + l);
 
+// Read each data page and the scripts it loads; collect the API paths they call
+const apiPaths = new Set();
+for (const page of DATA_PAGES) {
+  try {
+    const { body } = await fetchText(page, { referer: NSE_IN + "/", ...(cookie ? { cookie } : {}) });
+    const scripts = [...body.matchAll(/<script[^>]+src="([^"]+)"/gi)].map((m) => m[1]).map((u) => (u.startsWith("http") ? u : NSE_IN + u)).slice(0, 25);
+    const texts = [body];
+    for (const src of scripts) {
+      try { const { body: js } = await fetchText(src, { referer: page, ...(cookie ? { cookie } : {}) }); texts.push(js); } catch (e) { /* skip */ }
+    }
+    for (const t of texts) for (const m of t.matchAll(/["'`](\/?api\/[A-Za-z0-9_\-\/]+)/g)) {
+      if (/pit|insider|pledge|corporate/i.test(m[1])) apiPaths.add(m[1].startsWith("/") ? m[1] : "/" + m[1]);
+    }
+    console.log(`data page ${page}: read ${texts.length} files`);
+  } catch (e) { console.log(`data page ${page}: no reply (${String((e && e.message) || e).slice(0, 60)})`); }
+}
+const api = [...apiPaths].sort();
+console.log(`\nAPI paths the insider and pledge pages call (${api.length}):`);
+for (const a of api) console.log("  " + a);
+
 mkdirSync(new URL("../public/inst/", import.meta.url), { recursive: true });
-writeFileSync(new URL("../public/inst/probe.json", import.meta.url), JSON.stringify({ at: new Date().toISOString(), results: rows, discoveredLinks: links }, null, 1));
+writeFileSync(new URL("../public/inst/probe.json", import.meta.url), JSON.stringify({ at: new Date().toISOString(), results: rows, relevantLinks: links, apiPaths: api }, null, 1));
