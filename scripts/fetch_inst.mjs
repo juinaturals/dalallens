@@ -10,7 +10,8 @@
 // before any reply arrives (typical when it blocks a cloud runner's IP address), the run stops asking NSE and marks the
 // rest as skipped, so a blocked night finishes in minutes instead of running into the workflow's time limit.
 // status.json is written even when something throws, so the portal always shows what happened tonight.
-// Needs internet access to nseindia.com. Usage: node scripts/fetch_inst.mjs
+// NSE serves the API on nseindia.in (nseindia.com times out from GitHub runners). Each host has its own give-up counter,
+// so a blocked archive host does not stop the API feeds. Needs internet access to NSE. Usage: node scripts/fetch_inst.mjs
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { parseDealsCsv, parseDealsJson, parseFiiDii, mergeFlows, parsePit, parseSurvList, seriesFlags, parsePledge } from "../public/inst-parse.mjs";
 
@@ -29,34 +30,35 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const status = { at: new Date().toISOString(), feeds: {} };
 let cookie = "";
-let noReplyInRow = 0, nseGaveUp = false;   // counts only data requests; the homepage warm-up does not reset or trip it
+const noReplyInRow = {};            // per host; counts only data requests in a row with no reply
+const gaveUpHosts = new Set();      // hosts that stopped answering this run
 
 async function warm() {
-  if (nseGaveUp) return;
   try {
-    const r = await fetch("https://www.nseindia.com/", { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(REQUEST_MS) });
+    const r = await fetch("https://www.nseindia.in/", { headers: { "user-agent": UA, accept: "text/html" }, signal: AbortSignal.timeout(REQUEST_MS) });
     const sc = typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : [];
     cookie = sc.map((c) => c.split(";")[0]).join("; ");
   } catch (e) { cookie = ""; }
 }
 
 async function get(url, asText) {
-  if (nseGaveUp) return { ok: false, status: 0, error: "skipped: NSE gave no reply earlier in this run" };
+  const host = new URL(url).host;
+  if (gaveUpHosts.has(host)) return { ok: false, status: 0, error: "skipped: " + host + " gave no reply earlier in this run" };
   let last = { ok: false, status: 0, error: "not tried" };
   for (let i = 0; i < ATTEMPTS; i++) {
     try {
-      const r = await fetch(url, { headers: { "user-agent": UA, accept: asText ? "text/csv,*/*" : "application/json,text/plain,*/*", "accept-language": "en-US,en;q=0.9", referer: "https://www.nseindia.com/", ...(cookie ? { cookie } : {}) }, signal: AbortSignal.timeout(REQUEST_MS) });
-      noReplyInRow = 0;   // any HTTP answer, even an error status, means NSE is reachable
+      const r = await fetch(url, { headers: { "user-agent": UA, accept: asText ? "text/csv,*/*" : "application/json,text/plain,*/*", "accept-language": "en-US,en;q=0.9", referer: "https://" + host + "/", ...(cookie && host.endsWith("nseindia.in") ? { cookie } : {}) }, signal: AbortSignal.timeout(REQUEST_MS) });
+      noReplyInRow[host] = 0;   // any HTTP answer, even an error status, means the host is reachable
       const body = await r.text();
       if (r.ok) return { ok: true, status: r.status, body };
       last = { ok: false, status: r.status, error: "HTTP " + r.status };
       if (r.status === 401 || r.status === 403) await warm();
     } catch (e) {
       last = { ok: false, status: 0, error: String((e && e.message) || e).slice(0, 120) };
-      if (++noReplyInRow >= GIVE_UP_AFTER) {
-        nseGaveUp = true;
-        console.log("NSE gave no reply to " + GIVE_UP_AFTER + " requests in a row; skipping the rest of this run.");
-        return { ok: false, status: 0, error: "NSE gave no reply (" + last.error + "); remaining sources skipped" };
+      if ((noReplyInRow[host] = (noReplyInRow[host] || 0) + 1) >= GIVE_UP_AFTER) {
+        gaveUpHosts.add(host);
+        console.log(host + " gave no reply to " + GIVE_UP_AFTER + " requests in a row; skipping its remaining requests in this run.");
+        return { ok: false, status: 0, error: host + " gave no reply (" + last.error + "); remaining requests to it skipped" };
       }
     }
     await sleep(2000 * (i + 1));
@@ -87,13 +89,13 @@ const json = (f) => (b) => f(JSON.parse(b));
 function finish() {
   const prev = read("status.json", { feeds: {} });
   for (const [k, v] of Object.entries(status.feeds)) v.lastOk = v.ok ? status.at : (prev.feeds[k] && prev.feeds[k].lastOk) || null;
-  if (nseGaveUp) status.nseUnreachable = true;
+  if (gaveUpHosts.size) status.unreachableHosts = [...gaveUpHosts];
   write("status.json", status);
   const bad = Object.entries(status.feeds).filter(([, v]) => !v.ok).map(([k]) => k);
   console.log(bad.length ? "Feeds that did not work tonight: " + bad.join(", ") : "All feeds worked.");
 }
 
-const A = "https://nsearchives.nseindia.com/content/equities/", W = "https://www.nseindia.com/api/";
+const A = "https://nsearchives.nseindia.com/content/equities/", W = "https://www.nseindia.in/api/";
 try {
   await warm();
 
@@ -132,14 +134,14 @@ try {
     await feed("gsm", [{ url: W + "reportGSM", parse: json((j) => { const r = parseSurvList(j, "gsm"); return { count: r.count, data: r.map, dropped: r.dropped }; }) }], (o) => { surv.gsm = o.data; any = true; });
     // the series file the Worker already uses; walk back over the last week for the latest trading day
     let ser = null;
-    for (let k = 0; k < 8 && !ser && !nseGaveUp; k++) {
+    for (let k = 0; k < 8 && !ser; k++) {
       const d = new Date(now.getTime() - k * 864e5), w = d.getUTCDay(); if (w === 0 || w === 6) continue;
       const u = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_" + p2(d.getUTCDate()) + p2(d.getUTCMonth() + 1) + d.getUTCFullYear() + ".csv";
       const r = await get(u, true);
       if (r.ok) { const m = seriesFlags(r.body); if (Object.keys(m).length) { ser = { date: d.toISOString().slice(0, 10), map: m, url: u }; } }
     }
     if (ser) { surv.series = ser.map; surv.seriesDate = ser.date; any = true; status.feeds.series = { ok: true, url: ser.url, rows: Object.keys(ser.map).length, tried: [] }; console.log("series: ok " + Object.keys(ser.map).length); }
-    else status.feeds.series = { ok: false, tried: [{ url: "sec_bhavdata_full", ok: false, error: nseGaveUp ? "skipped: NSE gave no reply earlier in this run" : "no usable bhavcopy in the last 8 days" }] };
+    else status.feeds.series = { ok: false, tried: [{ url: "sec_bhavdata_full", ok: false, error: gaveUpHosts.has("nsearchives.nseindia.com") ? "skipped: archive host gave no reply earlier in this run" : "no usable bhavcopy in the last 8 days" }] };
     if (any) write("surv.json", { ...surv, at: status.at });
   }
 } catch (e) {
