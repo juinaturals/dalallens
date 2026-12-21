@@ -16,7 +16,7 @@
  function falls(rows){
   let lots={};try{lots=dlTax.ledger(JSON.parse(localStorage.getItem("dl_trades"))||[]).openLots}catch(e){}
   const hit=[],none=[];
-  for(const [s] of rows){if(/GOLD|SILVER/.test(s))continue;const l=lots[s];if(!l||!l.length){none.push(s);continue}
+  for(const [s] of rows){if(/^(GOLDBEES|GOLDCASE|GOLDETF|GOLDIETF|GOLDSHARE|AXISGOLD|HDFCGOLD|KOTAKGOLD|SBIGETS|AONEGOLD|LICMFGOLD|SETFGOLD|BSLGOLDETF|IVZINGOLD|GOLD1|QGOLDHALF|SILVERBEES|SILVERCASE|SILVERIETF|SILVERETF|AONESILVER|SILVER1)$|^SGB/.test(s))continue;const l=lots[s];if(!l||!l.length){none.push(s);continue}
    const f=window.dlFall&&dlFall(s,Math.min(...l.map(x=>x.d)));if(f&&f.off>=25)hit.push(`<p><b>${esc(s)}</b>: ${f.off.toFixed(0)}% below its highest close since you bought. Review it.</p>`)}
   return`<h4>25% fall warnings (${hit.length})</h4>${hit.join("")||'<p class="k">None found so far.</p>'}${none.length?`<p class="k">Not checked, no purchase date (import your tradebook): ${none.map(esc).join(", ")}</p>`:""}`;
  }

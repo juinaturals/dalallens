@@ -16,9 +16,24 @@
   const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
   const r0 = (v) => Math.round(v);
 
+  // Exchange-traded funds that a broker app (Kite, INDmoney ...) lists beside shares. A listed symbol is matched by exact name, never by a
+  // word inside it, because GOLDIAM, GOLDTECH and GOLDSTAR are ordinary companies, not gold.
+  const GOLD_ETF = /^(GOLDBEES|GOLDCASE|GOLDETF|GOLDIETF|GOLDSHARE|AXISGOLD|HDFCGOLD|KOTAKGOLD|SBIGETS|AONEGOLD|LICMFGOLD|SETFGOLD|BSLGOLDETF|IVZINGOLD|GOLD1|QGOLDHALF|SILVERBEES|SILVERCASE|SILVERIETF|SILVERETF|AONESILVER|SILVER1)$|^SGB/;
+  const CASH_ETF = /^(LIQUID[A-Z0-9]*|ABSLLIQUID|AONELIQUID|CASHIETF|GROWWLIQID)$/;
+  const DEBT_ETF = /^(EBBETF\d+[A-Z0-9]*|LTGILTBEES|GILT5YBEES|NETFGILT5Y|NETFLTGILT|SDLBEES|BHARATBOND[A-Z0-9]*)$/;
+  function etfInfo(sym) {
+    const s = String(sym || "").trim().toUpperCase().replace(/\.NS$/, "");
+    if (!s) return null;
+    if (GOLD_ETF.test(s)) return { etf: true, cls: "gold" };
+    if (CASH_ETF.test(s)) return { etf: true, cls: "cash" };
+    if (DEBT_ETF.test(s)) return { etf: true, cls: "debt" };
+    if (/(BEES|ETF|IETF)$/.test(s)) return { etf: true, cls: "equity" };
+    return null;
+  }
   // Best guess from the type and name. The person can always override it (asset.cls).
   function classify(a) {
     if (a.cls && (CLASSES.includes(a.cls) || a.cls === "hybrid")) return a.cls;
+    if ((a.type === "stock" || a.type === "etf") && a.sym) { const e = etfInfo(a.sym); if (e) return e.cls; }
     const n = (String(a.name || "") + " " + String(a.sym || "")).toLowerCase();
     if (a.type === "stock") return "equity";
     if (a.type === "gold") return "gold";
@@ -129,7 +144,45 @@
     return { ok: true, classes: cls, moves, picks, money, newTotal, leftover: Math.max(0, r0(money - moves.filter((m) => m.amount > 0).reduce((t, m) => t + m.amount, 0))) };
   }
 
-  const api = { CLASSES, LABEL, TYPES, DEFAULT_LIMITS, classify, value, summarize, checks, rebalance };
+  // ---- fund file import (Zerodha Console / Coin holdings, INDmoney or a CAS export saved as CSV) ----
+  function csvSplit(text) {
+    const rows = []; let r = [], c = "", q = false; const t = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === "," || ch === "\t" || ch === ";") { r.push(c); c = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && t[i + 1] === "\n") i++; r.push(c); c = ""; if (r.some((x) => x.trim())) rows.push(r); r = []; }
+      else c += ch;
+    }
+    r.push(c); if (r.some((x) => x.trim())) rows.push(r);
+    return rows;
+  }
+  // Returns { rows: [{ name, isin, units, avg }], skippedEtf, error }. Listed symbols (GOLDBEES, NIFTYBEES ...) are skipped: they are already in
+  // the Portfolio tab as shares, and counting them again here would double them.
+  function parseFundCsv(text) {
+    const all = csvSplit(text), norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const hi = all.findIndex((r) => r.some((c) => /isin|scheme|fund|symbol|instrument/.test(norm(c))) && r.some((c) => /unit|quantity|qty|balance/.test(norm(c))));
+    if (hi < 0) return { rows: [], skippedEtf: 0, error: "I could not find a header row with a fund name and units. Use the holdings file from Console or INDmoney." };
+    const h = all[hi].map(norm), find = (...res) => { for (const re of res) { const i = h.findIndex((x) => re.test(x)); if (i >= 0) return i; } return -1; };
+    const iN = find(/^(schemename|fundname|scheme|fund|symbol|instrument|security|name)/), iI = find(/isin/),
+      iU = find(/quantityavail/, /^units/, /unitsheld/, /^quantity$/, /^qty/, /balance/), iA = find(/average(price|nav|cost)/, /^avg(price|nav|cost)/, /buyprice|purchasenav/),
+      iV = find(/invested|costvalue|totalcost|purchasevalue|buyvalue/);
+    if (iN < 0 || iU < 0) return { rows: [], skippedEtf: 0, error: "The file has no fund-name or units column." };
+    const num = (v) => { const n = parseFloat(String(v == null ? "" : v).replace(/[₹,\s]/g, "")); return Number.isFinite(n) ? n : null; };
+    const rows = []; let skippedEtf = 0;
+    for (const r of all.slice(hi + 1)) {
+      const name = String(r[iN] || "").trim(), isin = iI >= 0 ? String(r[iI] || "").trim().toUpperCase() : "", units = num(r[iU]);
+      if (!name || !(units > 0)) continue;
+      if (isin && !/^INF/.test(isin)) continue;              // a share, not a fund
+      if (!/\s/.test(name)) { skippedEtf++; continue; }       // one word: an exchange symbol, so already a Portfolio-tab holding
+      let avg = iA >= 0 ? num(r[iA]) : null; const inv = iV >= 0 ? num(r[iV]) : null;
+      if (!(avg > 0) && inv > 0) avg = inv / units;
+      rows.push({ name, isin, units, avg: avg > 0 ? Math.round(avg * 10000) / 10000 : null });
+    }
+    return { rows, skippedEtf, error: rows.length ? "" : "No mutual fund rows found in the file." };
+  }
+  const api = { parseFundCsv, CLASSES, LABEL, TYPES, DEFAULT_LIMITS, etfInfo, classify, value, summarize, checks, rebalance };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DLWealthCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

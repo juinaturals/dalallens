@@ -140,7 +140,7 @@ function build(){
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
   if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";
-  if(/GOLD|SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
+  if(/^(GOLDBEES|GOLDCASE|GOLDETF|GOLDIETF|GOLDSHARE|AXISGOLD|HDFCGOLD|KOTAKGOLD|SBIGETS|AONEGOLD|LICMFGOLD|SETFGOLD|BSLGOLDETF|IVZINGOLD|GOLD1|QGOLDHALF|SILVERBEES|SILVERCASE|SILVERIETF|SILVERETF|AONESILVER|SILVER1)$|^SGB/.test(x.h.s)){x.act="HOLD";x.q=0;x.why="Long-term gold: held by policy, not traded on the stock rules. Add on dips per the Gold plan.";}
   // Proof check (proof.js): a buy must be supported by the stock's own price history. Sells are never blocked.
   if(x.act==="TOP UP"&&window.DLProof&&!window.DLGateEnforced){const g=window.DLProof.gate(x.h.s);x.why+=" History check (information only): "+({pass:"passed",caution:"mixed",block:"weak",wait:"not checked yet",nodata:"no data"}[g.state]||g.state)+"."}
   else if(x.act==="TOP UP"&&window.DLProof){const g=window.DLProof.gate(x.h.s);if(g.state==="wait"||g.state==="block"){if(g.state==="wait")pending++;x.act="HOLD";x.q=0;x.why=g.why}else if(g.state==="caution"){x.q=Math.max(1,Math.floor(x.q/3));x.why="Below target weight with a healthy trend. "+g.why}else x.why+=" "+g.why}
@@ -296,7 +296,7 @@ const RATES = { sttSell: 0.001, sttBuy: 0.001, stampBuy: 0.00015, exch: 0.000029
 const RULE_KIND = { "TOP UP": "buy", EXIT: "sell", REDUCE: "sell" };
 const HORIZONS = [3, 6, 12];
 // Batch G: long-term gold is added on dips, never stopped out. Matched by name.
-const GOLD_RE = /GOLD|SGB/;
+const GOLD_RE = /^(GOLDBEES|GOLDCASE|GOLDETF|GOLDIETF|GOLDSHARE|AXISGOLD|HDFCGOLD|KOTAKGOLD|SBIGETS|AONEGOLD|LICMFGOLD|SETFGOLD|BSLGOLDETF|IVZINGOLD|GOLD1|QGOLDHALF|SILVERBEES|SILVERCASE|SILVERIETF|SILVERETF|AONESILVER|SILVER1)$|^SGB/;   // exact ETF names: a company called GOLDIAM is not gold
 const MACRO_RULES = { dollarPct: 1.5, yieldPp: 0.2, brentPct: 8, inrPct: 1 };
 const MIN_SAMPLE = 20;
 const ST = { sec: "Overview", pick: "", panel: null, brk: 0, extra: "", months: 12 };
@@ -795,7 +795,7 @@ function goldCard(B, cfg, headwinds) {
     <p class="k">Guideline: most long-term plans hold roughly 5 to 15 percent in gold. Pick your own target; this is not advice.</p>
     <label><input type="checkbox" id="gd-half" ${cfg.halve ? "checked" : ""} style="width:auto"> Halve the amount when two or more macro factors are headwinds</label>
     <button class="chip" onclick="mx2GoldSave()">Save gold plan</button>`;
-  if (!golds.length) return `<div class="card"><h3>Gold plan</h3>${summary}<p class="k">No gold holding found. Gold ETFs are matched by name (GOLD or SGB).</p>${form}</div>`;
+  if (!golds.length) return `<div class="card"><h3>Gold plan</h3>${summary}<p class="k">No gold holding found. Gold and silver ETFs are matched by their NSE symbol (GOLDBEES, SILVERBEES, SGB ...).</p>${form}</div>`;
   const rows = golds.map((x) => {
     const sym = x.h.s, px = x.s.price, ser = x.a && x.a.tf && x.a.tf.D && x.a.tf.D.series;
     const highs = ser && ser.h ? ser.h.slice(-252) : [];

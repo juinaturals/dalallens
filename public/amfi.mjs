@@ -11,7 +11,7 @@ export function parseAmfi(text) {
     if (!/^\d{4,7}$/.test(code) || !(nav > 0)) continue;
     const m = p[5].trim().match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
     const date = m && MON[m[2].toLowerCase()] ? m[3] + "-" + String(MON[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0") : "";
-    out.push({ code, isin: (p[1].trim() !== "-" ? p[1].trim() : p[2].trim()) || "", name: p[3].trim(), nav, date, cat });
+    out.push({ code, isin: (p[1].trim() !== "-" ? p[1].trim() : p[2].trim()) || "", isin2: p[2].trim() !== "-" && p[2].trim() !== p[1].trim() ? p[2].trim() : "", name: p[3].trim(), nav, date, cat });
   }
   return out;
 }

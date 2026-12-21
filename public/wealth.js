@@ -13,7 +13,7 @@
   const DEFAULT = { v: 1, portfolios: [{ id: "self", name: "Self" }], assets: [], targets: { equity: 60, debt: 25, gold: 10, cash: 5, other: 0 }, limits: {} };
   const read = () => { try { const o = JSON.parse(localStorage.getItem(KEY)); return o && Array.isArray(o.assets) && Array.isArray(o.portfolios) ? { ...DEFAULT, ...o, targets: { ...DEFAULT.targets, ...(o.targets || {}) } } : { ...DEFAULT, portfolios: [...DEFAULT.portfolios], assets: [] }; } catch (e) { return { ...DEFAULT, portfolios: [...DEFAULT.portfolios], assets: [] }; } };
   const save = (w) => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch (e) { S.msg = "Could not save (browser storage is full or blocked)."; } };
-  const S = { pf: "all", prices: {}, priceAt: 0, loading: false, sectors: null, mfres: null, mfBusy: false, msg: "", form: { type: "stock", pf: "self", sym: "", name: "", units: "", cost: "", px: "", cls: "", mf: null }, plan: { money: "", mode: "buy" }, rb: null };
+  const S = { imp: null, pf: "all", prices: {}, priceAt: 0, loading: false, sectors: null, mfres: null, mfBusy: false, msg: "", form: { type: "stock", pf: "self", sym: "", name: "", units: "", cost: "", px: "", cls: "", mf: null }, plan: { money: "", mode: "buy" }, rb: null };
   const redraw = () => { try { if (typeof softRender === "function") softRender(); else render(); } catch (e) { /* next tick */ } };
   const val = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
 
@@ -21,7 +21,7 @@
   function allAssets(w) {
     const lots = {};
     (typeof H !== "undefined" ? H : []).forEach((h) => { const o = lots[h.s] || (lots[h.s] = { q: 0, c: 0 }); o.q += h.q; o.c += h.q * h.a; });
-    const own = Object.entries(lots).map(([s, o]) => ({ id: "H:" + s, pf: "self", type: "stock", sym: s, name: s, units: o.q, cost: o.q ? o.c / o.q : 0, fromHoldings: true }));
+    const own = Object.entries(lots).map(([s, o]) => ({ id: "H:" + s, pf: "self", type: (WC.etfInfo(s) ? "etf" : "stock"), sym: s, name: s, units: o.q, cost: o.q ? o.c / o.q : 0, fromHoldings: true }));
     return [...own, ...w.assets];
   }
   const secOf = (sym) => (typeof dlSecOf === "function" && dlSecOf(sym)) || (S.sectors && S.sectors[sym]) || (typeof get === "function" && (get(sym) || {}).sector) || "";
@@ -69,7 +69,7 @@
     <div class="card"><h3>By asset class</h3>${classBar}<div style="margin-top:8px">${pfBar}</div></div>` : `<div class="card"><p class="d">No priced holdings in this view yet. Add some below, or add stocks in the Portfolio tab.</p></div>`}
     ${ck.length ? `<div class="card"><h3>Concentration checks <span class="tag b">${ck.length}</span></h3>${ck.map((c) => `<p class="${c.level === "high" ? "dn" : "wn"}" style="margin:6px 0">⚠ ${esc(c.text)}</p>`).join("")}<p class="k">Checked across the whole household, even when a single portfolio is selected above. Limits: one stock ${WC.DEFAULT_LIMITS.stock}%, one equity fund ${WC.DEFAULT_LIMITS.fund}%, top five stocks ${WC.DEFAULT_LIMITS.top5}%, one sector ${WC.DEFAULT_LIMITS.sector}%. Rules of thumb, not requirements.</p></div>` : (all.total > 0 ? `<div class="card"><h3>Concentration checks</h3><p class="d">No limit is breached.</p></div>` : "")}
     <div class="card tw"><h3>Holdings</h3><table><tr><th>Portfolio</th><th>Holding</th><th>Units</th><th>Price</th><th>Value</th><th>Gain</th><th>Weight</th><th></th></tr>${rows}${unpriced}</table>${rows || unpriced ? "" : '<p class="d">Nothing here yet.</p>'}</div>
-    ${addForm(w)}${rebalanceCard(w, all)}`;
+    ${addForm(w)}${importCard(w)}${rebalanceCard(w, all)}`;
   }
 
   function addForm(w) {
@@ -89,6 +89,21 @@
     ${isMf && f.mf ? `<p class="up">Chosen: ${esc(f.mf.name)}</p>` : ""}
     <div class="row" style="margin-top:8px"><button class="btn" onclick="DLWealth.add()">Add</button></div>
     <p class="k">Mutual fund prices come from AMFI's daily NAV file. Stocks and ETFs use live prices. For gold, debt and cash you enter the price yourself and it is shown as stale after 60 days.</p></div>`;
+  }
+
+  // Import mutual funds from a file: Zerodha Console / Coin holdings, INDmoney, or any CSV with a fund name, ISIN and units.
+  function importCard(w) {
+    const I = S.imp, opt = (p) => `<option value="${esc(p.id)}" ${I && I.pf === p.id ? "selected" : ""}>${esc(p.name)}</option>`;
+    let body = "";
+    if (I && I.error) body = `<p class="dn">${esc(I.error)}</p>`;
+    else if (I && I.rows) {
+      const m = I.rows.filter((r) => r.match).length;
+      body = `<p class="k">${I.rows.length} fund${I.rows.length === 1 ? "" : "s"} in the file, ${m} matched to a price${I.skippedEtf ? ". " + I.skippedEtf + " exchange-traded fund" + (I.skippedEtf === 1 ? " was" : "s were") + " skipped because ETFs bought on the exchange are already in your Portfolio tab" : ""}.</p>
+      <div class="tw"><table><tr><th>Fund</th><th>Units</th><th>Avg NAV</th><th>NAV now</th></tr>${I.rows.map((r) => `<tr><td>${esc(r.name)}${r.match ? "" : '<div class="k wn">No match in the AMFI list. It will be added with no price; enter one later.</div>'}</td><td>${r.units}</td><td>${r.avg == null ? "–" : r.avg}</td><td>${r.match ? r.match.nav : "–"}</td></tr>`).join("")}</table></div>
+      <div class="row" style="margin-top:8px"><button class="btn" onclick="DLWealth.impAdd()">Add ${I.rows.length} to this portfolio</button></div><p class="k">Funds already in that portfolio with the same scheme are updated, not doubled.</p>`;
+    }
+    return `<div class="card"><h3>Import mutual funds from a file</h3><p class="d">Zerodha: Console, Portfolio, Holdings, Mutual funds, download. INDmoney: export your mutual fund holdings as CSV. Funds are matched by ISIN, so the file is not sent anywhere except the fund-price lookup.</p>
+    <div class="row" style="flex-wrap:wrap"><label>Portfolio<select id="wipf" onchange="DLWealth.impPf(this.value)">${w.portfolios.map(opt).join("")}</select></label><label>File<input id="wifile" type="file" accept=".csv,.txt" onchange="DLWealth.impFile(this)"></label></div>${body}</div>`;
   }
 
   function rebalanceCard(w, all) {
@@ -153,6 +168,30 @@
       const w = read(); WC.CLASSES.forEach((k) => { const v = parseFloat(val("wt_" + k)); w.targets[k] = Number.isFinite(v) ? v : 0; });
       save(w); S.plan = { money: val("wmoney"), mode: val("wmode") || "buy" };
       S.rb = WC.rebalance(build(w).all, w.targets, { money: parseFloat(S.plan.money) || 0, mode: S.plan.mode }); redraw();
+    },
+    impPf(id) { S.imp = { ...(S.imp || {}), pf: id }; },
+    async impFile(inp) {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      const pf = (S.imp && S.imp.pf) || val("wipf") || "self";
+      let parsed; try { parsed = WC.parseFundCsv(await f.text()); } catch (e) { parsed = { rows: [], error: "I could not read that file." }; }
+      S.imp = { pf, rows: parsed.rows, skippedEtf: parsed.skippedEtf, error: parsed.error }; redraw();
+      if (!parsed.rows.length) return;
+      const isins = [...new Set(parsed.rows.map((r) => r.isin).filter(Boolean))];
+      try {
+        const r = await fetch("/api/mfnav?isins=" + isins.slice(0, 80).join(",")), j = await r.json(), by = {};
+        for (const n of j.navs || []) { by[n.isin] = n; if (n.isin2) by[n.isin2] = n; }
+        S.imp.rows.forEach((x) => { x.match = by[x.isin] || null; if (x.match) S.prices["mf:" + x.match.code] = x.match.nav; });
+      } catch (e) { S.msg = "Fund prices are not available right now. The funds can still be added and priced later."; }
+      redraw();
+    },
+    impAdd() {
+      const I = S.imp; if (!I || !I.rows || !I.rows.length) return; const w = read();
+      for (const r of I.rows) {
+        const code = r.match ? r.match.code : "", ex = code && w.assets.find((a) => a.type === "mf" && a.pf === I.pf && a.code === code);
+        const rec = { type: "mf", pf: I.pf, name: r.match ? r.match.name : r.name, code, units: r.units, cost: r.avg, px: r.match ? r.match.nav : undefined, pxAt: r.match ? Date.now() : undefined };
+        if (ex) Object.assign(ex, rec, { id: ex.id, cls: ex.cls }); else w.assets.push({ id: uid(), ...rec });
+      }
+      save(w); S.msg = I.rows.length + " funds added."; S.imp = null; S.priceAt = 0; redraw();
     },
     toBasket(sym, side, qty, px) { if (window.DLBasket) DLBasket.add({ sym, side, qty, price: px, type: "LIMIT", src: "Wealth rebalance", why: "Rebalancing across all portfolios" }); },
     state: S,

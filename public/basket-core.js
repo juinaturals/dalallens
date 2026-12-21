@@ -63,6 +63,8 @@
   const GENERIC = ["Exchange", "Symbol", "Transaction Type", "Quantity", "Order Type", "Price", "Trigger Price", "Product", "Validity"];
   const FORMATS = {
     generic: { name: "Generic CSV", note: "Plain columns. Use it to check the orders, or to paste into a sheet." },
+    kitepub: { name: "Zerodha Kite: open the basket in Kite", note: "Sends the orders to Kite as a basket that you review and place yourself on Kite. Kite has no CSV upload, so this uses its basket link, which needs the API key of a Kite Connect app you create at developers.kite.trade. I could not test it against Kite: try it with one share first." },
+    indmoney: { name: "INDmoney (type the orders in the app)", note: "I do not know of a basket or file upload for Indian stocks on INDmoney, so this gives a clean order list to type or tick off in the app, with the checks done here. If INDmoney gives you a sample import file, send it and I will match it." },
     kite: { name: "Zerodha Kite (JSON)", note: "Kite Connect style order list (variety, tradingsymbol, transaction_type ...). Kite's own basket page takes orders typed or sent through its API; check it against Kite's current documentation." },
     custom: { name: "Match my broker's template", note: "Paste the header row of your broker's basket or bulk-order template. Columns are matched by meaning." },
     text: { name: "Plain list", note: "One line per order, to read out or type in." },
@@ -96,13 +98,22 @@
   function toText(orders) {
     return orders.map((o) => o.side + " " + o.qty + " " + o.sym + (o.type === "MARKET" ? " at market" : o.type === "SLM" ? " stop-market, trigger " + o.trigger : " limit " + o.price + (o.type === "SL" ? ", trigger " + o.trigger : "")) + " (" + o.product + ")").join("\n");
   }
+  // Kite's basket link takes a POST form: api_key plus data = a JSON list of orders. Nothing is placed until you confirm on Kite.
+  function kiteForm(orders, apiKey) { return { action: "https://kite.zerodha.com/connect/basket", fields: { api_key: String(apiKey || "").trim(), data: toKiteJson(orders) } }; }
+  const htmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function kiteHtml(orders, apiKey) {
+    const f = kiteForm(orders, apiKey);
+    return '<!doctype html><meta charset="utf-8"><title>Send basket to Kite</title><body style="font:16px system-ui;padding:24px"><p>' + orders.length + ' order(s) ready. Press the button, then review and place them on Kite.</p><form method="post" action="' + f.action + '"><input type="hidden" name="api_key" value="' + htmlEsc(f.fields.api_key) + '"><input type="hidden" name="data" value="' + htmlEsc(f.fields.data) + '"><button style="font:inherit;padding:10px 18px">Open in Kite</button></form></body>';
+  }
   function exportAs(orders, fmt) {
     fmt = fmt || { kind: "generic" };
+    if (fmt.kind === "kitepub") return { name: "dalallens-kite-basket.html", mime: "text/html", body: kiteHtml(orders, fmt.kiteKey) };
+    if (fmt.kind === "indmoney") return { name: "dalallens-indmoney-orders.txt", mime: "text/plain", body: "Orders to place in INDmoney (review each one in the app before you confirm):\r\n" + toText(orders) };
     if (fmt.kind === "kite") return { name: "dalallens-basket.json", mime: "application/json", body: toKiteJson(orders) };
     if (fmt.kind === "text") return { name: "dalallens-basket.txt", mime: "text/plain", body: toText(orders) };
     return { name: "dalallens-basket.csv", mime: "text/csv", body: toCsv(orders, fmt) };
   }
-  const api = { TICK, roundTick, normalize, checks, estimate, mapHeaders, toCsv, toKiteJson, toText, exportAs, FORMATS, GENERIC };
+  const api = { TICK, roundTick, normalize, checks, estimate, mapHeaders, toCsv, toKiteJson, toKiteForm: kiteForm, toText, exportAs, FORMATS, GENERIC };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DLBasketCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

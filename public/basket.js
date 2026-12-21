@@ -68,6 +68,7 @@
       ${L.length ? `<div class="card" style="margin-top:10px"><div class="grid"><div><div class="k">Buys</div><div class="v">${inr(est.buy)}</div></div><div><div class="k">Sells</div><div class="v">${inr(est.sell)}</div></div><div><div class="k">Net cash needed</div><div class="v">${inr(est.net)}</div></div><div><div class="k">Statutory charges</div><div class="v">${inr(est.charges)}</div></div></div><p class="k">${esc(est.note)}</p></div>
       ${serious ? `<p class="dn"><b>${serious} serious warning${serious > 1 ? "s" : ""} above.</b> Fix or remove those orders before you export.</p>` : ""}
       <div class="card"><h4 style="margin:0 0 6px">Export</h4><div class="row" style="flex-wrap:wrap"><label>Format<select onchange="DLBasket.fmt('kind',this.value)">${Object.entries(BC.FORMATS).map(([k, v]) => sel(k, v.name)).join("")}</select></label></div><p class="k">${esc((BC.FORMATS[F.kind] || BC.FORMATS.generic).note)}</p>
+      ${F.kind === "kitepub" ? `<div class="row" style="margin:6px 0;flex-wrap:wrap"><label class="k">Your Kite Connect API key<input id="bk-key" value="${esc(F.kiteKey || "")}" placeholder="from developers.kite.trade" style="width:240px" onchange="DLBasket.fmt('kiteKey',this.value.trim())"></label><button class="btn" onclick="DLBasket.openKite()">Open in Kite</button></div><p class="k">The key stays in this browser. It is not a password and cannot place orders by itself.</p>` : ""}
       ${F.kind === "custom" ? `<label class="k">Header row of your broker's template<textarea id="bk-hdr" rows="2" style="width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px;font:inherit" placeholder="Instrument,Qty,Buy/Sell,Order Type,Price,Product" onchange="DLBasket.fmt('header',this.value)">${esc(F.header)}</textarea></label>
         <div class="row" style="margin:6px 0"><label class="k">Buy / Sell written as<select onchange="DLBasket.fmt('sideStyle',this.value)"><option value="full" ${F.sideStyle === "full" ? "selected" : ""}>BUY / SELL</option><option value="title" ${F.sideStyle === "title" ? "selected" : ""}>Buy / Sell</option><option value="letter" ${F.sideStyle === "letter" ? "selected" : ""}>B / S</option></select></label></div>
         ${m ? (m.ok ? `<p class="k up">Matched: ${m.cols.map((c) => esc(c.header) + (c.field ? " → " + c.field : " (left blank)")).join("; ")}</p>` : `<p class="dn">Could not find ${m.missing.join(", ")} in that header row. Paste the exact header row from your broker's sample file.</p>`) : ""}` : ""}
@@ -90,6 +91,14 @@
     add, addMany, set, remove, orders,
     open() { open = true; render(); }, close() { open = false; render(); },
     addManual() { const v = (i) => (document.getElementById(i) || {}).value; const px = parseFloat(v("bk-px")); add({ sym: v("bk-sym"), side: v("bk-side"), qty: v("bk-qty"), price: px > 0 ? px : 0, type: px > 0 ? "LIMIT" : "MARKET", src: "Added by hand" }); },
+    openKite() {
+      const L = orders(), F = fmt(); if (!L.length) return;
+      const key = (document.getElementById("bk-key") || {}).value || F.kiteKey || "";
+      if (!key.trim()) { msg = "Enter your Kite Connect API key first."; render(); return; }
+      const f = BC.toKiteForm(L, key), form = document.createElement("form"); form.method = "post"; form.action = f.action; form.target = "_blank";
+      for (const [k, v] of Object.entries(f.fields)) { const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = v; form.appendChild(i); }
+      document.body.appendChild(form); form.submit(); form.remove(); say("Opening Kite. Review and place the orders there.");
+    },
     fmt(k, v) { const F = fmt(); F[k] = v; lsSet("dl_basketfmt", F); render(); },
     download() { const x = exportNow(); if (!x) return; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([x.body], { type: x.mime })); a.download = x.name; document.body.appendChild(a); a.click(); a.remove(); say("Basket file downloaded"); },
     async copy() { const x = exportNow(); if (!x) return; try { await navigator.clipboard.writeText(x.body); say("Copied"); } catch (e) { msg = "Could not copy. Use Download instead."; render(); } },
