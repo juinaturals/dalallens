@@ -1,4 +1,4 @@
-// Connectivity probe (v3). For each source it follows redirects and reports the FINAL status, content type and size,
+// Connectivity probe (v4). Same checks as v3, plus the first 600 characters of each body (saved to probe.json) so the page structure can be read. For each source it follows redirects and reports the FINAL status, content type and size,
 // and whether the body looks like the data (JSON or CSV) rather than a block or redirect page.
 // NSE needs a cookie from its homepage first, so that is fetched before the NSE data endpoints. Writes public/inst/probe.json.
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -26,7 +26,7 @@ for (const s of SITES) {
     const ct = r.headers.get("content-type") || "";
     const looksJson = /^\s*[\[{]/.test(body), looksHtml = /^\s*<(!doctype|html)/i.test(body);
     const shape = s.want === "json" ? looksJson : s.want === "html" ? looksHtml : s.want === "csv" ? !looksHtml && body.includes(",") : r.ok;
-    const row = { name: s.name, status: r.status, finalUrl: r.url, contentType: ct, bytes: body.length, ms: Date.now() - t0, dataLooksRight: shape && r.status < 400, note: shape ? "" : (looksHtml ? "got an HTML page, probably a block or error page" : "unexpected body") };
+    const row = { name: s.name, status: r.status, finalUrl: r.url, contentType: ct, bytes: body.length, ms: Date.now() - t0, snippet: body.slice(0, 600), dataLooksRight: shape && r.status < 400, note: shape ? "" : (looksHtml ? "got an HTML page, probably a block or error page" : "unexpected body") };
     results.push(row);
     console.log(`${s.name}: HTTP ${r.status}, ${body.length} bytes, ${row.ms} ms, data ${row.dataLooksRight ? "looks right" : "NOT right" + (row.note ? " (" + row.note + ")" : "")}`);
   } catch (e) {
