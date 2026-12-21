@@ -1,0 +1,40 @@
+name: "Block and bulk deal alerts (Telegram)"
+
+# Every 10 minutes from 08:30 to 15:59 IST on weekdays. Sends new block and bulk deals at or above MIN_CR crore to Telegram.
+# Needs repo secrets TG_TOKEN and TG_CHAT (the same bot the portal already uses). Shares the market-data queue so it never
+# overlaps the nightly data job.
+on:
+  schedule:
+    - cron: "*/10 3-10 * * 1-5"
+  workflow_dispatch:
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Check deals and send alerts
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          MIN_CR: "10"
+        run: node scripts/block_alert.mjs
+      - name: Save what was sent
+        if: always()
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/inst/alerted.json
+          git diff --cached --quiet && exit 0
+          git commit -m "deal alerts $(date -u +%F\ %H:%M)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
