@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DalalLens: signal rules</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#555;--line:#ddd;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--acc:#2563eb;--card:#f6f7f9}
+@media (prefers-color-scheme: dark){:root{--bg:#111;--fg:#eee;--mut:#aaa;--line:#333;--card:#181a1f}}
+body{margin:0;padding:16px;font:15px/1.5 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);max-width:960px;margin:auto}
+h1{font-size:20px;margin:4px 0 8px}h2{font-size:16px;margin:20px 0 6px}.k{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.box{background:var(--card);border-radius:10px;padding:12px;margin:10px 0}
+.st{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+.demoted{color:var(--bad);border-color:var(--bad)}.supported{color:var(--ok);border-color:var(--ok)}.marginal,.thin{color:var(--warn);border-color:var(--warn)}
+.chips button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:16px;padding:4px 12px;margin:0 6px 6px 0;font:inherit;font-size:13px;cursor:pointer}
+.chips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+a{color:var(--acc)}
+</style></head>
+<body>
+<h1>Signal rules</h1>
+<p class="k">Which signal types the portal still leans on, worked out from their own track record after costs. Educational only. Past results, not a forecast. <a href="/">Back to the portal</a> · <a href="status.html">Data status</a> · <a href="gate.html">History-check study</a></p>
+<div class="box"><b>The rule.</b> A signal type whose median result in the <b>test period (2023 on) after costs and tax is below zero</b> is <b>demoted</b>. It is still shown, but it is labelled, it stops feeding the Ideas score, the portfolio WATCH call and the history check's Pass, and it is not used as a reason to act. It is <b>promoted again automatically</b> when a later refresh turns positive. Fewer than <span id="minn">100</span> test signals is treated as too thin to judge, in either direction.</div>
+<div id="stale" class="box" style="border:1px solid var(--warn)" hidden></div>
+<div id="sum" class="k">Loading…</div>
+<div class="chips" id="chips"></div>
+<table id="t"><tr><th>Signal type</th><th>Kind</th><th class="n">Test signals</th><th class="n">Test median after costs</th><th class="n">Train median after costs</th><th>Rule</th></tr></table>
+<h2>What changed recently</h2><div id="log" class="k">Loading…</div>
+<h2>How it stays current</h2>
+<div class="box k" id="sched">
+The evidence files are rebuilt on a schedule by GitHub Actions, and the rules are recomputed right after each rebuild (public/demotions.json):
+<ul>
+<li><b>Reversal track record</b>: every Saturday, 03:00 UTC</li>
+<li><b>Pattern track record</b>: every Saturday, 08:00 UTC</li>
+<li><b>History check, out of sample</b>: every Sunday, 03:00 UTC</li>
+<li><b>History check study</b> (needs Yahoo): the 15th of each month, 06:00 UTC</li>
+</ul>
+You can still run any of them by hand from the Actions tab.
+</div>
+<p class="k" id="src"></p>
+<script>
+(async function(){
+  const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const f=v=>v==null?"–":(v>0?"+":"")+v+"%";
+  let d=null;try{const r=await fetch("demotions.json",{cache:"no-cache"});if(r.ok)d=await r.json()}catch(e){}
+  if(!d||!Array.isArray(d.rules)){document.getElementById("sum").textContent="demotions.json has not been built yet. Run any evidence workflow (Actions), or \"Signal rules\".";return}
+  document.getElementById("minn").textContent=d.minN;
+  const c=d.counts||{};
+  const warnEl=document.getElementById("stale");
+  if(d.dataThrough){const age=Math.round((Date.now()-new Date(d.dataThrough).getTime())/864e5);if(age>21){warnEl.hidden=false;warnEl.innerHTML=`<b>The price history behind these tests ends on ${esc(d.dataThrough)}, ${age} days ago.</b> Re-running the tests on a schedule only reproduces the same numbers until the history is refreshed (Actions: History fetch, then History pack). The rules below are as fresh as that history.`}}
+  document.getElementById("sum").innerHTML=`<b>${c.demoted||0}</b> demoted · <b>${c.supported||0}</b> supported · ${c.marginal||0} marginal · ${c.thin||0} too thin · ${c.nodata||0} no record. Rules computed ${esc((d.at||"").slice(0,10))}.`;
+  let flt="all";
+  const kinds={reversal:"Reversal",pattern:"Pattern",gate:"History check"},names=["all","demoted","supported","marginal","thin"];
+  function paint(){
+    document.getElementById("chips").innerHTML=names.map(n=>`<button class="${n===flt?"on":""}" data-f="${n}">${n==="all"?"All":n[0].toUpperCase()+n.slice(1)}</button>`).join("");
+    document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>{flt=b.dataset.f;paint()});
+    const rows=d.rules.filter(r=>flt==="all"||r.status===flt);
+    const t=document.getElementById("t");
+    t.innerHTML=t.rows[0].outerHTML+rows.map(r=>`<tr><td>${esc(r.label)}<div class="k">${esc(r.reason)}</div></td><td>${esc(kinds[r.kind]||r.kind)}</td><td class="n">${esc(r.n)}</td><td class="n">${f(r.testMedian)}</td><td class="n">${f(r.trainMedian)}</td><td><span class="st ${esc(r.status)}">${esc(r.status)}</span></td></tr>`).join("");
+  }
+  paint();
+  const lg=d.log||[];
+  document.getElementById("log").innerHTML=lg.length?"<ul>"+lg.slice(0,15).map(x=>`<li>${esc((x.at||"").slice(0,10))}: <b>${esc(x.change)}</b>: ${esc(x.label)}</li>`).join("")+"</ul>":"No change since the rules were first computed.";
+  const s=d.sources||{};
+  document.getElementById("src").textContent="Evidence dates: reversal "+(s.reversal||"?")+", pattern "+(s.pattern||"?")+", history check "+(s.gate||"?")+". "+(d.costModel||"");
+})();
+</script>
+</body></html>

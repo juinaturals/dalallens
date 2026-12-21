@@ -57,6 +57,7 @@ input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3p
 <div id="modal"></div>
 <script src="sync.js"></script>
 <script src="status.js"></script>
+<script src="demote-core.js"></script>
 <script>
 window.dlPx=window.dlPx||(()=>null);
 let D={stocks:[]},tab="Screener",sortK="scores.total",sortD=-1;
@@ -451,7 +452,7 @@ for(const r of SCAN?.rows||[])if(r.side==RV.side)rows.set(r.s,r);
 for(const k of live){const a=deep(k);if(a&&!a.err){const v=a.rev[RV.side];rows.set(k,{s:k,n:a.name,p:a.price,g:v.grade,sc:v.score,d:v.d,w:v.w,m:v.m})}}
 const q=RV.q.toLowerCase(),r=[...rows.values()].filter(x=>(RV.g=="all"||(RV.g=="mine"?mine().includes(x.s):(x.g||"none")==RV.g))&&(x.s+x.n).toLowerCase().includes(q)).sort((a,b)=>(a.g||"Z").localeCompare(b.g||"Z")||b.sc-a.sc);
 const done=live.filter(k=>DP[k]).length;
-return`<p class="d">${r.length} stocks shown. Live check ${done}/${live.length}. ${SCAN?.rows?`Full NSE scan: ${SCAN.scanned}/${SCAN.total} on ${SCAN.at.slice(0,10)}.`:"Full NSE scan not run yet (GitHub → Actions → Update market data)."}</p>`+r.slice(0,RV.n).map(x=>`<div class="card"><div data-s="${esc(x.s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer"><b>${esc(x.s)}</b> <span class="tag ${x.g?RV.side=="bull"?"s":"b":""}">${x.g?"Grade "+x.g:"No setup"}</span>${mine().includes(x.s)?'<span class="tag">You own this</span>':""} ₹${f(x.p,1)}<br><span class="k">${esc(x.n)} · Score ${x.sc} · Monthly ${x.m} · Weekly ${x.w} · Daily ${x.d}${x.to!=null&&x.to<5?" · ⚠ thinly traded":""}</span></div></div>`).join("")+(r.length>RV.n?`<button class="chip" onclick="RV.n+=60;rvUp()">Show more (${r.length-RV.n})</button>`:"")}
+return`<p class="d">${r.length} stocks shown. Live check ${done}/${live.length}. ${SCAN?.rows?`Full NSE scan: ${SCAN.scanned}/${SCAN.total} on ${SCAN.at.slice(0,10)}.`:"Full NSE scan not run yet (GitHub → Actions → Update market data)."}</p>`+r.slice(0,RV.n).map(x=>`<div class="card"><div data-s="${esc(x.s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer"><b>${esc(x.s)}</b> <span class="tag ${x.g?RV.side=="bull"?"s":"b":""}">${x.g?"Grade "+x.g:"No setup"}</span>${x.g&&window.DLDemote&&DLDemote.reversalDemoted&&DLDemote.reversalDemoted(RV.side,x.g)?`<span class="tag b" title="Its test-period result after costs was negative">Demoted: loses after costs</span>`:""}${mine().includes(x.s)?'<span class="tag">You own this</span>':""} ₹${f(x.p,1)}<br><span class="k">${esc(x.n)} · Score ${x.sc} · Monthly ${x.m} · Weekly ${x.w} · Daily ${x.d}${x.to!=null&&x.to<5?" · ⚠ thinly traded":""}</span></div></div>`).join("")+(r.length>RV.n?`<button class="chip" onclick="RV.n+=60;rvUp()">Show more (${r.length-RV.n})</button>`:"")}
 const rvUp=()=>{const e=$("rvl");if(e)e.innerHTML=rvList()};
 // Track record of the reversal signals (public/reversal-evidence.json, from the Reversal track record workflow).
 let REV=null;
@@ -464,7 +465,7 @@ function revRecord(){
  // The verdict is worked out from the numbers, not written by hand.
  const pos=t.filter(x=>x.n>=30&&x.medianRetAfterCostPct>0).length;
  const verdict=pos?"In the test period, "+pos+" of "+t.length+" grades had a positive median after costs and tax. Still information only.":"In the test period, no grade had a positive median after costs and tax. Treat these signals as information only, not as buy or sell signals.";
- return `<div class="card"><h3>Track record: ${RV.side=="bull"?"turning up":"turning down"} signals, 2023 on</h3><p class="k"><b>Information only.</b> Not a buy or sell signal. Across ${esc(REV.stocks)} stocks, held about 3 months, after trading costs and tax. Past results, not a forecast.</p><p>${esc(verdict)}</p><div class="tw"><table><tr><th>Grade</th><th>Signals</th><th>Win rate</th><th>Median after costs</th><th>Worst move</th></tr>${t.map(x=>`<tr><td>${esc(name[x.grade]||x.grade)}</td><td>${esc(x.n)}</td><td>${esc(x.winPct)}%</td><td>${esc(x.medianRetAfterCostPct)}%</td><td>${esc(x.worstAdversePct)}%</td></tr>`).join("")}</table></div><p class="k">${esc(REV.costModel||"")}</p></div>`;
+ return `<div class="card"><h3>Track record: ${RV.side=="bull"?"turning up":"turning down"} signals, 2023 on</h3><p class="k"><b>Information only.</b> Not a buy or sell signal. Across ${esc(REV.stocks)} stocks, held about 3 months, after trading costs and tax. Past results, not a forecast.</p><p>${esc(verdict)}</p><div class="tw"><table><tr><th>Grade</th><th>Signals</th><th>Win rate</th><th>Median after costs</th><th>Worst move</th><th>Rule</th></tr>${t.map(x=>{const dr=window.DLDemote&&DLDemote.rule&&DLDemote.rule("rev:"+x.side+":"+x.grade);return`<tr><td>${esc(name[x.grade]||x.grade)}</td><td>${esc(x.n)}</td><td>${esc(x.winPct)}%</td><td>${esc(x.medianRetAfterCostPct)}%</td><td>${esc(x.worstAdversePct)}%</td><td>${dr?(dr.status==="demoted"?'<b class="dn">Demoted</b>':esc(dr.status)):"–"}</td></tr>`}).join("")}</table></div><p class="k">Rule: a signal type whose test-period median after costs is below zero is demoted. It stays visible, but it is not used as a reason to act, and it is promoted again by itself when a later run turns positive. <a href="evidence.html">See every rule</a>.</p><p class="k">${esc(REV.costModel||"")}</p></div>`;
 }
 reversals=function(){if(SCAN===null){SCAN=0;fetch("reversals.json").then(r=>r.ok?r.json():{}).catch(()=>({})).then(x=>{SCAN=x;later()})}
 const chip=(k,v,t)=>`<button class="chip ${RV[k]==v?"on":""}" onclick="RV.${k}='${v}';render()">${t}</button>`;
@@ -890,7 +891,7 @@ document.head.insertAdjacentHTML("beforeend", "<style>.wrow{display:flex;justify
 const SP={sym:"",tf:"D",on:{pivot:1,plan:1,avg:1,zone:0},y:0};
 const rs=v=>"₹"+f(v,1);
 
-function calls(a,own){const p=a.plan.bull,d=a.ctx.dirs,sell=/[AB]/.test(a.rev.bear.grade||""),W=a.tf.W,M=a.tf.M,w10=W.ma[0].v;
+function calls(a,own){const p=a.plan.bull,d=a.ctx.dirs,sell=/[AB]/.test(a.rev.bear.grade||"")&&!(window.DLDemote&&DLDemote.reversalDemoted&&DLDemote.reversalDemoted("bear",a.rev.bear.grade)),W=a.tf.W,M=a.tf.M,w10=W.ma[0].v;
  const S=sell?[own?"Reduce":"Avoid",`A downward turn is showing. ${own?"Exit":"Stay out"} below ${rs(p.stop)}.`]
  :p.triggered&&d.D>=0&&p.rr>=1.5?["Buy",`Breakout is on. Stop ${rs(p.stop)}, first target ${rs(p.t1)}.`]
  :[own?"Hold, don’t add":"Wait",`${d.D<0?"Daily trend is down. ":""}Buy only after a daily close above ${rs(p.trigger)}.${own?` Warning below ${rs(p.stop)}.`:""}`];
@@ -1895,7 +1896,7 @@ function loadExtras() {
 function candidates() {
   const out = D.stocks.map((s) => ({ s: s.symbol, name: s.name, sector: s.sector, f: s }));
   const have = new Set(out.map((x) => x.s));
-  (ID.rows || []).filter((r) => r.side === "bull" && (r.g === "A" || r.g === "B") && (r.to || 0) >= 10 && !have.has(r.s))
+  (ID.rows || []).filter((r) => r.side === "bull" && (r.g === "A" || r.g === "B") && !(window.DLDemote && DLDemote.reversalDemoted && DLDemote.reversalDemoted("bull", r.g)) && (r.to || 0) >= 10 && !have.has(r.s))
     .sort((a, b) => b.sc - a.sc).slice(0, 16).forEach((r) => out.push({ s: r.s, name: r.n, sector: "", f: null, row: r }));
   // best all-stock research picks (company statements scored in v48), so more than the 36 scored names get company factors
   if (window.dlFSTop) { const seen = new Set(out.map((x) => x.s)); dlFSTop(12, seen).forEach((x) => out.push({ s: x.sym, name: x.nm || x.sym, sector: x.secName === "Unknown" ? "" : x.secName, f: null, fs: x })); }
@@ -1954,7 +1955,7 @@ function score(c, h, rg) {
   let mom = rel == null ? null : clamp(50 + rel * 1.5);
   if (mom != null) { if (a.ctx.rsiD > 75) mom -= 15; if (a.ctx.ext50 > 18) mom -= 10; mom = clamp(mom); }
   const F = {
-    trend: clamp(50 + raw * 25), setup: Math.max(bull.score || 0, pullback),
+    trend: clamp(50 + raw * 25), setup: (window.DLDemote && DLDemote.reversalDemoted && DLDemote.reversalDemoted("bull", bull.grade)) ? (pullback || null) : Math.max(bull.score || 0, pullback),
     rr: clamp((L.rr - .8) / 1.9 * 100), mom,
     qual: tech ? null : s.scores.quality, growth: tech ? null : s.scores.growth, value: tech ? null : s.scores.value,
   };
@@ -1976,7 +1977,7 @@ function score(c, h, rg) {
   if (F.growth != null && F.growth >= 65 && s.profitGrowth != null) why.push(`Profit ${s.profitGrowth >= 0 ? "up" : "down"} ${f(Math.abs(s.profitGrowth), 0)}% on last year`);
   if (F.value != null && F.value >= 70 && s.pe) why.push(`Reasonable value (PE ${f(s.pe, 1)})`);
   if (F.trend >= 62) why.push(`Trend: monthly ${a.ctx.labels.M.toLowerCase()}, weekly ${a.ctx.labels.W.toLowerCase()}`);
-  if (F.setup >= 60) why.push(pullback && pullback >= bull.score ? "Healthy uptrend, price near its average" : `Grade ${bull.grade || "–"} reversal setup (${bull.score}/100)`);
+  if (F.setup >= 60) why.push(pullback && (pullback >= bull.score || (window.DLDemote && DLDemote.reversalDemoted && DLDemote.reversalDemoted("bull", bull.grade))) ? "Healthy uptrend, price near its average" : `Grade ${bull.grade || "–"} reversal setup (${bull.score}/100)`);
   if (rel != null && rel >= 5) why.push(`Beating Nifty by ${f(rel, 0)}% over 6 months`);
   if (h !== "long" && L.rr >= 1.8) why.push(`Reward is ${L.rr.toFixed(1)}× the risk to the stop`);
   if (s && s.signals && s.signals.includes("result_performer")) why.push("Strong latest results");
@@ -2798,7 +2799,7 @@ function view() {
     <label>Verdict<select onchange="rsSet('ver',this.value)">${opt("", "All verdicts", RS.ver)}${["BUY", "ACC", "WATCH", "HOLD", "WEAK", "AVOID"].map((k) => opt(k, `${VL[k][0]} (${V[k] || 0})`, RS.ver)).join("")}</select></label>
     <label>Size<select onchange="rsSet('cap',this.value)">${opt("", "Any size", RS.cap)}${opt("large", "Large (over ₹20,000 cr)", RS.cap)}${opt("mid", "Mid (₹5,000 to 20,000 cr)", RS.cap)}${opt("small", "Small (₹500 to 5,000 cr)", RS.cap)}${opt("micro", "Micro (under ₹500 cr)", RS.cap)}</select></label>
     <label>Traded a day<select onchange="rsSet('liq',this.value)">${opt("0", "Any", RS.liq)}${opt("1", "₹1 cr or more", RS.liq)}${opt("5", "₹5 cr or more", RS.liq)}${opt("25", "₹25 cr or more", RS.liq)}</select></label>
-    <label>History check<select onchange="rsSet('hist',this.value)">${opt("", "Any", RS.hist)}${opt("hide", "Hide held back (checked stocks)", RS.hist)}${opt("pass", "Supports buying only (checked stocks)", RS.hist)}</select></label>
+    <label>History check<select onchange="rsSet('hist',this.value)">${opt("", "Any", RS.hist)}${opt("hide", "Hide held back (checked stocks)", RS.hist)}${opt("pass", "Passed the history check only (no proven edge)", RS.hist)}</select></label>
    </div>
    <p class="k" style="margin:8px 0 0">${nf(L.length, 0)} stocks match.${L.length > RS.n ? ` Showing the top ${RS.n}.` : ""} Tap a heading to sort, tap a stock to open it.</p></div>
   <div class="card tw"><table><tr>${th("sym", "Stock", 1)}${th("ver", "Verdict", 1)}<th style="text-align:left">History check</th>${th("sc", "Score")}${th("q", "Quality")}${th("g", "Growth")}${th("s", "Safety")}${th("v", "Value")}${th("m", "Momentum")}${th("pe", "P/E")}${th("roe", "ROE %")}${th("r6m", "6M %")}${th("mc", "Mkt cap ₹cr")}</tr>
@@ -3673,6 +3674,12 @@ window.dlMxAction=(s)=>{try{const M=window.mxInternals&&mxInternals.build&&mxInt
 <script src="planner.js"></script>
 <script src="buildplan-core.js"></script>
 <script src="buildplan.js"></script>
+<script src="surv-core.js"></script>
+<script src="wealth-core.js"></script>
+<script src="basket-core.js"></script>
+<script src="basket.js"></script>
+<script src="wealth.js"></script>
+<script src="inst.js"></script>
 <script src="sidebar.js"></script>
 <a href="risk.html" style="position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:50;background:#0b6b5c;color:#fff;padding:10px 14px;border-radius:24px;text-decoration:none;font-weight:600">Portfolio risk</a>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>

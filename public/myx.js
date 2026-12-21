@@ -136,7 +136,7 @@ function build(){
     else set("REVIEW",0,"Results warning, but the weekly trend has not broken. Read the latest result before deciding.");
   }
   else if(x.w>trimCeil()&&L.length>1)set("REDUCE",Math.min(x.h.q,Math.ceil((x.w-trimTarget())/100*total/p)),`Above the ${trimCeil()}% per-stock ceiling. Trim back toward ${trimTarget()}%.`);
-  else if(wk<0&&(bear==="A"||bear==="B"))set("WATCH",0,`Weekly trend down and a topping setup. You are under the ${trimCeil()}% ceiling, so no sale is needed. Set a stop near the recent low.`);
+  else if(wk<0&&(bear==="A"||bear==="B")&&!(window.DLDemote&&DLDemote.reversalDemoted&&DLDemote.reversalDemoted("bear",bear)))set("WATCH",0,`Weekly trend down and a topping setup. You are under the ${trimCeil()}% ceiling, so no sale is needed. Set a stop near the recent low.`);
   else if(wk<0)x.why="Weekly trend is down. Do not add yet.";
   else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector==="Other"||sec[x.s.sector]<SC())){const q=Math.floor((x.tg-x.w)/100*total/p);if(q)set("TOP UP",q,"Below target weight with a healthy trend. Buy in 3 parts.")}
   if(x.act==="HOLD"&&/^Within range/.test(x.why))x.why=x.w>=x.tg*0.8?`Near its target of ${x.tg.toFixed(1)}% (now ${x.w.toFixed(1)}%).`:!good(x.s)?"Below target, but the company or trend checks do not pass. No top up.":x.s.sector!=="Other"&&sec[x.s.sector]>=SC()?"Below target, but its sector is at the limit. No top up.":"Below target by less than one share.";

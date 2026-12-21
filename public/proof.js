@@ -30,7 +30,9 @@ const GATE_NOTE = " The history check is information only and is not validated o
 function gate(k) {
   const g = gateRaw(k);
   if (!g || !g.why || g.unvalidatedNote) return g;
-  return { ...g, why: g.why + GATE_NOTE, unvalidatedNote: true };
+  const demoted = g.state === "pass" && passDemoted();
+  const note = demoted ? " Demoted by the evidence rule: a Pass did not beat buying on any day, after costs, in the test period, so it is not a reason to buy." : GATE_NOTE;
+  return { ...g, why: g.why + note, unvalidatedNote: true, demoted };
 }
 function gateRaw(k) {
   const p = get(k);
@@ -67,8 +69,10 @@ function changes(a, b, labels) {
 }
 
 // ---------- drawing ----------
-const WORD = { pass: "Supports buying", caution: "Mixed", block: "Does not support buying" };
-const TONE = { pass: "up", caution: "wn", block: "dn" };
+// A Pass shows no edge out of sample after costs (see demote-core.js), so while that rule holds it is labelled as "no red flags", never as support for buying.
+const passDemoted = () => !!(window.DLDemote && window.DLDemote.gatePassDemoted && window.DLDemote.gatePassDemoted());
+const WORD = { get pass() { return passDemoted() ? "No red flags (not a buy signal)" : "Supports buying"; }, caution: "Mixed", block: "Does not support buying" };
+const TONE = { get pass() { return passDemoted() ? "k" : "up"; }, caution: "wn", block: "dn" };
 const n1 = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + x.toFixed(1) + "%");
 const w0 = (x) => (x == null ? "–" : Math.round(x) + "%");
 const px = (x) => "₹" + x.toLocaleString("en-IN", { maximumFractionDigits: 1 });

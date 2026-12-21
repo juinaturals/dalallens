@@ -9,7 +9,10 @@
  const adv=advise;advise=(h,s,t)=>{const r=adv(h,s,t),c=call(h.s);return c?{...r,act:c.act,q:c.q,at:c.price,why:c.why}:r};
  const lt=ltPlan;ltPlan=()=>{const P=lt();if(P)for(const x of P.L){const c=call(x.h.s);if(c){x.act={"TOP UP":"ADD",REVIEW:"HOLD"}[c.act]||c.act;x.q=c.q;x.why=[c.why];x.how=c.why;x.at=c.price;x.first=c.q}}return P};
  const ver=verdict;verdict=x=>{const r=ver(x),c=call(x.h.s);return c?[c.act+(c.q?" "+c.q:""),c.why,r[2]]:r};
- const line=(s,c)=>`<p><b data-s="${esc(s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer;text-decoration:underline dotted">${esc(s)}</b> <span class="tag ${c.act==="TOP UP"?"s":c.act==="HOLD"?"":"b"}">${c.act}${c.q?" "+c.q+" · about ₹"+Math.round(c.q*c.price).toLocaleString("en-IN"):""}</span><br><span class="k">${esc(c.why)}</span></p>`;
+ // "Add to basket" buttons: the order goes to the basket (basket.js), where it is checked and exported for your broker. Nothing is placed from here.
+ window.dlBk=el=>{const d=el.dataset;if(window.DLBasket){DLBasket.add({sym:d.s,side:d.side,qty:+d.q,price:+d.px,type:"LIMIT",src:"Portfolio call: "+d.act,why:d.why});el.textContent="In basket ✓";el.disabled=true}};
+ const bk=(s,side,q,px,act,why)=>q>0&&px>0&&window.DLBasket?` <button class="chip" data-s="${esc(s)}" data-side="${side}" data-q="${q}" data-px="${(+px).toFixed(2)}" data-act="${esc(act)}" data-why="${esc(String(why||"").slice(0,160))}" onclick="dlBk(this)">＋ Basket</button>`:"";
+ const line=(s,c)=>`<p><b data-s="${esc(s)}" onclick="openStock(this.dataset.s)" style="cursor:pointer;text-decoration:underline dotted">${esc(s)}</b> <span class="tag ${c.act==="TOP UP"?"s":c.act==="HOLD"?"":"b"}">${c.act}${c.q?" "+c.q+" · about ₹"+Math.round(c.q*c.price).toLocaleString("en-IN"):""}</span><br><span class="k">${esc(c.why)}</span>${bk(s,c.act==="TOP UP"?"BUY":"SELL",c.q,c.price,c.act,c.why)}</p>`;
  function falls(rows){
   let lots={};try{lots=dlTax.ledger(JSON.parse(localStorage.getItem("dl_trades"))||[]).openLots}catch(e){}
   const hit=[],none=[];
@@ -24,7 +27,7 @@
   const group=(a,t)=>`<h4>${t} (${of(a).length})</h4>${of(a).map(r=>line(...r)).join("")||'<p class="k">None today.</p>'}`;
   const st=window.dlGuardStatus?dlGuardStatus():"";
   const chip=(t,n,cl)=>`<span class="tag ${n?cl:""}" style="margin:0 6px 6px 0;display:inline-block">${t} ${n}</span>`;
-  return`<h3>Your portfolio calls</h3><div>${chip("Top up",of("TOP UP").length,"s")}${chip("Trim",of("TRIM").length,"b")}${chip("Exit",of("EXIT").length,"b")}${chip("Hold",of("HOLD").length+of("REVIEW").length,"")}</div>${st?`<p class="wn">${esc(st)}</p>`:""}${group("TOP UP","Top up")}${group("TRIM","Trim")}${group("EXIT","Exit")}${falls(rows)}<h4>Add new (${fresh.length})</h4>${fresh.map(o=>`<p><b>${esc(o.sym)}</b>: buy ${o.q}</p>`).join("")||'<p class="k">None. Enter new money in My Analysis → Money planner to size new stocks.</p>'}
+  return`<h3>Your portfolio calls</h3><div>${chip("Top up",of("TOP UP").length,"s")}${chip("Trim",of("TRIM").length,"b")}${chip("Exit",of("EXIT").length,"b")}${chip("Hold",of("HOLD").length+of("REVIEW").length,"")}</div>${st?`<p class="wn">${esc(st)}</p>`:""}${group("TOP UP","Top up")}${group("TRIM","Trim")}${group("EXIT","Exit")}${falls(rows)}<h4>Add new (${fresh.length})</h4>${fresh.map(o=>`<p><b>${esc(o.sym)}</b>: buy ${o.q}${bk(o.sym,"BUY",o.q,o.q?o.amt/o.q:0,"Add new","New stock from the money planner")}</p>`).join("")||'<p class="k">None. Enter new money in My Analysis → Money planner to size new stocks.</p>'}
   <details><summary>Hold and review (${of("HOLD").length+of("REVIEW").length})</summary>${[...of("REVIEW"),...of("HOLD")].map(r=>line(...r)).join("")}</details>${b.missing.length?`<p class="wn">No call yet for: ${b.missing.map(esc).join(", ")}</p>`:""}`;
  }
  const TABSHOW=["Pulse","Portfolio","My Analysis","Today","Risk desk","My plan","Performance"];

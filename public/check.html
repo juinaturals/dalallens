@@ -228,11 +228,20 @@
    add(E,"Verdict is written with the actual numbers",G.verdict&&/points/.test(G.verdict)?"PASS":"WARN",G.verdict?G.verdict.slice(0,140):"no verdict");
   }
   // Other data files written by the scripts or the nightly job: each must load as valid JSON with content.
-  const OTHER=["reversals.json","all.json","tracker.json","gate-study.json","patterns-daily.json","pattern-stats.json","portfolio-backtest.json"];
+  const OTHER=["reversals.json","all.json","tracker.json","gate-study.json","patterns-daily.json","pattern-stats.json","portfolio-backtest.json","demotions.json"];
   for(const f of OTHER){
    const d=await get("/"+f);
    const good=d.ok&&d.json&&typeof d.json==="object"&&Object.keys(d.json).length>0;
    add(E,"Data file "+f+" loads",good?"PASS":"WARN",good?(d.len/1024).toFixed(0)+" KB, valid JSON":why(d)+" (the job that writes it may not have run yet)");
+  }
+  // Smart money feeds (inst-data.yml). A feed that NSE did not answer is a WARN that names the reason, never a silent gap.
+  {
+   const st=await get("/inst/status.json");
+   if(!st.ok||!st.json||!st.json.feeds){add(E,"Smart money data (inst/status.json) has been built","WARN","not built yet: run \"Institutional, insider and surveillance data\" on GitHub (Actions)")}
+   else for(const [name,fd] of Object.entries(st.json.feeds)){
+    const why2=fd.ok?fd.rows+" rows from "+String(fd.url||"").split("/").slice(2,5).join("/"):((fd.tried||[]).map(t=>t.error||t.status).filter(Boolean).slice(0,2).join("; ")||"no source answered");
+    add(E,"Smart money feed: "+name,fd.ok?"PASS":"WARN",why2);
+   }
   }
   add(E,"History check is information only (buy decisions unchanged)",w.DLGateEnforced===false?"PASS":(w.DLGateEnforced===undefined?"WARN":"FAIL"),w.DLGateEnforced===false?"GATE_ENFORCED is off":"switch state: "+w.DLGateEnforced);
   const tgTxt=await fetch(BASE+"/tg-format.mjs",{cache:"no-store"}).then(r=>r.ok?r.text():"").catch(()=>"");

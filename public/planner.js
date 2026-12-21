@@ -78,7 +78,7 @@ function bind(){
   const o={money:v("pm"),target:document.getElementById("pt").value,mode:document.getElementById("pd").value};put({money:o.money});
   const r=rebalance(P.rows.filter(x=>x.price>0),o);
   document.getElementById("pw").innerHTML=`<table style="width:100%"><tr><th align="left">Stock</th><th align="right">Now</th><th align="right">Target</th><th align="right">Action</th></tr>`+
-   r.rows.map(x=>`<tr><td>${esc(x.s)}</td><td align="right">${x.cur.toFixed(1)}%</td><td align="right">${x.tgt.toFixed(1)}%</td><td align="right">${x.shares>0?`<span class="up">Buy ${x.shares}</span>`:x.shares<0?`<span class="dn">Sell ${-x.shares}</span>`:"Hold"}</td></tr>`).join("")+
+   r.rows.map(x=>`<tr><td>${esc(x.s)}</td><td align="right">${x.cur.toFixed(1)}%</td><td align="right">${x.tgt.toFixed(1)}%</td><td align="right">${x.shares>0?`<span class="up">Buy ${x.shares}</span>`:x.shares<0?`<span class="dn">Sell ${-x.shares}</span>`:"Hold"}${x.shares&&window.DLBasket?` <button class="chip" onclick="DLBasket.add({sym:'${esc(x.s)}',side:'${x.shares>0?"BUY":"SELL"}',qty:${Math.abs(x.shares)},price:${(P.rows.find(z=>z.s===x.s)||{}).price||0},type:'LIMIT',src:'Plan rebalance'});this.textContent='In basket ✓'">＋ Basket</button>`:""}</td></tr>`).join("")+
    `</table><p class="d">Whole shares only. Unused cash about ${inr(Math.max(0,r.leftover))}. Prices are live or your buy price. Taxes and charges are not included.</p>`};
 }
 const r1=render;render=function(){if(tab==="Plan"){nav();$("app").innerHTML=page();bind();if(!P.rows&&!P.busy)load();return}r1()};

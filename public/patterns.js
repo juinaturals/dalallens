@@ -182,6 +182,8 @@
     if (L && window.DLEvidence && window.PATTERN_EVIDENCE) {
       const e = DLEvidence.summary(window.PATTERN_EVIDENCE, NAMES[L.type], L.bias === "bull" ? "bull" : "bear", !!L.breakout);
       if (e.hasRecord) lines.push(`<p class="k"><b>${esc(e.label)}</b></p><p class="k">${esc(e.test)}</p><p class="k">${esc(e.train)}</p>`);
+      // Evidence rule (demote-core.js): a pattern type that loses money after costs in the test period is demoted.
+      if (window.DLDemote && DLDemote.patternDemoted && DLDemote.patternDemoted(NAMES[L.type], L.bias === "bull" ? "bull" : "bear", !!L.breakout)) lines.push(`<p class="dn"><b>Demoted.</b> This pattern type lost money on average after costs in the test period, so it is not used as a reason to act.</p>`);
     }
     lines.push(`<p class="d">This is a record of past results on this stock, not a forecast. Results before costs. A pattern that worked before can fail again.</p>`);
     return `<div class="card"><h3>Pattern</h3>${lines.join("")}</div>`;
