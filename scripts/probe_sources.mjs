@@ -1,4 +1,4 @@
-// Source probe (v7). Checks which NSE and other data sources answer from the GitHub runner, and whether the answer has the expected shape.
+// Source probe (v8). Checks which NSE and other data sources answer from the GitHub runner, and whether the answer has the expected shape.
 // It also reads NSE's report-index pages and prints the links to insider-trading and pledge pages, so they can be wired into the nightly job.
 // Results go to the log and to public/inst/probe.json. Run from the Actions tab ("Source probe"). Nothing is stored beyond status and a short sample.
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -86,6 +86,7 @@ for (const l of links) console.log("  " + l);
 
 // Read each data page and the scripts it loads; collect the API paths they call
 const apiPaths = new Set();
+const codeSamples = [];
 for (const page of DATA_PAGES) {
   try {
     const { body } = await fetchText(page, { referer: NSE_IN + "/", ...(cookie ? { cookie } : {}) });
@@ -96,11 +97,40 @@ for (const page of DATA_PAGES) {
     }
     for (const t of texts) for (const m of t.matchAll(/["'`](\/?api\/[A-Za-z0-9_\-\/]+)/g)) {
       if (/pit|insider|pledge|corporate/i.test(m[1])) apiPaths.add(m[1].startsWith("/") ? m[1] : "/" + m[1]);
+      // keep the code around the insider, pledge and SAST calls, so the parameters they send are visible
+      if (/pit|pledge|sast/i.test(m[1]) && codeSamples.length < 8) {
+        const snip = t.slice(Math.max(0, m.index - 100), m.index + 220).replace(/\s+/g, " ");
+        if (!codeSamples.includes(snip)) codeSamples.push(snip);
+      }
     }
     console.log(`data page ${page}: read ${texts.length} files`);
   } catch (e) { console.log(`data page ${page}: no reply (${String((e && e.message) || e).slice(0, 60)})`); }
 }
 const api = [...apiPaths].sort();
+console.log(`\nCode around the insider, pledge and SAST calls (${codeSamples.length}):`);
+for (const c of codeSamples) console.log("  ..." + c + "...");
+
+// Try the candidate endpoints the pages use, with the session cookie, and report the shape of each answer
+const today = new Date(Date.now() + 19800000), ago = new Date(today.getTime() - 30 * 864e5);
+const dmy = (d) => String(d.getUTCDate()).padStart(2, "0") + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + d.getUTCFullYear();
+const CANDIDATES = [
+  "/api/corporates-pit?index=equities&from_date=" + dmy(ago) + "&to_date=" + dmy(today),
+  "/api/corporates-pit-gg?index=equities&from_date=" + dmy(ago) + "&to_date=" + dmy(today),
+  "/api/corporate-IT-PIT-Annual?index=equities",
+  "/api/corporate-pledgedata?index=equities",
+  "/api/corporate-pledge-holding?index=equities",
+  "/api/corporate-pledgedata-sast3132?index=equities",
+  "/api/corporate-sast-reg29?index=equities",
+];
+console.log("\nCandidate endpoints (with session cookie):");
+for (const path of CANDIDATES) {
+  const t0 = Date.now();
+  try {
+    const { r, body } = await fetchText(NSE_IN + path, { referer: NSE_IN + "/", ...(cookie ? { cookie } : {}) });
+    const hasRows = /"data"\s*:\s*\[\s*\{/.test(body) || (body.trim().startsWith("[") && body.trim().length > 4);
+    console.log(`  ${hasRows ? "ROWS" : "    "} HTTP ${r.status}, ${body.length} bytes, ${Date.now() - t0} ms  ${path.split("?")[0]}  sample: ${body.slice(0, 90).replace(/\s+/g, " ")}`);
+  } catch (e) { console.log(`  NO   no reply, ${Date.now() - t0} ms  ${path.split("?")[0]} (${String((e && e.message) || e).slice(0, 50)})`); }
+}
 console.log(`\nAPI paths the insider and pledge pages call (${api.length}):`);
 for (const a of api) console.log("  " + a);
 
