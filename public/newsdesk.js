@@ -80,7 +80,17 @@ function page(){
  <p class="d">${ND.okAt&&typeof DLLabel!=="undefined"?"Headlines: "+DLLabel.label({source:"news",at:ND.okAt})+". ":(ND.okAt?"Headlines were last loaded "+age(ND.okAt)+". ":"Not scanned yet. ")}Rescans every 20 minutes while this page is open. The lean comes from headline wording and sector links (for example crude up hurts paints and airlines). It is not a price forecast. Educational only, not investment advice.</p></div>
  ${errBlock()}${hold}<div class="card"><h3>Market and global headlines</h3><div class="row" style="margin-bottom:6px">${["All","India","Global"].map(f=>chip(f,ND.f===f)).join("")}</div>${mk||'<p class="d">Loading…</p>'}</div>`}
 window.DLNews={get:()=>ND,norm,dedupe,confidence,refresh,page};
-const r0=render;render=function(){if(tab==="News Impact"){nav();$("app").innerHTML=page();if(!ND.at&&!ND.busy)refresh();return}r0()};
+// Evidence card: per headline category, what the next trading day did after costs. Shows once the weekly file exists.
+let EV=null,EVP=null;
+function evLoad(){
+ if(!EVP)EVP=fetch("news-evidence.json").then(r=>r.ok?r.json():null).catch(()=>null).then(j=>{EV=j});
+ EVP.then(()=>{
+  const box=$("app");if(!EV||!box||tab!=="News Impact"||box.querySelector(".ev-card"))return;
+  const rows=(EV.groups||[]).filter(g=>g.conf==="High"||g.conf==="Medium").map(g=>`<div class="row" style="justify-content:space-between"><span>${esc(g.label)} · ${esc(g.conf)}</span><span>${g.n} · median ${g.medianPct==null?"–":g.medianPct+"%"} · hit ${g.hitRate==null?"–":Math.round(g.hitRate*100)+"%"}</span></div><p class="d" style="margin:2px 0 8px">${esc(g.grade)}</p>`).join("");
+  box.insertAdjacentHTML("afterbegin",`<div class="card ev-card"><b>Does the headline type help?</b><p class="d">Next trading day move versus the Nifty, after costs, over about ${esc(EV.windowDays)} days. Labels are rules on wording, not forecasts.</p>${rows||'<p class="d">Not enough history yet.</p>'}<p class="d">Updated ${esc((EV.at||"").slice(0,10))}. Educational only.</p></div>`);
+ });
+}
+const r0=render;render=function(){if(tab==="News Impact"){nav();$("app").innerHTML=page();evLoad();if(!ND.at&&!ND.busy)refresh();return}r0()};
 setTimeout(()=>{if(typeof H!=="undefined"&&H.length&&!ND.at)refresh()},5000);
 setInterval(()=>{if(document.visibilityState==="visible")refresh()},20*60*1000);
 })();
