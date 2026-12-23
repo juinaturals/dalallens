@@ -10,6 +10,8 @@ await cp(new URL("../public/", import.meta.url), out, { recursive: true });
 // data-full.json (about 12.5 MB, mostly price history) stays in the repo for the scoring jobs but is not served.
 // The screens read the slim public/data-list.json, and load each stock's history one stock at a time.
 await rm(new URL("data-full.json", out), { force: true });
+// Strategy Lab runs the same rules in the browser as the nightly backtest.
+await cp(new URL("./strategy_core.mjs", import.meta.url), new URL("strategy_core.mjs", out));
 console.log("Built static site in dist/");
 
 try {
