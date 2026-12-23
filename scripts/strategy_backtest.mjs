@@ -5,6 +5,7 @@
 // Run: node scripts/strategy_backtest.mjs     (needs history/ unpacked: python3 scripts/pack_history.py --unpack)
 // Measured results only. Not a list of trades to make.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+// Forward test: every condition met at a close is logged, then graded on the next open to the close 1 and 5 sessions later.
 import { gunzipSync } from "node:zlib";
 import { STRATEGIES, indicators, runStrategy, statsOf, equityOf, splitTrades, gradeOf, benchmarkOOS, currentStates, rankByIS, selectedCheck, COST_PCT, OOS_START } from "./strategy_core.mjs";
 
@@ -37,6 +38,19 @@ function listFiles(dir, acc = []) {
 const files = listFiles(HIST);
 if (!files.length) { console.log("No history files found in history/. Nothing to test."); process.exit(0); }
 
+const FWD = new URL("public/forward-log.json", ROOT);
+const fwd0 = existsSync(FWD) ? JSON.parse(readFileSync(FWD)) : {};
+const fwd = { totals: fwd0.totals || {}, pending: fwd0.pending || [], recent: fwd0.recent || [] };
+const pendingKeys = new Set(fwd.pending.map((e) => e.s + "|" + e.r + "|" + e.d));
+const pendingBySym = new Map();
+for (const e of fwd.pending) { if (!pendingBySym.has(e.s)) pendingBySym.set(e.s, []); pendingBySym.get(e.s).push(e); }
+const dayOf = (ts) => new Date(ts * 1000 + 19800000).toISOString().slice(0, 10);
+const addSummary = (rule, h, net) => {
+  const k = (fwd.totals[rule] ||= {}), o = (k["h" + h] ||= { n: 0, wins: 0, sum: 0 });
+  o.n++; o.sum += net; if (net > 0) o.wins++;
+};
+const newPending = [];
+
 const perRule = {};      // id -> { is, oos, byStock: [{ sym, is, oos, equity }] }
 const states = [];       // stocks with at least one condition met at the latest close
 let stocks = 0, skipped = 0, latest = "";
@@ -52,8 +66,29 @@ for (const f of files) {
     r.is.push(...sp.is); r.oos.push(...sp.oos);
     r.byStock.push({ sym: b.sym, is: statsOf(sp.is), oos: statsOf(sp.oos), equity: equityOf(tr, b) });
   }
+  // grade earlier logged conditions for this stock on the bars that now exist
+  const pend = pendingBySym.get(b.sym);
+  if (pend && pend.length) {
+    const idxOf = new Map(b.t.map((ts, i) => [dayOf(ts), i]));
+    for (const e of pend) {
+      const i = idxOf.get(e.d); if (i === undefined || i + 1 >= b.c.length) continue;
+      const entry = b.o[i + 1];
+      for (const h of [1, 5]) {
+        if (e.g[h] != null || i + h >= b.c.length) continue;
+        const net = (b.c[i + h] / entry - 1) * 100 - COST_PCT;
+        e.g[h] = +net.toFixed(2); addSummary(e.r, h, net);
+      }
+    }
+  }
   const now = currentStates(b, STRATEGIES, x);
   if (now.date > latest) latest = now.date;   // epoch seconds; converted to a date below
+  const dnow = dayOf(now.date);
+  for (const id of now.armed) {
+    const key = b.sym + "|" + id + "|" + dnow;
+    if (pendingKeys.has(key)) continue;
+    pendingKeys.add(key);
+    newPending.push({ s: b.sym, r: id, d: dnow, c: +now.close.toFixed(2), g: { 1: null, 5: null } });
+  }
   if (now.armed.length) {
     const ev = {};
     for (const id of now.armed) {
@@ -64,6 +99,25 @@ for (const f of files) {
   }
 }
 if (!stocks) { console.log("History files found, but none had enough usable bars."); process.exit(0); }
+
+// Settle the forward log: entries fully graded move to "recent" (last 200). Entries older than 30 days without data are dropped.
+const cutoff = latest ? dayOf(latest - 30 * 86400) : "";   // relative to the newest bar in the data, not the clock
+const allPending = [...fwd.pending, ...newPending];
+const stillPending = [];
+for (const e of allPending) {
+  if (e.g[1] != null && e.g[5] != null) fwd.recent.unshift(e);
+  else if (e.d >= cutoff) stillPending.push(e);
+}
+fwd.recent = fwd.recent.slice(0, 200);
+const fwdView = {};
+for (const [rule, hs] of Object.entries(fwd.totals)) for (const [h, o] of Object.entries(hs)) {
+  (fwdView[rule] ||= {})[h] = { n: o.n, winRate: o.n ? +(o.wins / o.n).toFixed(3) : null, avgPct: o.n ? +(o.sum / o.n).toFixed(2) : null };
+}
+writeFileSync(FWD, JSON.stringify({
+  at: new Date().toISOString(),
+  note: "Forward test. Each condition met at a close is logged, then graded: buy at the next open, sell at the close 1 session (h1) or 5 sessions (h5) later, after costs. This is the only test that uses prices after the rule was chosen. It needs weeks to mean anything.",
+  summary: fwdView, totals: fwd.totals, pending: stillPending, recent: fwd.recent,
+}));
 
 const T = STRATEGIES.filter((s) => !s.benchmark).length;   // rules tested, for the significance correction
 const benchOOS = statsOf(perRule.buy_hold ? perRule.buy_hold.oos : []);
