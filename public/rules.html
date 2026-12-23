@@ -40,6 +40,14 @@ select,button{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid va
 <table id="picks"></table>
 </div>
 
+<h2>Real-time record (forward test)</h2>
+<div class="mut" style="font-size:13px">Every day the job logs each condition it finds, then grades it on real prices that came after: buy at the next open, sell at the close 1 session (1-day) or 5 sessions (5-day) later, after costs. Nothing here was fitted after the fact, so this is the most honest test. It needs weeks to mean anything.</div>
+<div class="card" id="fwd"><span class="mut">Loading…</span></div>
+
+<h2>Your last backtest</h2>
+<div class="mut" style="font-size:13px">Run one from the Actions tab: "Backtest on history (you choose)". Pick stocks, rules and dates there. The result appears here after that run.</div>
+<div class="card" id="bt"><span class="mut">Loading…</span></div>
+
 <h2>Conditions met at the latest close</h2>
 <div class="mut" style="font-size:13px">The latest close in each stock's stored history. Check the date beside each stock: data updates in batches, so it can be older than today.</div>
 <div class="card"><table id="states"><tr><td class="mut">Loading…</td></tr></table></div>
@@ -100,6 +108,38 @@ select,button{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid va
     return "<tr><td><b>" + esc(s.sym) + "</b></td><td class='num'>" + esc(s.close) + "<div class='mut'>" + esc(s.date) + "</div></td><td>" + pills + "</td></tr>";
   }).join("") + (list.length > 200 ? "<tr><td colspan='3' class='mut'>Showing 200 of " + list.length + ".</td></tr>" : "");
  }
+})();
+</script>
+
+<script>
+(function(){
+ const $ = (id) => document.getElementById(id);
+ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+ const pct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(2) + "%");
+ const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("not yet (" + r.status + ")"); return r.json(); });
+
+ getJSON("forward-log.json").then((f) => {
+  const names = {};
+  const rows = Object.entries(f.summary || {}).map(([id, hs]) => {
+    const h1 = hs.h1 || {}, h5 = hs.h5 || {};
+    return "<tr><td><b>" + esc(id.replace(/_/g, " ")) + "</b></td><td class='num'>" + (h1.n ?? "–") + "</td><td class='num'>" + pct(h1.avgPct) + "</td><td class='num'>" + (h1.winRate != null ? Math.round(h1.winRate * 100) + "%" : "–") + "</td><td class='num'>" + (h5.n ?? "–") + "</td><td class='num'>" + pct(h5.avgPct) + "</td><td class='num'>" + (h5.winRate != null ? Math.round(h5.winRate * 100) + "%" : "–") + "</td></tr>";
+  }).join("");
+  const recent = (f.recent || []).slice(0, 20).map((e) => "<tr><td>" + esc(e.d) + "</td><td><b>" + esc(e.s) + "</b></td><td>" + esc(e.r.replace(/_/g, " ")) + "</td><td class='num'>" + pct(e.g && e.g["1"]) + "</td><td class='num'>" + pct(e.g && e.g["5"]) + "</td></tr>").join("");
+  $("fwd").innerHTML = (rows ? "<table><tr><th>Rule</th><th class='num'>1-day trades</th><th class='num'>1-day avg</th><th class='num'>1-day win</th><th class='num'>5-day trades</th><th class='num'>5-day avg</th><th class='num'>5-day win</th></tr>" + rows + "</table>" : "<span class='mut'>No graded conditions yet. The record starts with the first daily run and needs at least a few days.</span>") +
+   (recent ? "<h3 style='font-size:14px;margin:14px 0 4px'>Latest graded conditions</h3><table><tr><th>Logged</th><th>Stock</th><th>Rule</th><th class='num'>1-day</th><th class='num'>5-day</th></tr>" + recent + "</table>" : "") +
+   "<div class='mut' style='font-size:12px;margin-top:8px'>Logged " + esc((f.at || "").slice(0, 10)) + ". " + esc(f.note || "") + "</div>";
+ }).catch((e) => { $("fwd").innerHTML = "<span class='mut'>Forward record not available yet (" + esc(e.message) + ").</span>"; });
+
+ getJSON("backtest-run.json").then((b) => {
+  const r = Object.entries(b.rules || {}).map(([id, x]) =>
+    "<tr><td><b>" + esc(x.name) + "</b><div class='mut'>" + esc(x.grade) + "</div></td><td class='num'>" + x.allPeriod.n + "</td><td class='num'>" + pct(x.allPeriod.avgPct) + "</td><td class='num'>" + (x.allPeriod.winRate != null ? Math.round(x.allPeriod.winRate * 100) + "%" : "–") + "</td><td class='num'>" + pct(x.outOfSample.avgPct) + "</td><td class='num'>" + (x.maxDDPct != null ? x.maxDDPct + "%" : "–") + "</td></tr>").join("");
+  const trades = Object.entries(b.rules || {}).flatMap(([id, x]) => (x.recentTrades || []).slice(0, 15).map((t) => ({ ...t, rule: x.name }))).sort((a, b2) => (a.exit < b2.exit ? 1 : -1)).slice(0, 30);
+  const tr = trades.map((t) => "<tr><td>" + esc(t.entry) + " → " + esc(t.exit) + "</td><td><b>" + esc(t.sym) + "</b></td><td>" + esc(t.rule) + "</td><td class='num'>" + pct(t.netPct) + "</td><td>" + esc(t.reason) + "</td></tr>").join("");
+  $("bt").innerHTML = "<div class='mut' style='font-size:12px;margin-bottom:6px'>" + esc((b.at || "").slice(0, 10)) + " · stocks: " + esc(b.request.symbols) + " · dates " + esc(b.request.from) + " to " + esc(b.request.to) + " · cost " + esc(b.request.costPct) + "%</div>" +
+   "<table><tr><th>Rule</th><th class='num'>Trades</th><th class='num'>Avg per trade</th><th class='num'>Win rate</th><th class='num'>Out-of-sample avg</th><th class='num'>Worst fall</th></tr>" + r + "</table>" +
+   (tr ? "<h3 style='font-size:14px;margin:14px 0 4px'>Recent trades (after costs)</h3><table><tr><th>Dates</th><th>Stock</th><th>Rule</th><th class='num'>Result</th><th>Closed by</th></tr>" + tr + "</table>" : "") +
+   "<div class='mut' style='font-size:12px;margin-top:8px'>" + esc(b.disclaimer || "") + "</div>";
+ }).catch((e) => { $("bt").innerHTML = "<span class='mut'>No manual backtest yet (" + esc(e.message) + "). Run one from the Actions tab.</span>"; });
 })();
 </script>
 </body>
