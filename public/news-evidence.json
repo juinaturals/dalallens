@@ -1,0 +1,9 @@
+{
+ "at": "2026-12-23T00:34:04.578Z",
+ "windowDays": 120,
+ "costPct": 0.25,
+ "headlines": 0,
+ "events": 0,
+ "groups": [],
+ "note": "Next trading day move versus the Nifty, after a round-trip cost, grouped by headline category. Rule-based labels on wording, not forecasts. Educational only."
+}
