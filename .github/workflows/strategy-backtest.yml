@@ -1,7 +1,8 @@
 name: "Strategy backtest and current conditions (weekdays)"
 
 # Weekdays 16:30 UTC (22:00 IST). Unpacks the stored price history, runs every fixed rule on every stock, and writes
-# public/strategy-backtest.json (measured results) and public/strategy-states.json (conditions met at the latest close).
+# public/strategy-backtest.json (measured results), public/strategy-states.json (conditions met at the latest close)
+# and public/forward-log.json (real-time record: each condition graded later on real prices).
 # Only those two files are committed. The raw history is rebuilt from packed/ and is not committed (see .gitignore).
 on:
   schedule:
@@ -29,7 +30,7 @@ jobs:
         if: always()
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          git add public/strategy-backtest.json public/strategy-states.json
+          git add public/strategy-backtest.json public/strategy-states.json public/forward-log.json
           git diff --cached --quiet && exit 0
           git commit -m "strategy backtest and states $(date -u +%F)"
           for i in 1 2 3; do

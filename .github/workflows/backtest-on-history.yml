@@ -1,0 +1,69 @@
+name: "Backtest on history (you choose)"
+
+# Actions tab → this workflow → Run workflow. Fill in the boxes:
+#   symbols: comma-separated NSE symbols, e.g. RELIANCE,TCS,INFY  (or ALL for the first 300 stocks)
+#   rules:   all, or comma-separated rule ids (buy_hold, golden_cross, pullback_uptrend, rsi_reversion,
+#            breakout_20, bollinger_reversion, macd_turn)
+#   from / to: optional dates, YYYY-MM-DD. Leave blank for the whole history.
+#   cost:    round-trip cost in percent, default 0.3
+# Result: public/backtest-run.json, shown in the "Your last backtest" section of rules.html.
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Symbols, comma separated (or ALL)"
+        required: true
+        default: "RELIANCE,TCS"
+      rules:
+        description: "Rule ids, comma separated (or all)"
+        required: true
+        default: "all"
+      from:
+        description: "From date YYYY-MM-DD (optional)"
+        required: false
+        default: ""
+      to:
+        description: "To date YYYY-MM-DD (optional)"
+        required: false
+        default: ""
+      cost:
+        description: "Round-trip cost in percent"
+        required: false
+        default: "0.3"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Rebuild raw price history from packed/
+        run: python3 scripts/pack_history.py --unpack
+      - name: Run the backtest
+        env:
+          SYMBOLS: ${{ inputs.symbols }}
+          RULES: ${{ inputs.rules }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          COST: ${{ inputs.cost }}
+        run: node scripts/backtest_one.mjs
+      - name: Commit the result
+        if: always()
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/backtest-run.json
+          git diff --cached --quiet && exit 0
+          git commit -m "manual backtest $(date -u +%F-%H%M)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
