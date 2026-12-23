@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Rules: measured history and current conditions</title>
+<style>
+:root{--bg:#f7f7f5;--fg:#17181a;--mut:#6b6e73;--card:#fff;--line:#e2e3e0;--amber:#8a5a00;--amberbg:#fff6df}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1114;--fg:#e8e9eb;--mut:#9ca0a6;--card:#171a1f;--line:#2a2e35;--amber:#f0c060;--amberbg:#2a2110}}
+:root[data-theme="dark"]{--bg:#0f1114;--fg:#e8e9eb;--mut:#9ca0a6;--card:#171a1f;--line:#2a2e35;--amber:#f0c060;--amberbg:#2a2110}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,sans-serif;padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+main{max-width:900px;margin:0 auto}
+h1{font-size:20px;margin:14px 0 4px}h2{font-size:16px;margin:22px 0 8px}
+.note{background:var(--amberbg);color:var(--amber);border:1px solid var(--amber);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.mut{color:var(--mut)}.num{text-align:right;white-space:nowrap}
+select,button{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+.pill{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin:2px 4px 2px 0;font-size:12px}
+.err{color:#b00020}
+</style>
+</head>
+<body>
+<main>
+<h1>Rules: what they did in the past, and which conditions hold today</h1>
+<div class="note"><b>Not investment advice.</b> These are fixed rules tested on past prices, after an estimated cost of 0.3% per round trip. Past results do not predict future results. A condition "met today" is not a buy or sell call: a backtested trade would fill at the next open, and the record beside it is history only.</div>
+<div id="meta" class="mut"></div>
+
+<h2>Rules, out of sample</h2>
+<div class="mut" style="font-size:13px">Out of sample means the last 30% of each stock's history, which the rule was not judged on when it was selected. Grades correct for testing several rules.</div>
+<div class="card"><table id="rules"><tr><td class="mut">Loading…</td></tr></table></div>
+
+<h2>Stocks where a rule worked best in the older data</h2>
+<div class="mut" style="font-size:13px">Stocks are picked with the older 70% of history only, then shown with their last 30%. The check at the bottom says whether the picks did better than all stocks. If the gap is near zero, the picking adds nothing.</div>
+<div class="card">
+<label for="pick">Rule: </label><select id="pick"></select>
+<div id="check" class="mut" style="margin:8px 0;font-size:13px"></div>
+<table id="picks"></table>
+</div>
+
+<h2>Conditions met at the latest close</h2>
+<div class="mut" style="font-size:13px">The latest close in each stock's stored history. Check the date beside each stock: data updates in batches, so it can be older than today.</div>
+<div class="card"><table id="states"><tr><td class="mut">Loading…</td></tr></table></div>
+<div class="mut" style="font-size:12px;margin-top:14px" id="foot"></div>
+</main>
+<script>
+(function(){
+ const $ = (id) => document.getElementById(id);
+ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+ const pct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(2) + "%");
+ const rate = (x, lo) => (x == null ? "–" : Math.round(x * 100) + "%" + (lo != null ? " (low " + Math.round(lo * 100) + "%)" : ""));
+ const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(u + " " + r.status); return r.json(); });
+
+ Promise.all([getJSON("strategy-backtest.json").catch((e) => ({ err: e.message })), getJSON("strategy-states.json").catch((e) => ({ err: e.message }))])
+ .then(([bt, st]) => {
+  if (bt.err) { $("rules").innerHTML = '<tr><td class="err">Results not available yet (' + esc(bt.err) + '). They appear after the first daily run.</td></tr>'; }
+  else render(bt);
+  if (st.err) { $("states").innerHTML = '<tr><td class="err">Current conditions not available yet.</td></tr>'; }
+  else renderStates(st);
+  $("meta").textContent = "Results: " + (bt.at ? bt.at.slice(0, 10) : "–") + " · history to " + (bt.dataAsOf || "–") + " · " + (bt.stocks || "–") + " stocks · cost " + (bt.costPct != null ? bt.costPct + "%" : "–") + " per round trip";
+  $("foot").textContent = [bt.disclaimer, bt.significanceNote, st.note].filter(Boolean).join(" ");
+ });
+
+ function render(bt) {
+  const rows = bt.rules.map((r) => {
+    const o = r.outOfSample || {}, i = r.inSample || {};
+    return "<tr><td><b>" + esc(r.name) + "</b><div class='mut'>" + esc(r.grade) + "</div></td>" +
+      "<td class='num'>" + (o.n ?? "–") + "</td>" +
+      "<td class='num'>" + pct(o.avgPct) + "</td>" +
+      "<td class='num'>" + rate(o.winRate, o.winLo) + "</td>" +
+      "<td class='num'>" + pct(i.avgPct) + "</td>" +
+      "<td class='num'>" + (r.benchmark ? "–" : pct(r.vsBuyAndHoldOOS)) + "</td>" +
+      "<td class='num'>" + (r.selectionCheck ? pct(r.selectionCheck.gapPct) : "–") + "</td></tr>";
+  }).join("");
+  $("rules").innerHTML = "<tr><th>Rule</th><th class='num'>Out-of-sample trades</th><th class='num'>Avg per trade</th><th class='num'>Win rate</th><th class='num'>Older data avg</th><th class='num'>vs buy and hold</th><th class='num'>Pick gap</th></tr>" + rows;
+
+  const sel = $("pick");
+  sel.innerHTML = bt.rules.filter((r) => !r.benchmark).map((r) => "<option value='" + esc(r.id) + "'>" + esc(r.name) + "</option>").join("");
+  const show = () => {
+    const r = bt.rules.find((x) => x.id === sel.value); if (!r) return;
+    const c = r.selectionCheck || {};
+    $("check").textContent = c.gapPct == null ? "Not enough stocks to check the picks." :
+      "Picked stocks out of sample: " + pct(c.pickedOOSAvgPct) + " on average, all stocks: " + pct(c.allOOSAvgPct) + ". Gap " + pct(c.gapPct) + ".";
+    const p = r.pickedByInSample || [];
+    $("picks").innerHTML = p.length ? "<tr><th>Stock</th><th class='num'>Older trades</th><th class='num'>Older win rate</th><th class='num'>Last 30% trades</th><th class='num'>Last 30% win rate</th><th class='num'>Last 30% avg</th></tr>" +
+      p.map((x) => "<tr><td><b>" + esc(x.sym) + "</b></td><td class='num'>" + x.isN + "</td><td class='num'>" + rate(x.isWinRate, x.isWinLo) + "</td><td class='num'>" + (x.oosN ?? "–") + "</td><td class='num'>" + rate(x.oosWinRate, x.oosWinLo) + "</td><td class='num'>" + pct(x.oosAvgPct) + "</td></tr>").join("")
+      : "<tr><td class='mut'>No stock had enough trades in the older data.</td></tr>";
+  };
+  sel.onchange = show; show();
+ }
+
+ function renderStates(st) {
+  const names = {};
+  const list = st.stocks || [];
+  if (!list.length) { $("states").innerHTML = "<tr><td class='mut'>No stock has a condition met at its latest close.</td></tr>"; return; }
+  $("states").innerHTML = "<tr><th>Stock</th><th>Latest close</th><th>Conditions met</th></tr>" + list.slice(0, 200).map((s) => {
+    const pills = s.armed.map((id) => { const e = s.evidence[id] || {}; return "<span class='pill' title='out of sample: " + (e.oosN ?? "–") + " trades, " + (e.oosWinRate != null ? Math.round(e.oosWinRate * 100) + "% won" : "–") + ", avg " + pct(e.oosAvgPct) + "'>" + esc(id.replace(/_/g, " ")) + "</span>"; }).join("");
+    return "<tr><td><b>" + esc(s.sym) + "</b></td><td class='num'>" + esc(s.close) + "<div class='mut'>" + esc(s.date) + "</div></td><td>" + pills + "</td></tr>";
+  }).join("") + (list.length > 200 ? "<tr><td colspan='3' class='mut'>Showing 200 of " + list.length + ".</td></tr>" : "");
+ }
+})();
+</script>
+</body>
+</html>
