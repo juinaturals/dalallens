@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Strategy Lab</title>
+<style>
+:root{--bg:#f5f7fa;--card:#fff;--ink:#14202e;--dim:#5d6b7c;--line:#d9e0e8;--up:#087f4f;--dn:#c0362c;--go:#1d4ed8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1621;--card:#17222f;--ink:#e8eef5;--dim:#98a7b8;--line:#2a3a4c;--up:#3ecf8e;--dn:#ff7b6e;--go:#7aa2ff;color-scheme:dark}}
+body{margin:0 auto;max-width:820px;padding:12px;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+input,select,button{font:inherit;padding:8px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+button{cursor:pointer;color:var(--go)}label{display:inline-block;margin:0 8px 8px 0;color:var(--dim)}label input{display:block;width:120px}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+.up{color:var(--up)}.dn{color:var(--dn)}.d{color:var(--dim);font-size:13px}a{color:var(--go)}
+</style></head><body>
+<a href="/">Back to portal</a><h2>Strategy Lab</h2>
+<section><label>NSE symbol<input id="sym" value="RELIANCE"></label><label>Capital ₹<input id="cap" type="number" value="100000"></label><label>Risk per trade %<input id="risk" type="number" value="1" step="0.5"></label><label>Round-trip cost %<input id="cost" type="number" value="0.3" step="0.1"></label><button id="go">Test all strategies</button><div id="msg" class="d" role="status"></div></section>
+<div id="out"></div><section id="auto"></section>
+<p class="d">Signals use the daily close; orders fill at the next day’s open. Simulated only, no real orders are placed. Not investment advice.</p>
+<script type="module">
+import {STRATEGIES,runStrategy,indicators} from "./strategy_core.mjs";
+import {simulate,day} from "./lab-core.mjs";
+const $=id=>document.getElementById(id), KEY="dl_lab_bots", S=STRATEGIES.filter(s=>!s.benchmark), eng={run:runStrategy,indicators};
+const rules={golden_cross:["50-day average crosses above 200-day","50-day falls below 200-day"],pullback_uptrend:["Above 200-day average and RSI(2) under 10","Close above 5-day average, or 10 days"],rsi_reversion:["RSI(14) under 30","RSI(14) over 55, or 20 days"],breakout_20:["Close above prior 20-day high","Close below prior 10-day low"],bollinger_reversion:["Close below lower Bollinger band","Close above middle band, or 20 days"],macd_turn:["MACD histogram turns positive above 200-day average","Histogram turns negative"]};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rs=v=>(v<0?"−₹":"₹")+Math.abs(Math.round(v)).toLocaleString("en-IN"), pc=v=>v==null?"–":v.toFixed(1)+"%";
+const col=(v,t)=>`<span class="${v<0?"dn":"up"}">${t}</span>`;
+async function bars(sym){
+  const r=await fetch(`/api/candles?s=${encodeURIComponent(sym)}&i=1d`); if(!r.ok) throw new Error("No price data for "+sym);
+  let a=(await r.json()).bars; const now=new Date(Date.now()+19800000);
+  // drop today's unfinished candle before 16:00 IST
+  if(a.length&&day(a.at(-1).time)===now.toISOString().slice(0,10)&&now.getUTCHours()<16) a=a.slice(0,-1);
+  if(a.length<260) throw new Error(sym+" has too little history to test (needs about a year)");
+  return {t:a.map(x=>x.time),o:a.map(x=>x.open),h:a.map(x=>x.high),l:a.map(x=>x.low),c:a.map(x=>x.close)};
+}
+const opts=()=>({capital:+$("cap").value||100000,riskPct:+$("risk").value||1,costPct:Math.max(0,+$("cost").value||0)});
+function log(res,b){
+  const when=(i)=>i<b.t.length?day(b.t[i]):"next open";
+  return `<div class="w"><table><tr><th>Bought</th><th>Price</th><th>Qty</th><th>Stop</th><th>Sold</th><th>Price</th><th>P&L</th><th>Status</th></tr>${res.trades.slice().reverse().map(t=>`<tr><td>${when(t.entryI)}</td><td>${t.entryPx.toFixed(2)}</td><td>${t.qty}</td><td>${t.stop?t.stop.toFixed(2):"–"}</td><td>${t.status==="closed"?when(t.exitI):"–"}</td><td>${t.status==="closed"?t.exitPx.toFixed(2):"–"}</td><td>${col(t.pl,rs(t.pl))}</td><td>${t.status}${t.status==="closed"?" ("+t.reason+")":""}</td></tr>`).join("")}</table></div>`;
+}
+$("go").onclick=async()=>{
+  const sym=$("sym").value.trim().toUpperCase(); $("msg").textContent="Loading…"; $("out").innerHTML="";
+  try{
+    const b=await bars(sym), o=opts(), res=S.map(s=>({s,r:simulate(b,s,eng,o)})).sort((a,z)=>z.r.profit-a.r.profit);
+    $("msg").textContent=`${sym}, data up to ${day(b.t.at(-1))}. Buy and hold of the full capital: ${pc(res[0].r.holdPct)}.`;
+    $("out").innerHTML=`<section><div class="w"><table><tr><th>Strategy (tap)</th><th>Profit</th><th>Last 30% of history</th><th>Win rate</th><th>Trades</th><th>Worst fall</th></tr>${res.map((x,i)=>`<tr><td><button data-i="${i}">${x.s.name}</button></td><td>${col(x.r.profit,rs(x.r.profit))}</td><td>${col(x.r.latePL,rs(x.r.latePL))}</td><td>${pc(x.r.winRate)}</td><td>${x.r.closed}</td><td>${pc(x.r.maxDD)}</td></tr>`).join("")}</table></div><p class="d">Picking the top row uses hindsight. Under 20 trades proves little.</p></section><section id="det"></section>`;
+    const show=i=>{const {s,r}=res[i];$("det").innerHTML=`<h3>${s.name}</h3><p>Buy: ${rules[s.id][0]}.<br>Sell: ${rules[s.id][1]}.<br>Stop: ${s.stopAtr} × ATR(14) below the buy price.</p><button id="start">Start auto paper trade from today</button>${log(r,b)}`;
+      $("start").onclick=()=>{const a=load();a.push({sym,id:s.id,...opts(),from:day(b.t.at(-1))});save(a);bots()}};
+    $("out").querySelectorAll("[data-i]").forEach(e=>e.onclick=()=>show(+e.dataset.i)); show(0);
+  }catch(e){$("msg").textContent=e.message}
+};
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return[]}}
+function save(a){try{localStorage.setItem(KEY,JSON.stringify(a))}catch{$("msg").textContent="This browser could not save the paper trade."}}
+let run=0;
+async function bots(){
+  const me=++run, a=load(), el=$("auto");
+  el.innerHTML="<h3>Auto paper trades</h3>"+(a.length?"":'<p class="d">None yet. Test a stock, then start one.</p>');
+  for(const [i,q] of a.entries()){
+    const div=document.createElement("div");
+    try{const b=await bars(q.sym), s=S.find(s=>s.id===q.id), r=simulate(b,s,eng,q), p=r.trades.find(t=>t.status!=="closed");
+      div.innerHTML=`<p><b>${esc(q.sym)}</b>, ${s.name}, since ${esc(q.from)}: ${col(r.profit,rs(r.profit))}<br><b>${p?p.status==="open"?`Holding ${p.qty}, stop ${p.stop.toFixed(2)}`:p.status==="buy next open"?`Buy about ${p.qty} at next open`:`Sell ${p.qty} at next open`:"Waiting for a signal"}</b></p>${r.trades.length?log(r,b):""}<button>Remove</button>`;
+    }catch(e){div.innerHTML=`<p>${esc(q.sym)}: ${esc(e.message)}</p><button>Remove</button>`}
+    if(me!==run)return;
+    div.querySelector("button:last-child").onclick=()=>{const x=load();x.splice(i,1);save(x);bots()};
+    el.append(div);
+  }
+}
+bots();
+</script></body></html>
