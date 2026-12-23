@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DalalLens F&amp;O option chain</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#111;--mut:#555;--line:#ddd;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--acc:#2563eb;--card:#f6f7f9;--ce:220,38,38;--pe:22,163,74;--itm:rgba(120,120,120,.10)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--fg:#eee;--mut:#aaa;--line:#333;--card:#1b1d21;--itm:rgba(200,200,200,.08)}}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font:14px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:20px;margin:2px 0 4px}.k{color:var(--mut);font-size:12.5px}a{color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+input,select,button{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+input{width:9.5em;text-transform:uppercase}button{cursor:pointer}button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.badge{display:inline-block;padding:3px 9px;border-radius:99px;font-size:12.5px;font-weight:600;color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin:10px 0}
+.card{background:var(--card);border-radius:10px;padding:9px 11px}.card b{display:block;font-size:17px;margin-top:2px}.card span{font-size:12px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;font-size:12.5px}.chip{background:var(--card);border-radius:99px;padding:3px 10px}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;min-width:640px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 7px;text-align:right;white-space:nowrap}th{font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg)}
+th.g{text-align:center;font-weight:700}td.k0{text-align:center;font-weight:700;background:var(--card)}
+tr.atm td{border-top:2px solid var(--acc);border-bottom:2px solid var(--acc)}tr.atm td.k0{background:var(--acc);color:#fff}
+td.ci{background:var(--itm)}td.pi{background:var(--itm)}
+.up{color:var(--ok)}.dn{color:var(--bad)}
+#msg{margin:14px 0;padding:12px;border-radius:10px;background:var(--card)}
+</style></head>
+<body>
+<h1>F&amp;O option chain</h1>
+<p class="k"><a href="./">&larr; DalalLens</a> &middot; Delayed NSE data pushed from the owner's phone. Informational only, not investment advice.</p>
+<div class="bar">
+  <input id="sym" list="syms" value="NIFTY" aria-label="Symbol" autocomplete="off"><datalist id="syms"></datalist>
+  <select id="exp" aria-label="Expiry"></select>
+  <select id="wid" aria-label="Strikes"><option value="8">&plusmn;8 strikes</option><option value="15" selected>&plusmn;15 strikes</option><option value="30">&plusmn;30 strikes</option><option value="60">All nearby</option></select>
+  <button id="auto" class="on" type="button">Auto-refresh: on</button>
+  <span id="age" class="badge" style="background:#777">&hellip;</span>
+</div>
+<div id="msg" hidden></div>
+<div id="out" hidden>
+  <div class="cards" id="cards"></div>
+  <div class="chips" id="chips"></div>
+  <div class="wrap"><table><thead><tr><th class="g" colspan="5">CALLS</th><th class="g">STRIKE</th><th class="g" colspan="5">PUTS</th></tr>
+  <tr><th>OI</th><th>Chg OI</th><th>Volume</th><th>IV</th><th>LTP</th><th></th><th>LTP</th><th>IV</th><th>Volume</th><th>Chg OI</th><th>OI</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="k" id="foot"></p>
+</div>
+<script>
+(function(){
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+  const num=(n,d=2)=>n==null?"-":Number(n).toLocaleString("en-IN",{maximumFractionDigits:d});
+  const big=n=>{if(n==null)return"-";const a=Math.abs(n);return a>=1e7?(n/1e7).toFixed(2)+" Cr":a>=1e5?(n/1e5).toFixed(2)+" L":a>=1e3?(n/1e3).toFixed(1)+" K":String(Math.round(n))};
+  const sg=n=>(n>0?"+":"")+big(n);
+  let timer=null,auto=true,busy=false;
+
+  function msg(html){const m=$("msg");m.innerHTML=html;m.hidden=!html;if(html)$("out").hidden=true}
+  function badge(j){
+    const b=$("age");let t,c;
+    if(j.ageSec<180&&j.marketOpen){t="Live · "+j.ageSec+"s ago";c="#15803d"}
+    else if(j.stale){t="Phone script stopped? Last push "+Math.round(j.ageSec/60)+" min ago";c="#b91c1c"}
+    else if(!j.marketOpen){t="Market closed · last data "+(j.ageSec>3600?Math.round(j.ageSec/3600)+" h":Math.round(j.ageSec/60)+" min")+" old";c="#6b7280"}
+    else{t="Delayed · "+Math.round(j.ageSec/60)+" min ago";c="#b45309"}
+    b.textContent=t;b.style.background=c;
+  }
+  function render(j){
+    badge(j);
+    const s=j.summary,sel=$("exp");
+    if(sel.dataset.sym!==j.symbol||sel.options.length!==j.expiries.length){sel.innerHTML=j.expiries.map(e=>`<option>${esc(e)}</option>`).join("");sel.dataset.sym=j.symbol}
+    sel.value=j.expiry;
+    const pc=s.pcr==null?"-":s.pcr.toFixed(2), mood=s.pcr==null?"":s.pcr>1.2?"puts heavy":s.pcr<0.8?"calls heavy":"balanced";
+    $("cards").innerHTML=
+      `<div class="card"><span>${esc(j.symbol)} spot</span><b>${num(j.spot)}</b></div>`+
+      `<div class="card"><span>PCR (put OI / call OI)</span><b>${pc}</b><span>${mood}</span></div>`+
+      `<div class="card"><span>Max pain</span><b>${num(s.maxPain,0)}</b></div>`+
+      `<div class="card"><span>ATM straddle</span><b>${s.straddle==null?"-":num(s.straddle)}</b><span>strike ${num(s.atm,0)}</span></div>`+
+      `<div class="card"><span>Total call OI</span><b>${big(s.ceOI)}</b><span class="${s.ceCOI>=0?"up":"dn"}">${sg(s.ceCOI)} today</span></div>`+
+      `<div class="card"><span>Total put OI</span><b>${big(s.peOI)}</b><span class="${s.peCOI>=0?"up":"dn"}">${sg(s.peCOI)} today</span></div>`;
+    const chip=(l,a)=>a.length?`<span class="chip">${l}: ${a.map(x=>num(x.k,0)+" ("+big(x.oi)+")").join(", ")}</span>`:"";
+    $("chips").innerHTML=chip("Resistance (most call OI)",s.resistance)+chip("Support (most put OI)",s.support);
+    const mx=(side)=>Math.max(1,...j.rows.map(r=>r[side]?r[side].oi:0));
+    const mc=mx("ce"),mp=mx("pe");
+    const cell=(o,f,cls)=>`<td class="${cls||""}">${o?f(o):"-"}</td>`;
+    const chg=o=>`<span class="${o.coi>=0?"up":"dn"}">${sg(o.coi)}</span>`;
+    $("rows").innerHTML=j.rows.map(r=>{
+      const cp=r.ce?Math.round(100*r.ce.oi/mc):0, pp=r.pe?Math.round(100*r.pe.oi/mp):0;
+      const ci=r.k<j.spot?"ci":"", pi=r.k>j.spot?"pi":"";
+      return `<tr class="${r.k===s.atm?"atm":""}">`+
+        `<td class="${ci}" style="background-image:linear-gradient(to left,rgba(var(--ce),.30) ${cp}%,transparent ${cp}%)">${r.ce?big(r.ce.oi):"-"}</td>`+
+        cell(r.ce,chg,ci)+cell(r.ce,o=>big(o.vol),ci)+cell(r.ce,o=>o.iv==null?"-":num(o.iv),ci)+cell(r.ce,o=>o.ltp==null?"-":num(o.ltp),ci)+
+        `<td class="k0">${num(r.k,0)}</td>`+
+        cell(r.pe,o=>o.ltp==null?"-":num(o.ltp),pi)+cell(r.pe,o=>o.iv==null?"-":num(o.iv),pi)+cell(r.pe,o=>big(o.vol),pi)+cell(r.pe,chg,pi)+
+        `<td class="${pi}" style="background-image:linear-gradient(to right,rgba(var(--pe),.30) ${pp}%,transparent ${pp}%)">${r.pe?big(r.pe.oi):"-"}</td></tr>`;
+    }).join("");
+    $("foot").textContent="NSE time: "+(j.nseTime||"-")+" · pushed "+new Date(j.pushedAt).toLocaleTimeString("en-IN")+" · "+j.strikes+" strikes in this expiry · totals and PCR cover the strikes the phone sends (about ±60 around the price) · OI as reported by NSE";
+    $("msg").hidden=true;$("out").hidden=false;
+  }
+  async function load(){
+    if(busy)return;busy=true;
+    const sym=($("sym").value||"NIFTY").trim().toUpperCase();
+    const q=new URLSearchParams({symbol:sym,width:$("wid").value});
+    const e=$("exp").value;if(e&&$("exp").dataset.sym===sym)q.set("expiry",e);
+    try{
+      const r=await fetch("api/fo/chain?"+q,{cache:"no-store"}),j=await r.json().catch(()=>({}));
+      if(!r.ok){$("age").textContent="No data";$("age").style.background="#6b7280";
+        msg(`<b>${esc(j.error||"Could not load the option chain")}</b>`+(j.hint?`<br><span class="k">${esc(j.hint)}</span>`:"")+`<br><span class="k">Check: <a href="api/fo/symbols">symbols with data</a> · <a href="api/fo/probe">can the Worker reach NSE?</a></span>`);}
+      else render(j);
+    }catch(err){msg("<b>Could not reach the server.</b> Check your connection.")}
+    busy=false;
+  }
+  async function symbols(){
+    try{const j=await (await fetch("api/fo/symbols",{cache:"no-store"})).json();
+      if(j&&j.symbols&&j.symbols.length){$("syms").innerHTML=j.symbols.map(s=>`<option value="${esc(s.symbol)}">`).join("");
+        if(!j.symbols.some(s=>s.symbol===$("sym").value.toUpperCase()))$("sym").value=j.symbols[0].symbol}}catch(e){}
+  }
+  function tick(){clearInterval(timer);if(auto)timer=setInterval(()=>{if(!document.hidden)load()},20000)}
+  $("sym").addEventListener("change",()=>{$("exp").innerHTML="";delete $("exp").dataset.sym;load()});
+  $("sym").addEventListener("keydown",e=>{if(e.key==="Enter")$("sym").blur()});
+  $("exp").addEventListener("change",load);$("wid").addEventListener("change",load);
+  $("auto").addEventListener("click",()=>{auto=!auto;$("auto").className=auto?"on":"";$("auto").textContent="Auto-refresh: "+(auto?"on":"off");tick()});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+  symbols().then(load);tick();
+})();
+</script>
+</body></html>

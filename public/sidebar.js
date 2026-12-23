@@ -3,7 +3,7 @@
 const T=(t,i)=>({t,i}),L=(u,n,i)=>({u,n,i});
 const G=[["Home",[T("Pulse","📊"),T("Daily Brief","☀️"),T("Performance","📈"),T("Tools","🛠️"),L("backup.html","Backup and restore","💾")]],
 ["Portfolio",[T("Portfolio","💼"),T("My Analysis","🧠"),T("Plan","🧭"),T("My plan","📋"),T("Build plan","🧱"),T("Alerts","🔔"),T("Builder","🏗️"),T("Wealth","🏦"),T("Risk desk","🛡️"),T("Tax","🧾")]],
-["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️"),T("Smart money","🏛️"),T("Finder","🔍"),T("NSE Data","🗃️"),T("Research","🔬"),L("evidence.html","Signal rules","⚖️"),L("factors.html","Factor lab","🧪")]],
+["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️"),T("Smart money","🏛️"),T("Finder","🔍"),T("NSE Data","🗃️"),L("fo.html","F&O option chain","🧮"),T("Research","🔬"),L("evidence.html","Signal rules","⚖️"),L("factors.html","Factor lab","🧪")]],
 ["News",[T("News","📰"),T("News Impact","🛰️")]],
 ["Charts and trading",[T("Charts","🕯️"),L("chart.html","Chart any stock","📉"),L("paper.html","Paper trading terminal","🎮"),L("patternreview.html","Pattern review","✅"),L("patterns.html","Pattern scanner","🔍"),L("risk.html","Portfolio risk","🛡️"),L("trade.html","Trade ticket (paper)","🎫")]],
 ["System and checks",[L("check.html","Data checks","✅"),L("status.html","System status","🩺"),L("rules.html","Rules and conditions","📐"),L("gate.html","Buy-gate study","🚧"),L("tracker.html","Call tracker","📒")]]];
