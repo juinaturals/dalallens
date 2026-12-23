@@ -1,11 +1,12 @@
 // Left sidebar: icon rail that expands into layered groups. Replaces the bottom bar and floating buttons.
 (function(){
 const T=(t,i)=>({t,i}),L=(u,n,i)=>({u,n,i});
-const G=[["Home",[T("Pulse","📊"),T("Daily Brief","☀️"),L("backup.html","Backup and restore","💾")]],
-["Portfolio",[T("Portfolio","💼"),T("My Analysis","🧠"),T("Plan","🧭"),T("Alerts","🔔"),T("Builder","🏗️"),T("Wealth","🏦")]],
-["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️"),T("Smart money","🏛️"),L("evidence.html","Signal rules","⚖️"),L("factors.html","Factor lab","🧪")]],
+const G=[["Home",[T("Pulse","📊"),T("Daily Brief","☀️"),T("Performance","📈"),T("Tools","🛠️"),L("backup.html","Backup and restore","💾")]],
+["Portfolio",[T("Portfolio","💼"),T("My Analysis","🧠"),T("Plan","🧭"),T("My plan","📋"),T("Build plan","🧱"),T("Alerts","🔔"),T("Builder","🏗️"),T("Wealth","🏦"),T("Risk desk","🛡️"),T("Tax","🧾")]],
+["Markets",[T("Stocks","📈"),T("Ideas","🎯"),T("Reversals","🔄"),T("Screener","🔎"),T("Signals","⚡"),T("Sectors","🧩"),T("All NSE","🗂️"),T("Company","🏢"),T("Upcoming","📅"),T("Compare","⚖️"),T("Smart money","🏛️"),T("Finder","🔍"),T("NSE Data","🗃️"),T("Research","🔬"),L("evidence.html","Signal rules","⚖️"),L("factors.html","Factor lab","🧪")]],
 ["News",[T("News","📰"),T("News Impact","🛰️")]],
-["Charts and trading",[T("Charts","🕯️"),L("chart.html","Chart any stock","📉"),L("paper.html","Paper trading terminal","🎮"),L("patternreview.html","Pattern review","✅"),L("patterns.html","Pattern scanner","🔍"),L("risk.html","Portfolio risk","🛡️")]]];
+["Charts and trading",[T("Charts","🕯️"),L("chart.html","Chart any stock","📉"),L("paper.html","Paper trading terminal","🎮"),L("patternreview.html","Pattern review","✅"),L("patterns.html","Pattern scanner","🔍"),L("risk.html","Portfolio risk","🛡️"),L("trade.html","Trade ticket (paper)","🎫")]],
+["System and checks",[L("check.html","Data checks","✅"),L("status.html","System status","🩺"),L("rules.html","Rules and conditions","📐"),L("gate.html","Buy-gate study","🚧"),L("tracker.html","Call tracker","📒")]]];
 const shut=new Set((localStorage.getItem("dl_sbshut")||"").split("|").filter(Boolean)),badge={};
 const ss=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const css=document.createElement("style");css.textContent=`
