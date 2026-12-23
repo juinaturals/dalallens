@@ -9,6 +9,7 @@ import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave
 import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
 import { parseDealsCsv, parseDealsJson, parseFiiDii, parsePit, parseSurvList, parsePledge } from "./public/inst-parse.mjs";
 import { parseAmfi, searchAmfi } from "./public/amfi.mjs";
+import { FO_SYM, normalizeChain, combine, finishSnap, chainView } from "./src/fo.mjs";
 import { impact, category, categoryLabel, parseFeed, parseAnnouncements, fingerprint, storyTokens, sameStory, buildIndex, mentions, encodeDay, decodeDay, RSS_FEEDS, isFeedUrl } from "./public/newswatch-core.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
@@ -967,6 +968,83 @@ async function instProbe() {
   return { at: new Date().toISOString(), note: "From this Worker's own network. A source that fails here may still work from GitHub Actions, and the other way round.", results: out };
 }
 
+// ---------- F&O option chain ----------
+// NSE blocks cloud servers (GitHub and Cloudflare get "Access Denied"), so the data is fetched by a small script
+// on the owner's phone or PC (public/fo_push.py) and pushed here. This Worker stores one snapshot per symbol and serves it.
+//   POST /api/fo/push        owner only (x-passcode). Body {items:[{symbol, raw}]}, raw = the NSE option chain JSON
+//   GET  /api/fo/chain       ?symbol=NIFTY&expiry=30-Dec-2026&width=15
+//   GET  /api/fo/symbols     which symbols have data, and how old it is
+//   GET  /api/fo/probe       can this Worker itself reach NSE? (diagnostic)
+//   GET  /api/fo/pusher.py   the phone script (no secrets in it)
+const FO_KEY = "fo:snap";
+async function foRead(kv) { try { return (await kv.get(FO_KEY, "json")) || {}; } catch (e) { return {}; } }
+async function foPush(rq, env, ip) {
+  if (rq.method !== "POST") return R({ error: "Method not allowed" }, 405);
+  const bad = adminError(rq, env); if (bad) return bad;
+  const kv = kvOf(env); if (!kv) return R({ error: "Storage is not switched on. Add the KV binding named ALERTS." }, 503);
+  if (limited("fp" + ip, 30)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const txt = await rq.text();
+  if (txt.length > 4000000) return R({ error: "Payload too large" }, 413);
+  let b; try { b = JSON.parse(txt); } catch (e) { return R({ error: "Bad JSON" }, 400); }
+  const items = Array.isArray(b && b.items) ? b.items.slice(0, 40) : [];
+  if (!items.length) return R({ error: "No items. Send {\"items\":[{\"symbol\":\"NIFTY\",\"raw\":{...}}]}" }, 400);
+  const fresh = {}, rejected = [];
+  for (const it of items) {
+    const sym = String((it && it.symbol) || "").toUpperCase();
+    if (!FO_SYM.test(sym)) { rejected.push({ symbol: sym.slice(0, 20), error: "Bad symbol" }); continue; }
+    const c = normalizeChain(it.raw);
+    if (c.err) { rejected.push({ symbol: sym, error: c.err }); continue; }
+    fresh[sym] = fresh[sym] ? combine(fresh[sym], c) : c;
+  }
+  const saved = Object.keys(fresh);
+  if (!saved.length) return R({ error: "Nothing could be read from the data sent", rejected }, 400);
+  const now = Date.now(), snap = await foRead(kv);
+  for (const s of saved) snap[s] = finishSnap(s, fresh[s], now);
+  const keep = Object.entries(snap).sort((a, b) => b[1].pushedAt - a[1].pushedAt).slice(0, 15);   // at most 15 symbols
+  await kv.put(FO_KEY, JSON.stringify(Object.fromEntries(keep)), { expirationTtl: 4 * 86400 });
+  return R({ ok: true, saved, rejected });
+}
+async function foChain(rq, env, ip, url) {
+  if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
+  if (limited("fc" + ip, 120)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const sym = (url.searchParams.get("symbol") || "NIFTY").toUpperCase();
+  if (!FO_SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+  const kv = kvOf(env); if (!kv) return R({ error: "Storage is not switched on. Add the KV binding named ALERTS." }, 503);
+  const snap = (await foRead(kv))[sym];
+  if (!snap) return R({ error: "No option chain for " + sym + " yet.", hint: "Start the phone script (see FO-SETUP.md). It must push " + sym + " at least once." }, 404);
+  const width = Math.min(Math.max(parseInt(url.searchParams.get("width"), 10) || 15, 3), 60);
+  return R(chainView(snap, url.searchParams.get("expiry") || "", width, Date.now(), isOpen()), 200, "public, max-age=5");
+}
+async function foSymbols(rq, env, ip) {
+  if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
+  if (limited("fs" + ip, 60)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const kv = kvOf(env); if (!kv) return R({ error: "Storage is not switched on. Add the KV binding named ALERTS." }, 503);
+  const snap = await foRead(kv), now = Date.now();
+  return R({ marketOpen: isOpen(), symbols: Object.values(snap).map((x) => ({ symbol: x.symbol, spot: x.spot, ageSec: Math.round((now - x.pushedAt) / 1000), expiries: x.expiries })).sort((a, b) => a.symbol.localeCompare(b.symbol)) });
+}
+async function foProbe(rq, env, ip) {
+  if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
+  if (limited("fq" + ip, 6)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const tests = [["NSE homepage", "https://www.nseindia.com/", true], ["NSE option chain (NIFTY)", "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY", false]];
+  const results = [];
+  for (const [name, u, home] of tests) {
+    const t0 = Date.now();
+    try {
+      const r = home ? await ft(u, { headers: { ...NSEH, accept: "text/html" } }, 10000) : await nseGet(u);
+      const body = (await r.text()).slice(0, 300), denied = /Access Denied/i.test(body);
+      results.push({ name, status: r.status, ok: r.ok && !denied, ms: Date.now() - t0, note: denied ? "NSE blocked this Worker (Access Denied). Use the phone script." : r.ok ? "" : "HTTP " + r.status });
+    } catch (e) { results.push({ name, status: 0, ok: false, ms: Date.now() - t0, note: String((e && e.message) || e).slice(0, 100) }); }
+  }
+  return R({ at: new Date().toISOString(), note: "This tests the Cloudflare Worker's own network. The phone script uses your phone's connection instead.", results });
+}
+async function foPusher(env) {
+  try {
+    const r = await env.ASSETS.fetch(new Request(SITE(env) + "/fo_push.py"));
+    if (r.ok) return new Response(await r.text(), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  } catch (e) { /* fall through */ }
+  return R({ error: "fo_push.py is not part of the deployed site. Upload public/fo_push.py and redeploy." }, 404);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     await loadHolidays(env);
@@ -990,6 +1068,11 @@ export default {
     if (p === "/api/telegram/test") return telegramTest(rq, env, ip);
     if (p === "/api/brief/prefs") return briefPrefs(rq, env, ip);
     if (p === "/api/brief/send") return briefSend(rq, env, ip);
+    if (p === "/api/fo/push") return foPush(rq, env, ip);
+    if (p === "/api/fo/chain") return foChain(rq, env, ip, url);
+    if (p === "/api/fo/symbols") return foSymbols(rq, env, ip);
+    if (p === "/api/fo/probe") return foProbe(rq, env, ip);
+    if (p === "/api/fo/pusher.py") return foPusher(env);
     if (rq.method !== "GET") return R({ error: "Method not allowed" }, 405);
 
     if (p === "/api/health") {
