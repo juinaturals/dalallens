@@ -9,6 +9,7 @@ import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave
 import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
 import { parseDealsCsv, parseDealsJson, parseFiiDii, parsePit, parseSurvList, parsePledge } from "./public/inst-parse.mjs";
 import { parseAmfi, searchAmfi } from "./public/amfi.mjs";
+import { impact, category, categoryLabel, parseFeed, parseAnnouncements, fingerprint, storyTokens, sameStory, buildIndex, mentions, encodeDay, decodeDay, RSS_FEEDS, isFeedUrl } from "./public/newswatch-core.mjs";
 
 const J = { "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" };
 const R = (o, s = 200, cc = "no-store") => new Response(JSON.stringify(o), { status: s, headers: { ...J, "cache-control": cc } });
@@ -503,6 +504,7 @@ async function history(sym) {
 const kvOf = (env) => env.ALERTS || env.DALALLENS_ALERTS || null;
 const SITE = (env) => String(env.SITE_URL || "https://dalallens.juinaturals.com");
 const BRIEF_CRON = "30 3 * * 1-5";   // 09:00 IST on weekdays: the morning brief. Must match wrangler.jsonc exactly.
+const NEWS_CRON = "* 3-10 * * 1-5";   // every minute, 08:30 to 15:59 IST: the news watch only. Must match wrangler.jsonc exactly.
 const DIGEST_CRON = "7 10 * * 1-5";   // 15:37 IST on weekdays, just after the close. Must match wrangler.jsonc exactly.
 const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => res(null), ms); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(null); }); });
 
@@ -632,6 +634,134 @@ async function myStocks(kv) {
   for (const key of await alertKeys(kv)) for (const a of ((await kv.get(key, "json")) || [])) if (a && a.sym) mine.add(a.sym);
   return mine;
 }
+// ---------- News watch: every minute in market hours ----------
+// Outlets and the exchange announcements are checked each minute. Each new headline is stored once per day (gzip, one write
+// per run, kept 120 days). Alerts go only to holdings, only for new headlines with a clear direction.
+// The archive keeps public headlines, their category and the public stocks they name. Holdings are never stored in it.
+// Feeds are listed in RSS_FEEDS in newswatch-core.mjs. Check any new one with /api/news/sources after deploy.
+const NW_RSS = RSS_FEEDS.filter((f) => isFeedUrl(f.u));   // from newswatch-core.mjs, which holds the list
+
+const NW_ANN = { id: "nse-announcements", u: "https://www.nseindia.in/api/corporate-announcements?index=equities", src: 3 };
+const NW_TTL = 120 * 86400;
+const NSE_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const GN = (q) => "https://news.google.com/rss/search?hl=en-IN&gl=IN&ceid=IN:en&q=" + encodeURIComponent(q + " when:1d");
+const nwEsc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let NW_STOCKS = null, NW_STOCKS_AT = 0, NW_COOKIE = "", NW_COOKIE_AT = 0;
+async function stockIndex(env) {
+  if (!NW_STOCKS || Date.now() - NW_STOCKS_AT > 6 * 3600000) {
+    const d = await assetJson(env, "data-list.json");
+    const stocks = (d && d.stocks) || [];
+    NW_STOCKS = { index: buildIndex(stocks), nameOf: new Map(stocks.map((x) => [x.symbol, x.name])) };
+    NW_STOCKS_AT = Date.now();
+  }
+  return NW_STOCKS;
+}
+// NSE needs the cookie from its homepage. Kept for ten minutes.
+async function nseCookie() {
+  if (NW_COOKIE && Date.now() - NW_COOKIE_AT < 10 * 60000) return NW_COOKIE;
+  try {
+    const r = await ft("https://www.nseindia.in/", { headers: { "user-agent": NSE_UA, accept: "text/html" } }, 8000);
+    NW_COOKIE = (typeof r.headers.getSetCookie === "function" ? r.headers.getSetCookie() : []).map((c) => c.split(";")[0]).join("; ");
+  } catch (e) { NW_COOKIE = ""; }
+  NW_COOKIE_AT = Date.now();
+  return NW_COOKIE;
+}
+// One source. Returns { ok, status, items }. Never throws.
+async function nwGet(u, kind, src, withCookie = false) {
+  try {
+    const headers = { "user-agent": withCookie ? NSE_UA : YH.headers["user-agent"], accept: kind === "json" ? "application/json" : "application/rss+xml, application/xml, text/xml, */*" };
+    if (withCookie) { headers.referer = "https://www.nseindia.in/"; const c = await nseCookie(); if (c) headers.cookie = c; }
+    const r = await ft(u, { headers }, 8000);
+    if (!r.ok) return { ok: false, status: r.status, items: [] };
+    const body = await r.text();
+    return { ok: true, status: r.status, items: kind === "json" ? parseAnnouncements(JSON.parse(body), src) : parseFeed(body, src) };
+  } catch (e) { return { ok: false, status: 0, items: [] }; }
+}
+async function gzipBuf(text) {
+  const s = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(s).arrayBuffer();
+}
+async function gunzipText(buf) {
+  const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(s).text();
+}
+async function runNewsWatch(env) {
+  const kv = kvOf(env);
+  if (!kv || !isOpen()) return { skipped: "market closed or no store" };
+  const day = istDate(), key = "nw:" + day;
+  const { index, nameOf } = await stockIndex(env);
+  const stored = await kv.get(key, "arrayBuffer");
+  const prev = stored ? decodeDay(await gunzipText(stored)) : { cursor: 0, items: [] };
+  const mine = await myStocks(kv);
+  // Rotate through holdings, five per run, so each run stays a small set of requests
+  const held = [...mine].filter((s) => nameOf.has(s)).sort();
+  const pick = held.length ? [...new Set([0, 1, 2, 3, 4].map((i) => held[(prev.cursor + i) % held.length]))] : [];
+  const nextCursor = held.length ? (prev.cursor + pick.length) % held.length : 0;
+  const jobs = [
+    ...NW_RSS.map((f) => nwGet(f.u, "rss", f.src)),
+    nwGet(NW_ANN.u, "json", NW_ANN.src, true),
+    nwGet(GN("Indian stock market NSE today"), "rss", 2),
+    ...pick.map((s) => nwGet(GN((nameOf.get(s) || s) + " share"), "rss", 2)),
+  ];
+  const results = await Promise.all(jobs);
+  // Duplicate check: same fingerprint, or the same story with the same direction (outlets reword the same event)
+  const seenFp = new Set(prev.items.map((x) => fingerprint(x.t)));
+  const seenTok = prev.items.map((x) => ({ tok: storyTokens(x.t), dir: x.dir }));
+  const fresh = [];
+  for (const r of results) for (const it of r.items) {
+    const fp = fingerprint(it.t);
+    if (!fp || seenFp.has(fp)) continue;
+    const im = impact(it.t), tok = storyTokens(it.t);
+    if (seenTok.some((o) => o.dir === im.dir && sameStory(o.tok, tok))) continue;
+    seenFp.add(fp); seenTok.push({ tok, dir: im.dir });
+    fresh.push({ ts: it.ts, src: it.src, dir: im.dir, conf: im.conf, cat: im.cat, syms: it.syms || mentions(it.t, index), t: it.t.slice(0, 200), u: it.u });
+  }
+  if (fresh.length || nextCursor !== prev.cursor) {
+    await kv.put(key, await gzipBuf(encodeDay(nextCursor, prev.items.concat(fresh))), { expirationTtl: NW_TTL });
+  }
+  const alerts = fresh.filter((f) => f.dir !== 0 && f.conf !== "None" && f.syms.some((s) => mine.has(s)));
+  let sent = 0, failed = 0;
+  for (const a of alerts.slice(0, 10)) {
+    const s = a.syms.find((x) => mine.has(x));
+    const text = `📰 <b>${nwEsc(s)}</b> ${nwEsc(nameOf.get(s) || "")} · ${a.conf} · ${a.dir > 0 ? "positive" : "negative"} · ${nwEsc(categoryLabel(a.cat))}\n${nwEsc(a.t)}${a.u ? "\n" + nwEsc(a.u) : ""}\n<i>Headline wording only. Not advice.</i>`;
+    const r = await tgSend(env, text);
+    if (r.ok) sent++; else failed++;
+  }
+  return { sources: jobs.length, ok: results.filter((r) => r.ok).length, fresh: fresh.length, alerts: alerts.length, sent, failed };
+}
+
+// Source health for the portal (no holdings, no personal data). Cached for five minutes.
+async function newsSources(rq, env, ip) {
+  if (limited("ns" + ip, 20)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const out = await cached("nwsrc", 300, async () => {
+    const rows = [];
+    for (const f of NW_RSS) {
+      const r = await nwGet(f.u, "rss", f.src);
+      rows.push({ id: f.id, ok: r.ok, status: r.status, items: r.items.length, newest: r.items.length ? new Date(Math.max(...r.items.map((x) => x.ts))).toISOString() : null });
+    }
+    const a = await nwGet(NW_ANN.u, "json", NW_ANN.src, true);
+    let keys = [];
+    try { const c = await nseCookie(); const r = await ft(NW_ANN.u, { headers: { "user-agent": NSE_UA, referer: "https://www.nseindia.in/", ...(c ? { cookie: c } : {}) } }, 8000); const j = await r.json(); const row = (Array.isArray(j) ? j : (j && (j.data || j.announcements)) || [])[0]; keys = row ? Object.keys(row).slice(0, 20) : []; } catch (e) { keys = []; }
+    rows.push({ id: NW_ANN.id, ok: a.ok, status: a.status, items: a.items.length, fields: keys, note: a.ok && !a.items.length ? "Answered with no rows that match the expected fields. The fields list shows what NSE sends." : "" });
+    const g = await nwGet(GN("Indian stock market NSE today"), "rss", 2);
+    rows.push({ id: "google-news", ok: g.ok, status: g.status, items: g.items.length });
+    return rows;
+  });
+  return R({ sources: out, at: new Date().toISOString() }, 200, "public, max-age=120");
+}
+
+// Archive for the weekly evidence script. Public headlines only: no holdings, no alert data.
+async function newsArchive(rq, env, ip) {
+  const kv = kvOf(env);
+  if (!kv) return R({ error: "Archive is not switched on." }, 503);
+  if (limited("na" + ip, 30)) return R({ error: "Too many requests. Try again in a minute." }, 429);
+  const day = new URL(rq.url).searchParams.get("day") || "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return R({ error: "Give the day as YYYY-MM-DD" }, 400);
+  const buf = await kv.get("nw:" + day, "arrayBuffer");
+  if (!buf) return R({ error: "No archive for that day" }, 404);
+  return new Response(await gunzipText(buf), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
 // Every 5 minutes in market hours: stocks that moved a lot today or in the last ~5 minutes. Each stock is sent at most once per hour per direction.
 async function runSharpMoves(env) {
   const kv = kvOf(env);
@@ -843,6 +973,7 @@ export default {
     const holiday = HOL.has(istDate());   // weekday NSE holiday: no session, so no brief, digest or sharp-move alerts built on the last session's numbers
     if (event && event.cron === BRIEF_CRON) { if (!holiday) await runBrief(env); return; }
     if (event && event.cron === DIGEST_CRON) { if (!holiday) await runDigest(env); return; }
+    if (event && event.cron === NEWS_CRON) { if (!holiday) await runNewsWatch(env).catch((e) => console.log("news watch", (e && e.message) || "error")); return; }
     await runAlerts(env);   // still runs on holidays so the "last checked" heartbeat stays fresh; nothing new can cross
     if (!holiday) await runSharpMoves(env).catch((e) => console.log("sharp moves", (e && e.message) || "error"));
   },
@@ -970,6 +1101,8 @@ export default {
       } catch (e) { return R({ error: "No data for " + sym }, /404|not enough|no data/.test(e.message) ? 404 : 503); }
     }
 
+    if (p === "/api/news/archive") return newsArchive(rq, env, ip);
+    if (p === "/api/news/sources") return newsSources(rq, env, ip);
     if (p === "/api/news") {
       const q = (url.searchParams.get("q") || "").replace(/[<>]/g, "").slice(0, 80);
       if (limited("n" + ip, 80)) return R({ error: "Too many requests" }, 429);
