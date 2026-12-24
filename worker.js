@@ -505,7 +505,7 @@ async function history(sym) {
 const kvOf = (env) => env.ALERTS || env.DALALLENS_ALERTS || null;
 const SITE = (env) => String(env.SITE_URL || "https://dalallens.juinaturals.com");
 const BRIEF_CRON = "30 3 * * 1-5";   // 09:00 IST on weekdays: the morning brief. Must match wrangler.jsonc exactly.
-const NEWS_CRON = "* 3-10 * * 1-5";   // every minute, 08:30 to 15:59 IST: the news watch only. Must match wrangler.jsonc exactly.
+const NEWS_CRON = "2-59/5 3-10 * * 1-5";   // every 5 minutes (saves KV quota): the news watch only. Must match wrangler.jsonc exactly.
 const DIGEST_CRON = "7 10 * * 1-5";   // 15:37 IST on weekdays, just after the close. Must match wrangler.jsonc exactly.
 const withTimeout = (p, ms) => new Promise((res) => { const t = setTimeout(() => res(null), ms); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(null); }); });
 
