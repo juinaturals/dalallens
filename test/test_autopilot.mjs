@@ -12,3 +12,11 @@ for (let n = 520; n <= 700; n++) {
 assert(s.closed.every((t) => t.entryDate > s.since && t.exitDate >= t.entryDate));
 assert(Math.abs(s.cash + s.pos.reduce((a, p) => a + p.qty * p.last, 0) - s.equity) < 1);
 console.log("autopilot ok, closed trades:", s.closed.length);
+let t = null;
+for (let n = 520; n <= 700; n++) t = step(t, cut(n), meta, day(full.t[n - 1]), true, { targetR: 2, trailAtr: 2, requireLaterProfit: false, minTrades: 1 });
+assert(t.cash >= 0 && t.events.length <= 100 && t.config.targetR === 2);
+console.log("autopilot options ok, closed trades:", t.closed.length, "alerts:", t.events.length);
+assert(t.closed.every((x) => x.research?.why && x.research.date < x.exitDate));
+console.log("autopilot research ok");
+assert(t.closed.every((x) => x.research.marks.every((m) => m[4] <= x.research.date && x.research.chart[m[1]] != null)));
+console.log("autopilot history marks ok");
