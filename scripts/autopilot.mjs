@@ -4,8 +4,9 @@ import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { STRATEGIES, indicators, runStrategy, splitTrades, statsOf } from "./strategy_core.mjs";
 
+export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [] };
 const RULES = STRATEGIES.filter((s) => !s.benchmark);
-const START = 1000000, MAX_POS = 10, RISK = 0.01, MAX_WEIGHT = 0.1, SIDE = 0.0015;
+const SIDE = 0.0015;
 export const day = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
 
 export function pick(data, meta, asOf, n = 20) {
@@ -22,12 +23,35 @@ export function pick(data, meta, asOf, n = 20) {
   return rows.sort((p, q) => q.score - p.score).slice(0, n);
 }
 
-export function step(state, data, meta, asOf, fresh) {
-  const s = state || { since: asOf, date: "", cash: START, pos: [], orders: [], closed: [], curve: [] };
-  if (asOf <= s.date) return s;
+// Why a rule fired, using only bars up to the signal date.
+function explain(full, S, at) {
+  const b = Object.fromEntries(Object.entries(full).map(([k, a]) => [k, a.slice(0, at + 1)])), x = indicators(b), i = at, c = b.c[i];
+  const f = (v) => (v == null ? "–" : v.toFixed(2)), t = splitTrades(runStrategy(b, S, 0.3, x), b);
+  const why = {
+    golden_cross: `50-day average ${f(x.sma50[i])} crossed above 200-day ${f(x.sma200[i])}`,
+    pullback_uptrend: `Close ${f(c)} is above 200-day average ${f(x.sma200[i])} and RSI(2) is ${f(x.rsi2[i])}, under 10`,
+    rsi_reversion: `RSI(14) is ${f(x.rsi14[i])}, under 30`,
+    breakout_20: `Close ${f(c)} broke above the prior 20-day high ${f(x.hh20[i])}`,
+    bollinger_reversion: `Close ${f(c)} is below the lower Bollinger band ${f(x.bbLo[i])}`,
+    macd_turn: `MACD histogram turned positive with price above the 200-day average`,
+  }[S.id];
+  const avgVol = b.v.slice(-21, -1).reduce((a, v) => a + v, 0) / 20;
+  const off = Math.max(0, b.c.length - 250);
+  const marks = runStrategy(b, S, 0.3, x).filter((m) => m.reason !== "end" && m.entryI >= off).map((m) => [m.entryI - off, m.exitI - off, +m.net.toFixed(1), day(m.entryT), day(m.exitT)]);
+  return { marks, stopAtr: S.stopAtr, atr: x.atr14[i], date: day(b.t[i]), rule: S.name, why, close: c, sma50: x.sma50[i], sma200: x.sma200[i], rsi14: x.rsi14[i], atrPct: (x.atr14[i] / c) * 100, vol: avgVol ? b.v[i] / avgVol : null, past: statsOf(t.is), later: statsOf(t.oos), chart: b.c.slice(-250).map((v) => +v.toFixed(2)) };
+}
+
+export function step(state, data, meta, asOf, fresh, config = {}) {
+  const C = { ...DEFAULTS, ...config };
+  const s = state || { since: asOf, date: "", startCash: C.capital, cash: C.capital, pos: [], orders: [], closed: [], curve: [] };
+  if (asOf <= s.date) { s.newEvents = []; return s; }
+  s.newEvents = [];
+  const note = (type, sym, d, text) => s.newEvents.push({ id: `${d}:${type}:${sym}`, type, sym, d, text });
+  const rs = (v) => "₹" + v.toFixed(2);
   const sell = (p, px, date, reason) => {
+    note("SOLD", p.sym, date, `Sold ${p.qty} at ${rs(px)} (${reason})`);
     s.cash += p.qty * px * (1 - SIDE);
-    s.closed.push({ sym: p.sym, rule: p.rule, qty: p.qty, entry: p.entry, entryDate: p.entryDate, exit: px, exitDate: date, reason, pl: p.qty * (px * (1 - SIDE) - p.entry * (1 + SIDE)) });
+    s.closed.push({ sym: p.sym, rule: p.rule, qty: p.qty, entry: p.entry, entryDate: p.entryDate, exit: px, exitDate: date, reason, research: p.research, pl: p.qty * (px * (1 - SIDE) - p.entry * (1 + SIDE)) });
   };
   // 1. replay every new bar for pending buys and open positions
   const items = [...s.pos, ...s.orders];
@@ -38,7 +62,7 @@ export function step(state, data, meta, asOf, fresh) {
     if (at < 0) { (p.entry ? s.pos : s.orders).push(p); continue; }
     // splits and bonuses: history is re-adjusted, so rescale stored prices
     const f = b.c[at] / p.refClose;
-    if (Math.abs(f - 1) > 0.02) p = { ...p, refClose: b.c[at], atr: p.atr * f, ...(p.entry && { entry: p.entry * f, stop: p.stop * f, qty: Math.round(p.qty / f) }) };
+    if (Math.abs(f - 1) > 0.02) p = { ...p, refClose: b.c[at], atr: p.atr * f, ...(p.entry && { entry: p.entry * f, stop: p.stop * f, target: p.target && p.target * f, hi: p.hi && p.hi * f, qty: Math.round(p.qty / f) }) };
     const x = indicators(b);
     let gone = false;
     for (let i = at + 1; i < b.c.length && !gone; i++) {
@@ -46,36 +70,56 @@ export function step(state, data, meta, asOf, fresh) {
       if (d <= s.date) continue;
       if (!p.entry) {
         const stop = b.o[i] - S.stopAtr * p.atr;
-        const qty = Math.floor(Math.min((p.equity * RISK) / (b.o[i] - stop), (p.equity * MAX_WEIGHT) / b.o[i], s.cash / (b.o[i] * (1 + SIDE))));
+        const qty = Math.floor(Math.min((p.equity * C.riskPct / 100) / (b.o[i] - stop), (p.equity * C.maxStockPct / 100) / b.o[i], s.cash / (b.o[i] * (1 + SIDE))));
         if (qty < 1) { gone = true; break; }
         s.cash -= qty * b.o[i] * (1 + SIDE);
-        p = { ...p, qty, entry: b.o[i], entryDate: d, stop };
+        p = { ...p, qty, entry: b.o[i], entryDate: d, stop, hi: b.o[i], target: C.targetR > 0 ? b.o[i] + C.targetR * (b.o[i] - stop) : null };
+        note("BOUGHT", p.sym, d, `Bought ${qty} at ${rs(b.o[i])}, stop ${rs(stop)}`);
       } else if (p.sellNext) { sell(p, b.o[i], d, p.sellNext); gone = true; break; }
       if (b.l[i] <= p.stop) { sell(p, Math.min(b.o[i], p.stop), d, "stop"); gone = true; break; }
+      if (p.target && b.h[i] >= p.target) { sell(p, Math.max(b.o[i], p.target), d, "target"); gone = true; break; }
+      // trailing stop moves after today's low is checked, so it applies from the next bar
+      p.hi = Math.max(p.hi ?? p.entry, b.h[i]);
+      if (C.trailAtr > 0) p.stop = Math.max(p.stop, p.hi - C.trailAtr * p.atr);
       const held = i - b.t.findIndex((t) => day(t) === p.entryDate) + 1;
       if (S.maxHold && held >= S.maxHold) p.sellNext = "time";
       else if (S.exit(x, i)) p.sellNext = "signal";
+      if (p.sellNext) note("SELL", p.sym, d, `Sell at next open (${p.sellNext})`);
     }
     if (!gone) { p.last = b.c.at(-1); (p.entry ? s.pos : s.orders).push(p); }
   }
   // 2. today's list and new orders
   const equity = s.cash + s.pos.reduce((a, p) => a + p.qty * (p.last ?? p.entry), 0);
+  let above = 0, total = 0;
+  for (const b of data.values()) if (b.c.length >= 200 && day(b.t.at(-1)) === asOf) { total++; if (b.c.at(-1) > b.c.slice(-200).reduce((a, v) => a + v, 0) / 200) above++; }
+  s.breadth = total ? Math.round((above / total) * 100) : null;
+  const marketOk = !C.minBreadthPct || s.breadth >= C.minBreadthPct;
+  const rules = RULES.filter((S) => !C.rules.length || C.rules.includes(S.id));
   s.top = pick(data, meta, asOf).map((r) => {
     const b = data.get(r.sym), x = indicators(b), L = b.c.length - 1;
-    const rec = RULES.map((S) => ({ S, st: statsOf(splitTrades(runStrategy(b, S, 0.3, x), b).is), oos: statsOf(splitTrades(runStrategy(b, S, 0.3, x), b).oos) }));
-    const armed = rec.filter((e) => x.ok[L] && e.S.entry(x, L) && e.st.n >= 8 && e.st.avgPct > 0).sort((p, q) => q.st.avgPct - p.st.avgPct)[0];
+    const rec = rules.map((S) => { const t = splitTrades(runStrategy(b, S, 0.3, x), b); return { S, st: statsOf(t.is), oos: statsOf(t.oos) }; });
+    const armed = rec.filter((e) => x.ok[L] && e.S.entry(x, L) && e.st.n >= C.minTrades && e.st.avgPct > 0 && (!C.requireLaterProfit || e.oos.avgPct > 0)).sort((p, q) => q.st.avgPct - p.st.avgPct)[0];
     const held = [...s.pos, ...s.orders].some((p) => p.sym === r.sym);
-    if (armed && fresh && !held && s.pos.length + s.orders.length < MAX_POS)
+    if (armed && fresh && !held && marketOk && s.pos.length + s.orders.length < C.maxPositions) {
       s.orders.push({ sym: r.sym, rule: armed.S.id, refDate: asOf, refClose: b.c[L], atr: x.atr14[L], equity });
+      note("BUY", r.sym, asOf, `Buy at next open (${armed.S.name}), last close ${rs(b.c[L])}, approx stop ${rs(b.c[L] - armed.S.stopAtr * x.atr14[L])}`);
+    }
     return { ...r, close: b.c[L], signal: armed?.S.name ?? null, oosAvg: armed?.oos.avgPct ?? null, oosN: armed?.oos.n ?? null };
   });
-  s.date = asOf; s.equity = equity; s.fresh = fresh; s.startCash = START;
+  for (const p of [...s.pos, ...s.orders]) {
+    const b = data.get(p.sym), S = RULES.find((e) => e.id === p.rule), at = b ? b.t.findIndex((t) => day(t) === p.refDate) : -1;
+    if (p.research || !S || at < 200) continue;
+    const top = s.top.find((e) => e.sym === p.sym);
+    p.research = { ...explain(b, S, at), ...(p.refDate === asOf && { score: top && Math.round(top.score), breadth: s.breadth }) };
+  }
+  s.date = asOf; s.equity = equity; s.fresh = fresh; s.config = C;
+  s.events = [...(s.events || []), ...s.newEvents].slice(-100);
   s.curve.push({ d: asOf, v: Math.round(equity) });
   return s;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const root = new URL("../", import.meta.url), out = new URL("public/autopilot.json", root);
+  const root = new URL("../", import.meta.url), out = new URL("public/autopilot.json", root), cfg = new URL("public/autopilot-config.json", root);
   const meta = new Map(JSON.parse(readFileSync(new URL("public/data-list.json", root))).stocks.map((m) => [m.symbol, m]));
   const data = new Map();
   const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -111,7 +155,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const asOf = Object.keys(count).filter((d) => count[d] >= 100).sort().at(-1);
   if (!asOf) throw new Error("No usable price history");
   const fresh = (Date.now() - Date.parse(asOf)) / 864e5 <= 4;
-  const s = step(existsSync(out) ? JSON.parse(readFileSync(out)) : null, data, meta, asOf, fresh);
+  const s = step(existsSync(out) ? JSON.parse(readFileSync(out)) : null, data, meta, asOf, fresh, existsSync(cfg) ? JSON.parse(readFileSync(cfg)) : {});
   writeFileSync(out, JSON.stringify(s));
   console.log("autopilot", asOf, "fresh", fresh, "top", s.top?.length, "orders", s.orders.length, "positions", s.pos.length);
+  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = process.env;
+  if (token && chat && s.newEvents.length) {
+    const text = "Autopilot (paper)\n" + s.newEvents.map((e) => `${e.type} ${e.sym} ${e.d}: ${e.text}`).join("\n");
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: text.slice(0, 4000) }) }).catch(() => null);
+    console.log("telegram", res?.ok ? "sent" : "failed");
+  }
 }
