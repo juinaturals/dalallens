@@ -1,0 +1,126 @@
+"""Daily holding-call record. Opens the real app with your synced data, lets it make its calls, saves any change
+to your sync record and sends the change to Telegram. Runs even when you never open the app.
+
+Needs: SITE_URL, DL_SYNC_CODE. Optional: CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET, LIVE_CHECK_TOKEN, TG_TOKEN, TG_CHAT.
+The log never prints symbols, prices or the sync code, because Actions logs can be public.
+"""
+import json, os, sys, time, urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "test"))
+from live_guard import live_headers  # the same access headers the live check uses
+
+REC = "dl_callrec"
+
+
+def fail(msg):
+    print("FAILED: " + msg)
+    sys.exit(1)
+
+
+def http(url, headers=None, data=None, method="GET"):
+    req = urllib.request.Request(url, data=data, method=method, headers={"user-agent": "dalallens-record", **(headers or {})})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read().decode()
+
+
+def get_blob(url):
+    try:
+        blob = json.loads(http(url, live_headers()))
+        return blob if isinstance(blob.get("keys"), dict) else {"keys": {}}
+    except Exception as e:  # never print e: it can carry the address with the code
+        fail("could not read the sync data (%s). Check SITE_URL, the code and the Access secrets." % type(e).__name__)
+
+
+def rows_of(blob):
+    try:
+        return json.loads(blob["keys"][REC]["v"])
+    except Exception:
+        return []
+
+
+def changes(before, after):
+    """New rows with the call each one replaced. Imported journal rows are not news."""
+    seen = {(r["d"], r["s"], r["a"]) for r in before}
+    last = {r["s"]: r["a"] for r in before}
+    return [(last.get(r["s"]), r) for r in after if (r["d"], r["s"], r["a"]) not in seen and r.get("src") != "j"]
+
+
+def message(new):
+    first = [r for prev, r in new if prev is None]
+    moved = [(prev, r) for prev, r in new if prev is not None]
+    lines = ["%s: %s → %s at ₹%s. %s" % (r["s"], prev, r["a"], r["p"], r.get("w", "")) for prev, r in moved]
+    if first:
+        lines.append("%d holding(s) recorded for the first time." % len(first))
+    return ("DalalLens holding calls\n\n" + "\n\n".join(lines))[:3900]
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+
+    site = os.environ.get("SITE_URL", "").strip().rstrip("/")
+    code = os.environ.get("DL_SYNC_CODE", "").strip().lower()
+    if not site or not code:
+        fail("SITE_URL and DL_SYNC_CODE are needed")
+    url = site + "/api/sync?c=" + code
+    start = get_blob(url)
+    seed = {k: o["v"] for k, o in start["keys"].items() if k.startswith("dl_") and not k.startswith("dl_sync")}
+    if "dl_holds" not in seed:
+        fail("no holdings in the sync data. Open the app, turn on sync in Backup and restore, and wait a minute.")
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
+        extra = live_headers()
+        if extra:  # only our own site gets the secrets, never a third-party script host
+            page.route(site + "/**", lambda route: route.continue_(headers={**route.request.headers, **extra}))
+        # No sync code is set in this browser, so the app cannot overwrite your synced data.
+        page.add_init_script("(()=>{const d=%s;for(const k in d)if(localStorage.getItem(k)==null)localStorage.setItem(k,d[k])})()" % json.dumps(seed))
+        page.goto(site + "/", timeout=90000)
+        page.wait_for_function("window.dlCallScore && window.DLSync", timeout=90000)
+        page.evaluate("go('Portfolio')")
+        state, deadline = {"reason": "not started"}, time.time() + 420
+        while time.time() < deadline:
+            state = page.evaluate("dlCallScore.tick()")
+            if state.get("ok"):
+                break
+            page.wait_for_timeout(5000)
+        if not state.get("ok"):
+            fail("the app did not produce calls: " + str(state.get("reason")))
+        page.wait_for_timeout(int(os.environ.get("SETTLE_MS", "30000")))  # let the last checks load, then take the final call
+        state = page.evaluate("dlCallScore.tick()")
+        mine = page.evaluate("localStorage.getItem('%s')||'[]'" % REC)
+
+        latest = get_blob(url)  # read again: you may have used the app while this ran
+        before = rows_of(latest)
+        merged = page.evaluate("([a,b])=>DLSync.mergeRec(a,b)", [json.dumps(before), mine])
+        after = json.loads(merged)
+        browser.close()
+
+    print("Holdings with a call: %d. Without: %d." % (state.get("calls", 0), state.get("missing", 0)))
+    if after == before:
+        print("No call changed.")
+        return
+    now = int(time.time() * 1000)
+    latest["keys"][REC] = {"v": merged, "t": now}
+    latest["t"] = now
+    try:
+        http(url, live_headers(), json.dumps(latest).encode(), "PUT")
+    except Exception as e:
+        fail("could not save the record (%s)" % type(e).__name__)
+    new = changes(before, after)
+    print("Saved %d new row(s)." % len(new))
+
+    token, chat = os.environ.get("TG_TOKEN"), os.environ.get("TG_CHAT")
+    if new and token and chat:
+        api = os.environ.get("TG_API", "https://api.telegram.org")
+        try:
+            http(api + "/bot" + token + "/sendMessage", {"content-type": "application/json"},
+                 json.dumps({"chat_id": chat, "text": message(new)}).encode(), "POST")
+            print("Telegram sent.")
+        except Exception as e:
+            fail("record saved, but Telegram did not accept the message (%s)" % type(e).__name__)
+
+
+if __name__ == "__main__":
+    main()
