@@ -40,3 +40,19 @@ for (const [nf, want] of [[1, true], [-1, false]]) {
   assert(m.niftyUp === want);
 }
 console.log("autopilot quick dip mode and Nifty filter ok");
+let lim = null;
+for (let n = 520; n <= 700; n++) lim = step(lim, cut(n), meta, day(full.t[n - 1]), true, { requireLaterProfit: false, minTrades: 1, maxPerSector: 1, maxOpenRiskPct: 2, pauseDrawdownPct: 50 });
+assert(lim.pos.length + lim.orders.length <= 2 && lim.paused === false);
+console.log("autopilot portfolio limits ok");
+{ // server watch: sends once, then stays quiet
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
+  const code = src.slice(src.indexOf("async function runAutopilotWatch"), src.indexOf("async function runSharpMoves"));
+  const store = new Map(), sent = [];
+  const watch = new Function("kvOf", "isOpen", "assetJson", "livePrices", "istDate", "tgSend", code + "return runAutopilotWatch;")(
+    () => ({ get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) }), () => true,
+    async () => ({ pos: [{ sym: "AAA", stop: 100 }] }), async () => new Map([["AAA", 99]]), () => "d", async (e, t) => { sent.push(t); return { ok: true }; });
+  await watch({}); await watch({});
+  assert(sent.length === 1 && sent[0].includes("stop crossed"));
+  console.log("autopilot server watch ok");
+}
