@@ -764,6 +764,29 @@ async function newsArchive(rq, env, ip) {
 }
 
 // Every 5 minutes in market hours: stocks that moved a lot today or in the last ~5 minutes. Each stock is sent at most once per hour per direction.
+// Autopilot paper holdings: Telegram when a stop or target is near or crossed, once a day each. Needs KV so it can't repeat.
+async function runAutopilotWatch(env) {
+  const kv = kvOf(env);
+  if (!kv || !isOpen()) return { skipped: "market closed" };
+  const state = await assetJson(env, "autopilot.json"), held = (state && state.pos) || [];
+  if (!held.length) return { skipped: "no holdings" };
+  const prices = await livePrices(held.map((p) => p.sym)), key = "apwatch:" + istDate();
+  const seen = new Set(JSON.parse((await kv.get(key)) || "[]")), lines = [], ids = [];
+  const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  for (const p of held) {
+    const v = prices.get(p.sym);
+    if (!v) continue;
+    const hit = v <= p.stop ? "stop crossed" : p.target && v >= p.target ? "target reached" : v <= p.stop * 1.02 ? "within 2% of stop" : null;
+    if (!hit || seen.has(p.sym + hit)) continue;
+    ids.push(p.sym + hit);
+    lines.push(`<b>${esc(p.sym)}</b> ${hit}: price ${v}, stop ${p.stop.toFixed(2)}`);
+  }
+  if (!lines.length) return { sent: 0 };
+  const r = await tgSend(env, "Autopilot (paper), prices may be delayed\n" + lines.join("\n"));
+  if (r.ok) await kv.put(key, JSON.stringify([...seen, ...ids]), { expirationTtl: 172800 });
+  return { sent: r.ok ? lines.length : 0 };
+}
+
 async function runSharpMoves(env) {
   const kv = kvOf(env);
   if (!kv || !isOpen()) return { skipped: "market closed" };
@@ -1053,6 +1076,7 @@ export default {
     if (event && event.cron === DIGEST_CRON) { if (!holiday) await runDigest(env); return; }
     if (event && event.cron === NEWS_CRON) { if (!holiday) await runNewsWatch(env).catch((e) => console.log("news watch", (e && e.message) || "error")); return; }
     await runAlerts(env);   // still runs on holidays so the "last checked" heartbeat stays fresh; nothing new can cross
+    if (!holiday) await runAutopilotWatch(env).catch((e) => console.log("autopilot watch", (e && e.message) || "error"));
     if (!holiday) await runSharpMoves(env).catch((e) => console.log("sharp moves", (e && e.message) || "error"));
   },
   async fetch(rq, env) {
