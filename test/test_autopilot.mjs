@@ -20,3 +20,5 @@ assert(t.closed.every((x) => x.research?.why && x.research.date < x.exitDate));
 console.log("autopilot research ok");
 assert(t.closed.every((x) => x.research.marks.every((m) => m[4] <= x.research.date && x.research.chart[m[1]] != null)));
 console.log("autopilot history marks ok");
+assert(Object.keys(t.evidence).length === 6 && t.closed.every((x) => x.review && x.review.days <= 10));
+console.log("autopilot evidence ok");
