@@ -1,0 +1,31 @@
+name: "Record holding calls (weekdays)"
+
+# 16:15 IST, after the close. Secrets: SITE_URL, DL_SYNC_CODE, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET, TG_TOKEN, TG_CHAT.
+# Writes nothing to the repository: holdings and calls stay in your Cloudflare sync storage.
+on:
+  schedule:
+    - cron: "45 10 * * 1-5"
+  workflow_dispatch:
+
+permissions: {contents: read}
+concurrency: {group: record-calls, cancel-in-progress: false}
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: Record today's calls
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          DL_SYNC_CODE: ${{ secrets.DL_SYNC_CODE }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          LIVE_CHECK_TOKEN: ${{ secrets.LIVE_CHECK_TOKEN }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: python -u scripts/record_calls.py
