@@ -216,9 +216,32 @@ function page(){
   <p class="d">Your holdings, watchlist, alerts, notes and alert inbox are kept only in this browser. Save a backup file to keep them safe or move them to another device.</p>
   <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" onclick="DLKitUI.backup()">Download backup</button>
   <label class="btn" style="cursor:pointer">Restore from file<input type="file" accept="application/json,.json" onchange="DLKitUI.restore(this.files[0])" style="display:none"></label></div>
-  ${BK?`<p class="d" style="margin-top:6px">${esc(BK)}</p>`:""}</div>`;
+  ${BK?`<p class="d" style="margin-top:6px">${esc(BK)}</p>`:""}</div>
+ ${syncCard()}`;
+}
+// Switch for sync.js. The daily "Record holding calls" job reads the same synced data.
+let SY_SHOW=false,SY_MSG="";
+function syncCard(){
+ if(!window.DLSync)return"";
+ const st=DLSync.status(),head='<div class="card" id="dlsync"><h3 style="margin:0">Sync and daily record</h3>';
+ const msg=SY_MSG||st.msg;
+ if(!st.on)return head+`<p class="d">Keeps your holdings and settings the same on your devices, and lets the daily job record your holding calls. They are stored in your own Cloudflare storage.</p>
+  <button class="btn" onclick="DLKitUI.syncOn()">Turn on sync</button>
+  <p class="d">Already on for another device? Enter that code here.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap"><input id="syC" placeholder="Sync code" autocomplete="off" style="width:240px"><button class="btn" onclick="DLKitUI.syncJoin()">Use this code</button></div>
+  ${msg?`<p class="wn">${esc(msg)}</p>`:""}</div>`;
+ return head+`<p class="d">Sync is on.${st.last?" Last synced "+new Date(st.last).toLocaleTimeString("en-IN")+".":""} ${esc(msg)}</p>
+  <p class="d">This code is your DL_SYNC_CODE. Anyone who has it can read your holdings, so keep it private.</p>
+  ${SY_SHOW?`<input readonly value="${esc(st.code)}" onclick="this.select()" style="width:100%">`:""}
+  <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" onclick="DLKitUI.syncShow()">${SY_SHOW?"Hide code":"Show code"}</button><button class="btn" onclick="DLKitUI.syncNow()">Sync now</button><button class="btn" onclick="DLKitUI.syncOff()">Turn off on this device</button></div></div>`;
 }
 window.DLKitUI={
+ async syncOn(){SY_MSG="";await DLSync.start();SY_SHOW=true;render()},
+ async syncJoin(){const c=document.getElementById("syC").value.trim();if(!c){SY_MSG="Enter the code first.";render();return}
+  const ok=await DLSync.start(c);SY_MSG=ok===false?"That is not a valid sync code.":"";render()},
+ async syncNow(){SY_MSG="";await DLSync.sync();render()},
+ syncShow(){SY_SHOW=!SY_SHOW;render()},
+ syncOff(){DLSync.stop();SY_SHOW=false;SY_MSG="";render()},
  async whatIf(){
   await uni();
   const trade={s:document.getElementById("wiS").value.trim(),side:document.getElementById("wiD").value,q:document.getElementById("wiQ").value,price:document.getElementById("wiP").value};
