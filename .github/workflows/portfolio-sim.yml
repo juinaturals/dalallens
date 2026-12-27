@@ -1,0 +1,69 @@
+name: "Portfolio simulation (you choose)"
+
+# Actions tab -> this workflow -> Run workflow. Fill in the boxes and the result appears in the
+# "Portfolio simulation (history)" section of rules.html.
+#   rule: one of pullback_uptrend, rsi_reversion, breakout_20, bollinger_reversion, golden_cross, macd_turn
+#   capital: starting money in rupees (default 1000000)
+#   max_positions: most stocks held at once (default 10)
+#   risk_pct: percent of the account risked per trade, to the stop (default 1)
+#   cost: round-trip cost in percent (default 0.3)
+on:
+  workflow_dispatch:
+    inputs:
+      rule:
+        description: "Rule id"
+        required: true
+        default: "pullback_uptrend"
+      capital:
+        description: "Starting capital (rupees)"
+        required: false
+        default: "1000000"
+      max_positions:
+        description: "Most stocks held at once"
+        required: false
+        default: "10"
+      risk_pct:
+        description: "Percent risked per trade"
+        required: false
+        default: "1"
+      cost:
+        description: "Round-trip cost (percent)"
+        required: false
+        default: "0.3"
+
+permissions: {contents: write}
+concurrency: {group: market-data, cancel-in-progress: false}
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Rebuild raw price history from packed/
+        run: python3 scripts/pack_history.py --unpack
+      - name: Run the simulation
+        env:
+          RULE: ${{ inputs.rule }}
+          CAPITAL: ${{ inputs.capital }}
+          MAX_POS: ${{ inputs.max_positions }}
+          RISK_PCT: ${{ inputs.risk_pct }}
+          COST: ${{ inputs.cost }}
+        run: node scripts/portfolio_sim.mjs
+      - name: Commit the result
+        if: always()
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add public/portfolio-sim.json
+          git diff --cached --quiet && exit 0
+          git commit -m "portfolio simulation $(date -u +%F-%H%M)"
+          for i in 1 2 3; do
+            git pull --rebase --autostash -X theirs && git push && exit 0
+            git rebase --abort 2>/dev/null || true
+            sleep 15
+          done
+          exit 1
