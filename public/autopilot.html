@@ -48,7 +48,8 @@ function more(o){
   return h;
 }
 let PAT=null;
-const PLAIN={golden_cross:["The medium-term average has moved above the long-term one, which can mark the start of an uptrend.","the 50-day average falls back below the 200-day"],
+const PLAIN={quick_dip:["The stock is in a long uptrend and has had a very sharp short dip. The rule bets on a bounce, with a wide stop.","it closes above its 20-day average, or after 20 sessions"],
+golden_cross:["The medium-term average has moved above the long-term one, which can mark the start of an uptrend.","the 50-day average falls back below the 200-day"],
 pullback_uptrend:["The stock is in a long uptrend and has just dipped sharply. The rule bets on a short bounce.","it closes above its 5-day average, or after 10 sessions"],
 rsi_reversion:["The stock has fallen hard (RSI measures how one-sided recent moves are). The rule bets on a recovery, which may not come.","RSI rises above 55, or after 20 sessions"],
 breakout_20:["The price closed higher than at any point in the previous 20 sessions. The rule bets the move continues.","it closes below the lowest price of the previous 10 sessions"],
@@ -110,10 +111,10 @@ async function live(){
   }catch{$("live").textContent="Live prices unavailable. Retrying in a minute."}
 }
 const FIELDS={capital:"Starting capital (₹)",maxPositions:"Most open positions",riskPct:"Risk per trade (%)",maxStockPct:"Most in one stock (%)",minTrades:"Fewest past trades to trust a rule",targetR:"Profit target, × risk (0 = off)",trailAtr:"Trailing stop, × ATR (0 = off)",minBreadthPct:"Buy only if this % of stocks are above 200-day average",maxGapPct:"Skip buy if it opens this % above signal (0 = off)",requireLaterProfit:"Rule must also profit in the later period"};
-const RULE={golden_cross:"50/200 trend",pullback_uptrend:"Pullback (RSI 2)",rsi_reversion:"Oversold bounce",breakout_20:"20-day breakout",bollinger_reversion:"Bollinger reversion",macd_turn:"MACD turn"};
+const RULE={golden_cross:"50/200 trend",pullback_uptrend:"Pullback (RSI 2)",rsi_reversion:"Oversold bounce",breakout_20:"20-day breakout",bollinger_reversion:"Bollinger reversion",macd_turn:"MACD turn",quick_dip:"Quick dip in uptrend (higher win rate, wide stop)"};
 function form(c){
   if(formDone)return;formDone=true;
-  $("f").innerHTML=Object.entries(FIELDS).map(([k,t])=>`<label>${t}<input name="${k}" ${k==="requireLaterProfit"?`type="checkbox" ${c[k]!==false?"checked":""}`:`type="number" min="0" step="any" value="${c[k]??0}"`}></label>`).join("")+"<b>Rules to use</b>"+Object.entries(RULE).map(([k,t])=>`<label>${t}<input type="checkbox" data-rule="${k}" ${!c.rules?.length||c.rules.includes(k)?"checked":""}></label>`).join("");
+  $("f").innerHTML=Object.entries(FIELDS).map(([k,t])=>`<label>${t}<input name="${k}" ${k==="requireLaterProfit"?`type="checkbox" ${c[k]!==false?"checked":""}`:`type="number" min="0" step="any" value="${c[k]??0}"`}></label>`).join("")+"<b>Rules to use</b>"+Object.entries(RULE).map(([k,t])=>`<label>${t}<input type="checkbox" data-rule="${k}" ${c.rules?.length?c.rules.includes(k):k!=="quick_dip"?"checked":""}></label>`).join("");
   const out=()=>{const o={};for(const k in FIELDS){const e=$("f").elements[k];o[k]=e.type==="checkbox"?e.checked:Math.max(0,+e.value||0)}o.rules=[...$("f").querySelectorAll("[data-rule]:checked")].map(e=>e.dataset.rule);$("json").value=JSON.stringify(o)};
   $("f").oninput=out;out();
   $("copy").onclick=()=>{$("json").select();navigator.clipboard?.writeText($("json").value).then(()=>$("copy").textContent="Copied")};
