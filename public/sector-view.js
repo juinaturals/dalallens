@@ -72,7 +72,7 @@
   // ---------- corrected sector rotation map (relative rotation): position from 26-week trend and its four-week change ----------
   function rrgHTML(AN) {
     const AC = window.AnalyticsCore;
-    const pts = AC && AN && AN.sectors ? AC.rrgPoints(AN.sectors) : [];
+    const pts = AC && AN && AN.sectors ? AC.rrgPoints(AC.relativeSectors(AN.sectors)) : [];
     if (!pts.length) return "<p class='d'>Sector positions appear after the history run.</p>";
     const W = 320, Hh = 320, P = 28;
     const ext = Math.max(1.5, ...pts.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) * 1.2;
@@ -95,24 +95,30 @@
       <text x="${W - P - 6}" y="${P + 14}" font-size="12" text-anchor="end" fill="currentColor" fill-opacity=".7">Leading</text>
       <text x="${P + 6}" y="${Hh - P - 6}" font-size="12" fill="currentColor" fill-opacity=".7">Lagging</text>
       <text x="${W - P - 6}" y="${Hh - P - 6}" font-size="12" text-anchor="end" fill="currentColor" fill-opacity=".7">Weakening</text>
-      <text x="${W / 2}" y="${Hh - 4}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">ahead of Nifty (26 weeks) →</text>
+      <text x="${W / 2}" y="${Hh - 4}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">ahead of average stock (26 weeks) →</text>
       ${bubbles}</svg>`;
-    const legend = `<table style="font-size:12px"><tr><th>#</th><th>Sector</th><th>Position</th><th class="num">Vs Nifty</th><th class="num">Trend, 4 weeks</th><th class="num">Stocks</th></tr>` +
+    const legend = `<table style="font-size:12px"><tr><th>#</th><th>Sector</th><th>Position</th><th class="num">Vs average stock</th><th class="num">Trend, 4 weeks</th><th class="num">Stocks</th></tr>` +
       sorted.map((p) => `<tr><td>${num.get(p.sector)}</td><td><b>${esc(p.sector)}</b></td><td><span style="color:${col[p.quadrant]}">${p.quadrant}</span></td><td class="num ${cls(p.x)}">${p.x >= 0 ? "+" : ""}${p.x.toFixed(1)}</td><td class="num ${cls(p.y)}">${p.y >= 0 ? "+" : ""}${p.y.toFixed(1)}</td><td class="num">${p.n || "–"}</td></tr>`).join("") + "</table>";
     return `<div style="max-width:420px;margin:0 auto">${svg}</div>${legend}`;
   }
 
-  // ---------- stock suggestions in the sectors that are rotating in ----------
-  function suggestionsHTML(AN, stocks) {
+  // ---------- what to do in each sector: a call, stocks to study, and your holdings there ----------
+  const CALL = { Leading: ["Buy or add", "#1a8f4c"], Improving: ["Start small", "#2d6fb5"], Weakening: ["Hold, stop adding", "#b07a10"], Lagging: ["Avoid new buys", "#c8372d"] };
+  const entry = (s) => !s ? "–" : !s.above200 ? "Wait: below 200-day average" : s.rsi >= 70 ? "Wait for a dip: overheated" : "Entry open: buy in 3 parts";
+  function suggestionsHTML(AN, stocks, port, cap) {
     const AC = window.AnalyticsCore;
     if (!AC || !AN) return "<p class='d'>Loading history…</p>";
-    const groups = AC.sectorSuggestions(AN, stocks, { quadrants: ["Leading", "Improving"], perSector: 5, minStocks: 5 });
-    if (!groups.length) return "<p class='d'>No sector is in Leading or Improving right now, so there are no suggestions.</p>";
-    const tag = { Leading: "#1a8f4c", Improving: "#2d6fb5" };
-    return groups.map((g) => `<div style="margin:10px 0 14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><b>${esc(g.sector)}</b><span style="color:${tag[g.quadrant]};font-size:12px">${g.quadrant} · ${g.x >= 0 ? "+" : ""}${g.x.toFixed(1)} vs Nifty · ${g.members} stocks</span></div>
-      <table style="font-size:12px"><tr><th>Stock</th><th class="num">Score</th><th class="num">P/E</th><th>Why it ranks here</th></tr>` +
-      g.picks.map((p) => `<tr><td><b>${esc(p.sym)}</b></td><td class="num">${p.score.toFixed(0)}</td><td class="num">${num(p.pe, 1)}</td><td class="d">${esc(p.reasons.slice(0, 3).join(" · "))}</td></tr>`).join("") + "</table></div>").join("") +
-      `<p class="d" style="font-size:12px">A screen on past prices and the app's score, not a recommendation. Check the company's latest results and news before acting.</p>`;
+    const groups = AC.sectorSuggestions(AN, stocks, { relative: true, quadrants: Object.keys(CALL), perSector: 5, minStocks: 5 });
+    if (!groups.length) return "<p class='d'>Not enough sector history or stock data to rank yet.</p>";
+    const by = new Map(stocks.map((s) => [s.symbol, s]));
+    return groups.map((g) => {
+      const [call, col] = CALL[g.quadrant], buy = g.quadrant === "Leading" || g.quadrant === "Improving";
+      const mine = port.rows.filter((r) => r.sector === g.sector), weight = mine.reduce((p, r) => p + (r.weightPct || 0), 0), full = weight >= cap;
+      const abs = (AN.sectors[g.sector].trail.at(-1) || 100) - 100;
+      const picks = buy ? `<table style="font-size:12px"><tr><th>Stock</th><th class="num">Price</th><th class="num">Score</th><th>Entry</th><th>Why</th></tr>` + g.picks.map((p) => `<tr><td><b>${esc(p.sym)}</b>${mine.some((r) => r.s === p.sym) ? " (you own)" : ""}</td><td class="num">${num(by.get(p.sym).price, 1)}</td><td class="num">${p.score.toFixed(0)}</td><td>${full ? "Hold back: at your sector limit" : entry(by.get(p.sym))}</td><td class="d">${esc(p.reasons.slice(0, 3).join(" · "))}</td></tr>`).join("") + "</table>" : "";
+      const own = mine.length ? `<p style="font-size:12px;margin:4px 0"><b>Yours (${weight.toFixed(1)}%):</b> ` + mine.map((r) => `${esc(r.s)}: ${full ? "trim toward the " + cap + "% sector limit" : buy && r.above200 ? "can add" : !buy && !r.above200 ? "review, weak trend and sector" : "hold"}`).join("; ") + "</p>" : "";
+      return `<details ${buy || mine.length ? "open" : ""} style="margin:10px 0"><summary><b>${esc(g.sector)}</b> · <span style="color:${col}">${call}</span> <span class="d" style="font-size:12px">${g.quadrant}, ${g.x >= 0 ? "+" : ""}${g.x.toFixed(1)} vs average stock, ${abs >= 0 ? "+" : ""}${abs.toFixed(1)} vs Nifty</span></summary>${own}${picks}</details>`;
+    }).join("") + `<p class="d" style="font-size:12px">A rule-based screen on past prices, not advice. A sector can lead the average stock and still trail the Nifty. Check results and news before buying.</p>`;
   }
 
   // ---------- holding periods: short-term and long-term, by sector (classification only, not tax) ----------
@@ -159,11 +165,19 @@
   }
 
   // ---------- background load of the history file ----------
-  let AN = null, ANP = null;
+  let AN = null, ANP = null, FULL = null;
+  // The whole NSE list, with the same sector names as the history file, plus any live prices already loaded.
+  function universe() {
+    if (!FULL) return D.stocks;
+    const m = new Map(FULL.map((s) => [s.symbol, s]));
+    for (const s of D.stocks) { const b = m.get(s.symbol); m.set(s.symbol, b ? { ...b, price: s.price ?? b.price, chg1d: s.chg1d ?? b.chg1d } : s); }
+    return [...m.values()];
+  }
   function loadHistory() {
     if (ANP) return;
-    ANP = fetch("analytics-history.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      .then((j) => { AN = j; if (typeof tab !== "undefined" && tab === "Sectors" && typeof render === "function") render(); });
+    const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    ANP = Promise.all([get("analytics-history.json"), get("data-list.json")])
+      .then(([j, list]) => { AN = j; FULL = list && list.stocks ? list.stocks : null; if (typeof tab !== "undefined" && tab === "Sectors" && typeof render === "function") render(); });
   }
 
 
@@ -212,8 +226,9 @@
     const holds = typeof H !== "undefined" && Array.isArray(H) ? H : [];
     const cap = typeof SECCAP !== "undefined" ? SECCAP : 25;
     const nifty = D.niftyRet6m ?? null;
-    const sec = SC.sectorStats(D.stocks, nifty);
-    const port = SC.portfolio(D.stocks, holds, cap);
+    const stocks = universe();
+    const sec = SC.sectorStats(stocks, nifty);
+    const port = SC.portfolio(stocks, holds, cap);
     const maxR6 = Math.max(1, ...sec.map((s) => Math.abs(s.vsNifty6m || 0)));
     const maxChg = Math.max(1, ...sec.map((s) => Math.abs(s.chg1d || 0)));
     const table = `<table><tr><th>Sector</th><th>Stocks</th><th>6M vs Nifty</th><th>Today</th><th>Above 200 day avg</th><th class="num">PE</th><th class="num">Profit growth</th></tr>` +
@@ -224,9 +239,9 @@
         <td class="num">${num(s.medianPE, 1)}</td><td class="num ${cls(s.medianProfitGrowth)}">${pct(s.medianProfitGrowth)}</td></tr>`).join("") + "</table>";
     let out = card("Sector table", table, "Sorted by six-month return against the Nifty. Bars show the size of each number.");
     out += card("Sector rotation", AN ? rrgHTML(AN) : "<p class='d'>Loading history…</p>",
-      "Each bubble is a sector. Across: how far it is ahead of the Nifty over 26 weeks. Up or down: whether that lead has grown or shrunk over the last four weeks. Leading sectors are ahead and growing; Improving sectors are behind but turning up.");
+      "Each bubble is a sector. Across: how far it is ahead of the average stock over 26 weeks. Up or down: whether that lead has grown or shrunk over the last four weeks. Leading sectors are ahead and growing; Improving sectors are behind but turning up.");
     loadHistory();
-    if (AN) out += card("Sector rotation: suggested stocks", suggestionsHTML(AN, D.stocks), "The strongest stocks in each sector that is rotating in, ranked by momentum, relative strength, trend, quality and lower volatility.");
+    if (AN) out += card("Sector rotation: what to do now", suggestionsHTML(AN, stocks, port, cap), "History as of " + esc(AN.asOf) + ". Stocks are ranked by momentum, relative strength, trend, score and lower volatility.");
     const sectorsHist = AN ? AN.sectors : null;
     out += card("Sector trends, 26 weeks against the Nifty", sectorsHist ? trailsHTML(sectorsHist) : "<p class='d'>Loading history…</p>",
       "How each sector has moved against the Nifty over the last six months. The line rising means the sector is gaining on the market.");
@@ -244,7 +259,7 @@
         <td class="num ${cls(s.plValue)}">${rs(s.plValue)}</td><td class="num ${cls(s.todayValue)}">${rs(s.todayValue)}</td></tr>`).join("");
       out += card("Your portfolio by sector", kp + `<table><tr><th>Sector</th><th>Your weight</th><th>Market weight</th><th class="num">Over or under</th><th class="num">Profit or loss</th><th class="num">Today</th></tr>${secBars}</table>`,
         "Your weight against the market's (market-cap weights, a stand-in for the index). Sectors above your limit are flagged.");
-      out += factorHTML(port, D.stocks);
+      out += factorHTML(port, stocks);
       out += holdingHTML(port, holds);
       if (AN) out += riskHTML(port, AN);
       if (AN) out += benchHTML(port, AN, holds);

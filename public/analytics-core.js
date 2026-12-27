@@ -198,6 +198,15 @@
     return out;
   }
 
+  // Each sector against the average stock (count-weighted), so a weak small-cap market does not put every sector in Lagging.
+  function relativeSectors(sectors) {
+    const use = Object.entries(sectors || {}).filter(([k, s]) => k !== "Other" && s.trail && s.trail.length > 5);
+    if (!use.length) return {};
+    const len = Math.min(...use.map(([, s]) => s.trail.length)), tot = use.reduce((p, [, s]) => p + s.n, 0);
+    const mkt = Array.from({ length: len }, (_, i) => use.reduce((p, [, s]) => p + s.trail[s.trail.length - len + i] * s.n, 0) / tot);
+    return Object.fromEntries(use.map(([k, s]) => [k, { ...s, trail: s.trail.slice(-len).map((v, i) => +((v / mkt[i]) * 100).toFixed(2)) }]));
+  }
+
   // ---------- stock suggestions inside the sectors that are rotating in ----------
   // A screen, not a recommendation: each stock gets a score from five parts, each a percentile in the universe.
   //   momentum 30% (six-month return), relative strength 20% (three-month return against the Nifty),
@@ -205,7 +214,7 @@
   // Stocks with no P/E, a P/E at or below zero, or above 80 are left out.
   function sectorSuggestions(AN, fundamentals, opts) {
     const o = Object.assign({ quadrants: ["Leading", "Improving"], perSector: 5, minStocks: 5 }, opts || {});
-    const rrg = rrgPoints(AN && AN.sectors);
+    const rrg = rrgPoints(o.relative ? relativeSectors(AN && AN.sectors) : AN && AN.sectors);
     const fund = new Map((fundamentals || []).map((x) => [x.symbol, x]));
     const st = (AN && AN.stocks) || {};
     const syms = Object.keys(st).filter((k) => fund.has(k));
@@ -262,7 +271,7 @@
     return { items: items.sort((a, b) => b.days - a.days), byTerm, bySector: Object.values(bySector).sort((a, b) => (b.shortValue + b.longValue) - (a.shortValue + a.longValue)) };
   }
 
-  const api = { annualVol, beta, corr, maxDrawdown, cumReturn, covWeekly, portfolioRisk, trail, mean, sd, benchmarkHoldings, factorExposure, quadrantOf, rrgPoints, sectorSuggestions, holdingPeriods };
+  const api = { annualVol, beta, corr, maxDrawdown, cumReturn, covWeekly, portfolioRisk, trail, mean, sd, benchmarkHoldings, factorExposure, quadrantOf, rrgPoints, relativeSectors, sectorSuggestions, holdingPeriods };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AnalyticsCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
