@@ -284,7 +284,7 @@ const lots={};for(const x of H){const o=lots[x.s]||={s:x.s,q:0,a:0};o.a=(o.a*o.q
 if(!H.length)h+=`<div class="card">Import your holdings in the Portfolio tab to get advice for each stock.</div>`;
 for(const[x,s]of got){if(!s||s.err){h+=`<div class="card"><b>${esc(x.s)}</b> <span class="k">${s?"No data":"Loading…"}</span></div>`;continue}const a=advise(x,s,total);
 h+=`<div class="card"><h3>${esc(x.s)} <span class="tag ${/SELL|REDUCE/.test(a.act)?"b":"s"}">${a.act}</span> ${pc(a.gain)}</h3><div>${a.q?`<b>${a.act=="TOP UP"?"Buy":"Sell"} ${a.q} @ ₹${f(a.at,1)}</b> (≈₹${f(a.q*a.at)}) · `:""}Price ₹${f(a.t.p,1)} · Stop ₹${f(a.t.stop,1)} · Resistance ₹${f(a.t.resi,1)}</div><p class="d">${a.why}${a.loading?" (news still loading)":a.mood<0?" Recent headlines lean negative.":""}</p>${a.q&&/SELL|REDUCE/.test(a.act)&&window.dlSellTaxPreview?`<p class="k">${window.dlSellTaxPreview(x.s,a.q,a.t.p)}</p>`:""}<button class="chip" onclick="CUR='${esc(x.s)}';go('Charts')">Chart</button></div>`}
-const held=new Set(H.map(x=>x.s)),sec=new Set(),pick=[...D.stocks].sort((a,b)=>b.scores.total-a.scores.total).filter(s=>!held.has(s.symbol)&&s.scores.total>=55&&s.above200&&!s.signals.includes("red_flag")&&!sec.has(s.sector)&&sec.add(s.sector)).slice(0,5);
+const held=new Set(H.map(x=>x.s)),sec=new Set(),pick=[...D.stocks].sort((a,b)=>b.scores.total-a.scores.total).filter(s=>!held.has(s.symbol)&&s.scores.total>=55&&s.above200&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&!sec.has(s.sector)&&sec.add(s.sector)).slice(0,5);
 return h+`<div class="card tw"><h3>Long-term ideas</h3><p class="d">Best-scored stocks you do not own, one per sector. Buy in 3 parts over 2–3 months.</p><table><tr><th>Stock</th><th>Sector</th><th>Price</th><th>Buy near</th><th>Total qty</th><th>Score</th></tr>${pick.map(s=>{const at=Math.min(s.price,s.hist.d50.at(-1)||s.price);return`<tr><td>${esc(s.symbol)}</td><td>${esc(s.sector)}</td><td>${f(s.price,1)}</td><td>${f(at,1)}</td><td>${Math.floor(BUD/at)}</td><td>${s.scores.total}</td></tr>`}).join("")||"<tr><td>No stock passes right now.</td></tr>"}</table></div>`}
 function news(){const n=needNews("_m","NSE stocks results order win downgrade");if(!n)return`<div class="card">Loading news…</div>`;const eco=needNews("_e","India economy RBI inflation GDP Sensex")||[];if(!n.length&&!eco.length)return`<div class="card">News sources did not respond. Retrying in 30 seconds.</div>`;
 const col=(t,a)=>`<div class="card"><h3>${t}</h3>${a.map(x=>{const hit=D.stocks.filter(s=>new RegExp("(^|\\W)("+[s.symbol,s.name].map(v=>v.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).join("|")+")(\\W|$)","i").test(x.title));return`<p><a href="${esc(x.link)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.title)}</a><br>${hit.map(s=>`<span class="tag">${esc(s.symbol)} ${pc(s.chg1d)}</span>`).join("")}<span class="k">${esc(x.date.slice(0,16))}</span></p>`}).join("")||"<p class='d'>None.</p>"}</div>`;
@@ -391,8 +391,8 @@ function plan(ok,total){const sells=[],buys=[],sec={},limit=total*CAP/100;let ca
 for(const[h,s]of ok){const a=advise(h,s,total),val=h.q*s.price;let q=0,why=a.why;if(/SELL|REDUCE/.test(a.act))q=a.q;const over=Math.ceil((val-limit)/s.price);if(over>q){q=Math.min(h.q,over);why=`Above your ${CAP}% limit.`}
 if(q>0){sells.push([h.s,q,s.price,why]);cash+=q*s.price}sec[s.sector]=(sec[s.sector]||0)+val-q*s.price}
 let money=cash+BUD;const add=(sym,s,have,why)=>{const at=Math.min(s.price,s.hist.d50.at(-1)||s.price),room=Math.min(limit-have,money,s.sector&&s.sector!="Other"?total*0.25-(sec[s.sector]||0):1e12),q=Math.floor(room/at);if(q>0&&buys.length<8){buys.push([sym,q,at,why]);money-=q*at;sec[s.sector]=(sec[s.sector]||0)+q*at}};
-for(const[h,s]of[...ok].sort((a,b)=>b[1].scores.total-a[1].scores.total))if(!sells.some(x=>x[0]==h.s)&&s.above200&&s.scores.total>=55&&!s.signals.includes("red_flag"))add(h.s,s,h.q*s.price,"Top up: you own it, trend and score are healthy.");
-for(const s of[...D.stocks].sort((a,b)=>b.scores.total-a.scores.total))if(!ok.some(x=>x[0].s==s.symbol)&&s.above200&&s.scores.total>=60&&!s.signals.includes("red_flag")&&s.hist)add(s.symbol,s,0,`New: ${s.sector}, score ${s.scores.total}.`);
+for(const[h,s]of[...ok].sort((a,b)=>b[1].scores.total-a[1].scores.total))if(!sells.some(x=>x[0]==h.s)&&s.above200&&s.scores.total>=55&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol)))add(h.s,s,h.q*s.price,"Top up: you own it, trend and score are healthy.");
+for(const s of[...D.stocks].sort((a,b)=>b.scores.total-a.scores.total))if(!ok.some(x=>x[0].s==s.symbol)&&s.above200&&s.scores.total>=60&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&s.hist)add(s.symbol,s,0,`New: ${s.sector}, score ${s.scores.total}.`);
 const tbl=(a,w)=>a.length?`<div class="tw"><table><tr><th>Stock</th><th>${w} qty</th><th>Price</th><th>Amount</th><th>Why / tax estimate</th></tr>${a.map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}</td><td>${f(x[2],2)}</td><td>₹${f(x[1]*x[2])}</td><td style="white-space:normal;text-align:left;min-width:180px">${x[3]}${w==="Sell"&&window.dlSellTaxPreview?`<br>${window.dlSellTaxPreview(x[0],x[1],x[2])}`:""}</td></tr>`).join("")}</table></div>`:'<p class="d">Nothing to do.</p>';
 return`<div class="card"><h3>Your next steps</h3><div class="row"><label>Max % per stock<input type="number" value="${CAP}" onchange="CAP=Math.min(100,Math.max(2,+this.value||9));ls('dl_cap',CAP);render()"></label><label>Fresh money to invest (₹)<input type="number" value="${BUD}" onchange="BUD=Math.max(0,+this.value);ls('dl_bud',BUD);render()"></label></div>${ok.length<100/CAP?`<p class="wn">With a ${CAP}% limit you need at least ${Math.ceil(100/CAP)} stocks. You have ${ok.length}, so move gradually.</p>`:""}<h3>1. Sell or trim (frees ₹${f(cash)})</h3>${tbl(sells,"Sell")}<h3>2. Buy</h3>${tbl(buys,"Buy")}<p class="d">Cash left: ₹${f(money)}. Estimated tax is shown when matching dated trade lots are available. Confirm gains and tax with your broker before selling.</p></div>`}
 
@@ -492,7 +492,7 @@ else if(x.w<x.tg*0.8&&good(x.s)&&(x.s.sector=="Other"||sec[x.s.sector]<25)){x.q=
 if(!x.q&&x.act!="HOLD")x.act="HOLD"}
 L.sort((a,b)=>b.w-a.w);const top=L.slice(0,9).map(x=>[x.h.s,x.w]),rest=100-top.reduce((t,x)=>t+x[1],0);if(rest>0.1)top.push(["Others",rest]);
 const eff=1e4/L.reduce((t,x)=>t+x.w*x.w,0),cost=L.reduce((t,x)=>t+x.h.c,0),mx=Math.max(...L.map(x=>Math.max(x.w,x.max)));
-const ideas=D.stocks.filter(s=>!lots[s.symbol]&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&(sec[s.sector]||0)<20).sort((a,b)=>b.scores.total-a.scores.total).filter(s=>good(s)).filter((s,i,r)=>r.findIndex(y=>y.sector==s.sector)==i).slice(0,6);
+const ideas=D.stocks.filter(s=>!lots[s.symbol]&&s.above200&&!s.partial&&s.scores.total>=60&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&(sec[s.sector]||0)<20).sort((a,b)=>b.scores.total-a.scores.total).filter(s=>good(s)).filter((s,i,r)=>r.findIndex(y=>y.sector==s.sector)==i).slice(0,6);
 const sum2=k=>L.filter(x=>x.act==k).reduce((t,x)=>t+x.q*x.s.price,0);
 return`<div class="card grid">${[["Value","₹"+f(total)],["P&L",pc((total/cost-1)*100)],["Stocks",L.length],["Effective stocks",f(eff,1)],["Top 5 weight",f(L.slice(0,5).reduce((t,x)=>t+x.w,0))+"%"],["To trim / exit","₹"+f(sum2("REDUCE")+sum2("EXIT"))],["To top up","₹"+f(sum2("TOP UP"))]].map(([k,v])=>`<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join("")}</div>
 ${all.length>L.length?`<p class="wn">Not included (no data): ${all.filter(x=>!L.includes(x)).map(x=>esc(x.h.s)).join(", ")}</p>`:""}
@@ -524,7 +524,7 @@ const side=RV.side,S=BT?.S,row=(n,o)=>o?`<tr><td>${n}</td><td>${o.n}</td><td>${f
 return`<div class="card tw"><h3>How past signals did (3 months later)</h3>${S?`<table><tr><th>Signal</th><th>Cases</th><th>${side=="bull"?"Rose":"Fell"}</th><th>Avg move</th></tr>${["A","B","C"].map(g=>row("Grade "+g,S[side+g])).join("")}${S.all?row("Any stock, any day",side=="bull"?S.all:{...S.all,win:S.all.n-S.all.win}):""}</table><p class="d">${BT.stocks} stocks, tested ${BT.at}. A grade is useful only if it beats the last row. Under 30 cases is too few to trust. Costs ignored; delisted stocks are missing, so results look better than reality.</p>`:'<p class="d">Not run yet. Run the GitHub Action.</p>'}</div>`+baseRv()};
 
 let AMT=+ls("dl_amt")||500000,NS=+ls("dl_ns")||15;
-function builder(){const base=D.stocks.filter(s=>!s.partial&&!s.signals.includes("red_flag")&&s.scores.total>=55);
+function builder(){const base=D.stocks.filter(s=>!s.partial&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&s.scores.total>=55);
 const c=base.map(s=>({s,a:deep(s.symbol)})),wait=c.filter(x=>x.a===null).length;
 const per=Math.max(1,Math.floor(NS*0.25)),count={},pick=c.filter(x=>x.a&&!x.a.err&&x.a.ctx.dirs.M>=0).map(x=>({...x,k:x.s.scores.total/Math.max(15,x.a.ctx.volAnn)})).sort((a,b)=>b.k-a.k).filter(x=>(count[x.s.sector]=(count[x.s.sector]||0)+1)<=per).slice(0,NS);
 const sum=pick.reduce((t,x)=>t+x.k,0)||1;let used=0;
@@ -979,7 +979,7 @@ let stockBtn=k=>`<button class="chip" data-s="${esc(k)}" onclick="openStock(this
 let actCard=x=>`<div class="card"><b>${esc(x.h.s)}</b> <span class="tag ${/EXIT|TRIM/.test(x.act)?"b":"s"}">${x.act}${x.q?" "+x.q:""}</span> ${rs(x.a.price)}<p>${esc(x.why.join(" "))}</p><p><b>${x.how}</b></p>${stockBtn(x.h.s)}</div>`;
 
 function planView(P){const{L,total,sec,lots}=P,sum=k=>L.filter(x=>k.test(x.act)).reduce((t,x)=>t+x.q*x.a.price,0);
- const ideas=D.stocks.filter(s=>!lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&(sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3);
+ const ideas=D.stocks.filter(s=>!lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&(sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3);
  const group=(t,r)=>`<h3>${t} (${r.length})</h3>${r.map(actCard).join("")||'<p class="d">None right now.</p>'}`;
  return`<div class="card"><b>Value ₹${f(total)}</b><p>Sell or trim: ₹${f(sum(/TRIM|EXIT/))}. Add: ₹${f(sum(/ADD/))} (needs that much cash). Everything else: hold.</p></div>
  ${group("Sell or trim",L.filter(x=>/TRIM|EXIT/.test(x.act)))}${group("Add to what you own",L.filter(x=>x.act==="ADD"))}
@@ -1021,7 +1021,7 @@ const ret=(a,n)=>{const c=a?.tf?.D.series?.c;return c&&c.length>n?(c.at(-1)/c.at
 const nifty=()=>{const a=deep("NIFTYBEES");return a&&!a.err?a:null};
 const slow=()=>nifty()?.ctx.dirs.W<0||weakWorld();
 
-function verdict(x){const{a,s,h}=x,p=a.price,gain=(x.val/h.c-1)*100,rsi=a.tf.D.rsi,m=ret(a,21),nm=ret(nifty(),21),lag=m!=null&&nm!=null&&m<nm-3,bull=a.rev.bull.grade,t=a.plan.bull,good=!s.partial&&s.scores.total>=55&&!s.signals.includes("red_flag");
+function verdict(x){const{a,s,h}=x,p=a.price,gain=(x.val/h.c-1)*100,rsi=a.tf.D.rsi,m=ret(a,21),nm=ret(nifty(),21),lag=m!=null&&nm!=null&&m<nm-3,bull=a.rev.bull.grade,t=a.plan.bull,good=!s.partial&&s.scores.total>=55&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol));
  if(/TRIM|EXIT/.test(x.act))return[x.act+" "+x.q,x.how,lag];
  if(isFund(h.s))return["Hold","Fund holding: judge it by your asset mix, not by company rules.",lag];
  const R=a.tf.W.lev.res[0]?.p;
@@ -1062,7 +1062,7 @@ setTimeout(()=>fetch("calendar.json").then(r=>r.json()).then(x=>{CALD=new Map(x.
 
 function checklist(k){const a=DP[k];if(!a||a.err)return"";const s=get(k),t=a.plan.bull,d=a.ctx.dirs,rd=CALD?.get(k),days=rd?Math.ceil((new Date(rd)-Date.now())/864e5):null;
  const own=H.filter(h=>h.s===k).reduce((n,h)=>n+h.q,0)*a.price,total=H.reduce((n,h)=>n+h.q*(DP[h.s]?.price||get(h.s)?.price||h.a),0);
- const C=[["Company score 55 or more, no results warning",s&&!s.partial?s.scores.total>=55&&!s.signals.includes("red_flag"):null],
+ const C=[["Company score 55 or more, no results warning",s&&!s.partial?s.scores.total>=55&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol)):null],
  ["Monthly trend not down",a.tf.M.insufficient?null:d.M>=0],["Weekly trend not down",d.W>=0],["Price has reached the buy level "+rs(t.trigger),t.triggered],
  ["Possible gain at least 1.5 times the risk",t.rr>=1.5],["Nifty and world markets not weak",nifty()&&MA.g?.length?!slow():null],
  ["Room left in your portfolio for this stock",total?own/total*100<Math.max(CAP,10):null],["Traded enough (₹5 crore a day or more)",a.turnover>=5],
@@ -1104,7 +1104,7 @@ const buyLevels=(a,first)=>[first,Math.min(a.tf.W.ma[0].v,dayPivot(a).S2),a.plan
 function stages(P){const O=[]; // {s, step, q (negative = sell), at}
  for(const x of P.L){if(/TRIM|EXIT/.test(x.act))O.push({s:x.h.s,step:1,q:-x.q,at:x.at});
   if(x.act==="ADD"){const n=Math.floor(x.q/3),q=[x.q-2*n,n,n];buyLevels(x.a,x.at).forEach((at,i)=>O.push({s:x.h.s,step:i+1,q:q[i],at}))}}
- if(ST.fresh)D.stocks.filter(s=>!P.lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&(P.sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3).forEach(s=>{
+ if(ST.fresh)D.stocks.filter(s=>!P.lots[s.symbol]&&!s.partial&&s.above200&&s.scores.total>=65&&!s.signals.includes("red_flag")&&!(window.dlWeak&&dlWeak(s.symbol))&&(P.sec[s.sector]||0)<20&&good(s)).sort((a,b)=>b.scores.total-a.scores.total).filter((s,i,r)=>r.findIndex(y=>y.sector===s.sector)===i).slice(0,3).forEach(s=>{
   const a=deep(s.symbol);if(!a||a.err)return;const at=buyLevels(a,Math.min(a.price,dayPivot(a).S1)),n=Math.floor(P.total*.04/at[0]),q1=Math.ceil(n/3),q2=Math.ceil((n-q1)/2);
   [q1,q2,n-q1-q2].forEach((q,i)=>q&&O.push({s:s.symbol,step:i+1,q,at:at[i],isNew:1}))});
  const price={};P.L.forEach(x=>price[x.h.s]=x.a.price);O.forEach(o=>price[o.s]??=DP[o.s].price);

@@ -3,8 +3,26 @@
  let memo=null,at=0;
  const B=()=>{if(Date.now()-at>2000){at=Date.now();try{memo=H.length?mxInternals.build():null}catch(e){console.error(e);memo=null}}return memo};
  const name=a=>a==="REDUCE"?"TRIM":a;
- const call=s=>{const x=B()?.L.find(x=>x.h.s===s);if(!x)return null;const g=x.act==="TOP UP"&&window.dlGuard?dlGuard(s,x.s.price):"";return g?{act:"HOLD",q:0,why:"Not a buy now: "+g+".",price:x.s.price,stop:x.stop,held:x.h.q}:{act:name(x.act),q:x.q||0,why:x.why,price:x.s.price,stop:x.stop,held:x.h.q}};
+ // Fresh data and sector checks. They can only hold back a buy; a trim or exit is never blocked.
+ let AN=null,quad={},asked=false;
+ const age=d=>{const t=Date.parse(d||"");return isFinite(t)?Math.floor((Date.now()-t)/864e5):null};
+ const load=()=>{if(asked||typeof fetch!=="function")return;asked=true;fetch("analytics-history.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{if(!j||!window.AnalyticsCore)return;AN=j;quad=Object.fromEntries(AnalyticsCore.rrgPoints(AnalyticsCore.relativeSectors(j.sectors)).map(p=>[p.sector,p.quadrant]));render()}).catch(()=>{})};
+ const gate=(sym,c)=>{
+  const p=age(typeof D!=="undefined"&&D?D.updated:null),h=AN?age(AN.asOf):null,sec=AN&&AN.stocks[sym]?AN.stocks[sym].sector:null,q=sec?quad[sec]:null;
+  if(c.act!=="TOP UP")return q?{...c,why:c.why+" Sector "+sec+": "+q+"."}:c;
+  if(p!=null&&p>4)return{...c,act:"HOLD",q:0,why:"Not a buy now: prices are "+p+" days old."};
+  if(h==null||h>7)return{...c,why:c.why+" Sector not checked: history is "+(h==null?"not loaded":h+" days old")+"."};
+  if(q==="Lagging"||q==="Weakening")return{...c,act:"HOLD",q:0,why:"Not a buy now: "+sec+" sector is "+q+"."};
+  return q?{...c,why:c.why+" Sector "+sec+": "+q+"."}:c};
+ const call=s=>{const x=B()?.L.find(x=>x.h.s===s);if(!x)return null;load();const g=x.act==="TOP UP"&&window.dlGuard?dlGuard(s,x.s.price):"";return gate(s,g?{act:"HOLD",q:0,why:"Not a buy now: "+g+".",price:x.s.price,stop:x.stop,held:x.h.q}:{act:name(x.act),q:x.q||0,why:x.why,price:x.s.price,stop:x.stop,held:x.h.q})};
  window.dlCall=call;
+ // New-stock ideas: leave out names whose sector is Weakening or Lagging, when the history is recent.
+ window.dlWeak=s=>{load();const h=AN?age(AN.asOf):null,q=AN&&AN.stocks[s]?quad[AN.stocks[s].sector]:null;return h!=null&&h<=7&&(q==="Weakening"||q==="Lagging")};
+ // Today: at most five actions for your holdings, with the age of the data behind them.
+ const today=()=>{const L=H.map(h=>[h.s,call(h.s)]).filter(([,c])=>c&&c.q>0).sort((a,b)=>(a[1].act==="TOP UP")-(b[1].act==="TOP UP")||b[1].q*b[1].price-a[1].q*a[1].price);
+  const p=age(D.updated),h=AN?age(AN.asOf):null,old=(p!=null&&p>4)||(h!=null&&h>7);
+  return `<div class="card" id="dltoday"><h3>Today</h3><p class="${old?"wn":"d"}">Prices: ${p==null?"date unknown":p+" days old"}. Sector history: ${h==null?"loading":h+" days old"}.${old?" Run the data workflows before acting.":""}</p>${[...new Map(L.map(x=>[x[0],x])).values()].slice(0,5).map(([s,c])=>line(s,c)).join("")||"<p class='d'>No buy or sell action for your holdings.</p>"}</div>`};
+ const r0=render;render=function(){r0();try{if(tab==="Portfolio"&&H.length&&$("app")){load();$("app").insertAdjacentHTML("afterbegin",today())}}catch(e){console.error("Today:",e)}};
  // Older engines keep their extra detail but take the action and quantity from here.
  const adv=advise;advise=(h,s,t)=>{const r=adv(h,s,t),c=call(h.s);return c?{...r,act:c.act,q:c.q,at:c.price,why:c.why}:r};
  const lt=ltPlan;ltPlan=()=>{const P=lt();if(P)for(const x of P.L){const c=call(x.h.s);if(c){x.act={"TOP UP":"ADD",REVIEW:"HOLD"}[c.act]||c.act;x.q=c.q;x.why=[c.why];x.how=c.why;x.at=c.price;x.first=c.q}}return P};

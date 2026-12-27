@@ -165,7 +165,12 @@
   }
 
   // ---------- background load of the history file ----------
-  let AN = null, ANP = null, FULL = null;
+  let AN = null, ANP = null, FULL = null, BT = null;
+  function scoreHTML() {
+    if (!BT) return "";
+    const rows = Object.entries(BT.horizons).map(([h, q]) => ["Leading", "Improving", "Weakening", "Lagging"].filter((k) => q[k]).map((k) => `<tr><td>${h}</td><td><b>${k}</b></td><td class="num ${cls(q[k].avg)}">${pct(q[k].avg)}</td><td class="num">${q[k].beat}%</td><td class="num dn">${pct(q[k].worst)}</td><td class="num">${q[k].n}</td></tr>`).join("")).join("");
+    return card("Sector calls: track record", `<table><tr><th>After</th><th>Call group</th><th class="num">Average vs Nifty</th><th class="num">Beat Nifty</th><th class="num">Worst vs Nifty</th><th class="num">Cases</th></tr>${rows}</table><p class="d" style="font-size:12px">Compare the groups with each other: even Lagging can show a gain against the Nifty here, because this averages all stocks equally. Tests whole sectors, not the listed stock picks. Uses today's stock list and sector names, so failed companies are largely missing and results look better than real. Periods overlap.</p>`, esc(BT.from) + " to " + esc(BT.to) + ", after " + BT.costPct + "% cost.");
+  }
   // The whole NSE list, with the same sector names as the history file, plus any live prices already loaded.
   function universe() {
     if (!FULL) return D.stocks;
@@ -176,8 +181,8 @@
   function loadHistory() {
     if (ANP) return;
     const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    ANP = Promise.all([get("analytics-history.json"), get("data-list.json")])
-      .then(([j, list]) => { AN = j; FULL = list && list.stocks ? list.stocks : null; if (typeof tab !== "undefined" && tab === "Sectors" && typeof render === "function") render(); });
+    ANP = Promise.all([get("analytics-history.json"), get("data-list.json"), get("sector-backtest.json")])
+      .then(([j, list, bt]) => { AN = j; BT = bt && bt.horizons ? bt : null; FULL = list && list.stocks ? list.stocks : null; if (typeof tab !== "undefined" && tab === "Sectors" && typeof render === "function") render(); });
   }
 
 
@@ -242,6 +247,7 @@
       "Each bubble is a sector. Across: how far it is ahead of the average stock over 26 weeks. Up or down: whether that lead has grown or shrunk over the last four weeks. Leading sectors are ahead and growing; Improving sectors are behind but turning up.");
     loadHistory();
     if (AN) out += card("Sector rotation: what to do now", suggestionsHTML(AN, stocks, port, cap), "History as of " + esc(AN.asOf) + ". Stocks are ranked by momentum, relative strength, trend, score and lower volatility.");
+    out += scoreHTML();
     const sectorsHist = AN ? AN.sectors : null;
     out += card("Sector trends, 26 weeks against the Nifty", sectorsHist ? trailsHTML(sectorsHist) : "<p class='d'>Loading history…</p>",
       "How each sector has moved against the Nifty over the last six months. The line rising means the sector is gaining on the market.");
