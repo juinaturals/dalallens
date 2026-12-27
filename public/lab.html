@@ -34,14 +34,25 @@ function log(res,b){
   const when=(i)=>i<b.t.length?day(b.t[i]):"next open";
   return `<div class="w"><table><tr><th>Bought</th><th>Price</th><th>Qty</th><th>Stop</th><th>Sold</th><th>Price</th><th>P&L</th><th>Status</th></tr>${res.trades.slice().reverse().map(t=>`<tr><td>${when(t.entryI)}</td><td>${t.entryPx.toFixed(2)}</td><td>${t.qty}</td><td>${t.stop?t.stop.toFixed(2):"–"}</td><td>${t.status==="closed"?when(t.exitI):"–"}</td><td>${t.status==="closed"?t.exitPx.toFixed(2):"–"}</td><td>${col(t.pl,rs(t.pl))}</td><td>${t.status}${t.status==="closed"?" ("+t.reason+")":""}</td></tr>`).join("")}</table></div>`;
 }
+async function plan(sym,s,r,b){
+  const box=$("plan"),x=indicators(b),i=b.c.length-1,atr=x.atr14[i];
+  let q;try{q=(await(await fetch("/api/quotes?symbols="+encodeURIComponent(sym))).json()).quotes[sym]}catch{}
+  if(!box.isConnected)return;
+  const price=q?.price||b.c[i],from=q?.price?(q.src==="nse"?"NSE":"Yahoo"):"last close",o=opts(),stop=price-s.stopAtr*atr,per=price-stop;
+  const qty=stop>0&&per>0?Math.max(0,Math.floor(Math.min(o.capital*o.riskPct/100/per,o.capital/(price*(1+o.costPct/100))))):0;
+  const last=r.trades.at(-1),state=last?.status==="buy next open"?"<b>Buy signal</b> at the last close. The rule buys at the next open.":last?.status==="open"?`<b>No new buy.</b> The rule bought on ${day(b.t[last.entryI])} at ${last.entryPx.toFixed(2)}, stop ${last.stop?.toFixed(2)??"–"}.`:"<b>No buy signal now.</b> The figures below are only an illustration.";
+  box.innerHTML=`<p>${state}</p>${s.id==="golden_cross"?`<p>50-day average ${x.sma50[i].toFixed(2)}, 200-day ${x.sma200[i].toFixed(2)}.</p>`:""}
+  <p>If bought at ₹${price.toFixed(2)} (${from}):<br>Stop: ₹${stop.toFixed(2)}<br>Quantity: <b>${qty} shares</b><br>Amount: ${rs(qty*price)}<br>Loss if stopped: about ${rs(qty*(per+price*o.costPct/100))}, more if the price gaps below the stop.</p><p class="d">For ${rs(o.capital)} capital at ${o.riskPct}% risk. Change either and tap “Test all strategies” again.</p>`;
+}
 $("go").onclick=async()=>{
   const sym=$("sym").value.trim().toUpperCase(); $("msg").textContent="Loading…"; $("out").innerHTML="";
   try{
     const b=await bars(sym), o=opts(), res=S.map(s=>({s,r:simulate(b,s,eng,o)})).sort((a,z)=>z.r.profit-a.r.profit);
     $("msg").textContent=`${sym}, data up to ${day(b.t.at(-1))}. Buy and hold of the full capital: ${pc(res[0].r.holdPct)}.`;
     $("out").innerHTML=`<section><div class="w"><table><tr><th>Strategy (tap)</th><th>Profit</th><th>Last 30% of history</th><th>Win rate</th><th>Trades</th><th>Worst fall</th></tr>${res.map((x,i)=>`<tr><td><button data-i="${i}">${x.s.name}</button></td><td>${col(x.r.profit,rs(x.r.profit))}</td><td>${col(x.r.latePL,rs(x.r.latePL))}</td><td>${pc(x.r.winRate)}</td><td>${x.r.closed}</td><td>${pc(x.r.maxDD)}</td></tr>`).join("")}</table></div><p class="d">Picking the top row uses hindsight. Under 20 trades proves little.</p></section><section id="det"></section>`;
-    const show=i=>{const {s,r}=res[i];$("det").innerHTML=`<h3>${s.name}</h3><p>Buy: ${rules[s.id][0]}.<br>Sell: ${rules[s.id][1]}.<br>Stop: ${s.stopAtr} × ATR(14) below the buy price.</p><button id="start">Start auto paper trade from today</button>${log(r,b)}`;
-      $("start").onclick=()=>{const a=load();a.push({sym,id:s.id,...opts(),from:day(b.t.at(-1))});save(a);bots()}};
+    const show=i=>{const {s,r}=res[i];$("det").innerHTML=`<h3>${s.name}</h3><p>Buy: ${rules[s.id][0]}.<br>Sell: ${rules[s.id][1]}.<br>Stop: ${s.stopAtr} × ATR(14) below the buy price.</p><div id="plan">Getting current price…</div><button id="start">Start auto paper trade from today</button>${log(r,b)}`;
+      $("start").onclick=()=>{const a=load();a.push({sym,id:s.id,...opts(),from:day(b.t.at(-1))});save(a);bots()};
+      plan(sym,s,r,b)};
     $("out").querySelectorAll("[data-i]").forEach(e=>e.onclick=()=>show(+e.dataset.i)); show(0);
   }catch(e){$("msg").textContent=e.message}
 };

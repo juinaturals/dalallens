@@ -38,6 +38,14 @@ function book(){
   $("book").innerHTML=sec(tab,T[tab][0],T[tab][1].map(([n,...c])=>[`${n}<br><button data-r="${n}">View research</button>`,...c]),T[tab][2]);
   document.title=(open.length?`(${open.length}) `:"")+"Autopilot";
 }
+function more(o){
+  const E=S.evidence?.[o.rule],c=o.research.ctx,v=o.review,f=(x,d=1)=>x==null?"–":x.toFixed(d);
+  let h="";
+  if(E)h+=`<h4>Same rule across all stocks</h4><div style="overflow-x:auto"><table><tr><th>Market</th><th>Trades</th><th>Win rate</th><th>Avg gain</th><th>Avg loss</th><th>Per ₹1 risked</th><th>Longest losing run</th></tr>${Object.entries(E).map(([k,x])=>`<tr${c?.regime===k?' style="font-weight:700"':""}><td>${k}</td><td>${x.n}</td><td>${x.win==null?"–":Math.round(x.win*100)+"%"}</td><td>${f(x.avgWin)}%</td><td>${f(x.avgLoss)}%</td><td>${x.expR==null?"–":"₹"+x.expR.toFixed(2)}</td><td>${x.streak}</td></tr>`).join("")}</table></div><p class="d">Bold is the market type at ${c?.date??"signal time"}. “Per ₹1 risked” is the average result after costs; below zero means the rule lost. Covers currently listed stocks only, and many trades overlap in time.</p>`;
+  if(c)h+=`<h4>Strength and checks (${c.date})</h4><p>Against the typical stock: ${f(c.rs1m)} points over 1 month, ${f(c.rs3m)} over 3 months.<br>Sector (${esc(c.sector??"unknown")}) 3-month move ${f(c.sector3m)}%, all stocks ${f(c.market3m)}%.<br>Average traded value ₹${f(c.tradedCr)} crore a day${c.tradedCr<5?" (thin: may be hard to exit)":""}.<br>Delivery ${f(c.deliv)}%, recent average ${f(c.delivAvg)}%.<br>Results date: ${c.results??"none in our calendar; check NSE"}.</p>`;
+  if(v)h+=`<h4>After the trade</h4><p>While held: highest ${f(v.up)}%, lowest ${f(v.down)}% from entry (daily high and low).<br>${v.days?`${v.days} sessions after selling, the price moved ${f(v.after)}%: ${v.after>0?"holding longer would have gained more":"the exit avoided a further fall or flat spell"}.`:"Not enough sessions since the sale yet."}</p>`;
+  return h;
+}
 let PAT=null;
 const PLAIN={golden_cross:["The medium-term average has moved above the long-term one, which can mark the start of an uptrend.","the 50-day average falls back below the 200-day"],
 pullback_uptrend:["The stock is in a long uptrend and has just dipped sharply. The rule bets on a short bounce.","it closes above its 5-day average, or after 10 sessions"],
@@ -64,6 +72,7 @@ async function research(sym){
   <p>${stat("Earlier period",R.past)}<br>${stat("Later period",R.later)}</p>
   ${M.length?`<h4>Recent past trades</h4><table><tr><th>Bought</th><th>Sold</th><th>Result</th></tr>${M.slice(-6).reverse().map(m=>`<tr><td>${m[3]}</td><td>${m[4]}</td><td class="${m[2]>0?"up":"dn"}">${m[2]}%</td></tr>`).join("")}</table>`:"<p>No completed past trades in this chart window.</p>"}
   <p><b>Reasons for caution</b><br>${warn.join("<br>")||"None of the automatic checks flagged. This doesn’t make it safe."}</p>
+  ${more(o)}
   <p class="d">${P?`Latest pattern scan (${new Date(PAT.asof*1000).toLocaleDateString("en-IN")}, may differ from the signal date): ${esc([...P.l.map(l=>`${l.n} (${l.d>0?"bullish":"bearish"}, ${l.c?"confirmed":"not confirmed"})`),...P.c].join(", ")||"none")}.`:"No pattern scan for this stock."} Patterns don’t trigger orders. News and company results aren’t checked.</p>`;
   box.scrollIntoView();
 }
@@ -96,7 +105,7 @@ async function live(){
     book();
   }catch{$("live").textContent="Live prices unavailable. Retrying in a minute."}
 }
-const FIELDS={capital:"Starting capital (₹)",maxPositions:"Most open positions",riskPct:"Risk per trade (%)",maxStockPct:"Most in one stock (%)",minTrades:"Fewest past trades to trust a rule",targetR:"Profit target, × risk (0 = off)",trailAtr:"Trailing stop, × ATR (0 = off)",minBreadthPct:"Buy only if this % of stocks are above 200-day average",requireLaterProfit:"Rule must also profit in the later period"};
+const FIELDS={capital:"Starting capital (₹)",maxPositions:"Most open positions",riskPct:"Risk per trade (%)",maxStockPct:"Most in one stock (%)",minTrades:"Fewest past trades to trust a rule",targetR:"Profit target, × risk (0 = off)",trailAtr:"Trailing stop, × ATR (0 = off)",minBreadthPct:"Buy only if this % of stocks are above 200-day average",maxGapPct:"Skip buy if it opens this % above signal (0 = off)",requireLaterProfit:"Rule must also profit in the later period"};
 const RULE={golden_cross:"50/200 trend",pullback_uptrend:"Pullback (RSI 2)",rsi_reversion:"Oversold bounce",breakout_20:"20-day breakout",bollinger_reversion:"Bollinger reversion",macd_turn:"MACD turn"};
 function form(c){
   if(formDone)return;formDone=true;
@@ -114,6 +123,7 @@ function load(){fetch("/autopilot.json",{cache:"no-store"}).then(r=>{if(!r.ok)th
   $("out").innerHTML=
   `<section><div class="big">${rs(s.equity)}</div><div>${col(pl)} since ${s.since}. Cash ${rs(s.cash)}.</div><div class="d">Prices up to ${s.date}.</div>${old||!s.fresh?'<p class="dn">Price data is old, so no new orders are being placed. Check the history update job.</p>':""}</section>`
   +`<section><h3>Scorecard</h3><p>${s.closed.length} closed trades. Win rate ${s.closed.length?Math.round(win.length/s.closed.length*100)+"%":"–"}. Profit factor ${loss?(gain/loss).toFixed(2):"–"}. Worst fall ${(dd*100).toFixed(1)}%.${s.breadth!=null?` Market strength ${s.breadth}%.`:""}</p>${s.closed.length<30?'<p class="d">Under 30 trades is too few to judge the system.</p>':""}</section>`
+  +sec("Trade reviews",["Stock","Result","Best while held","Worst while held","After selling"],s.closed.filter(t=>t.review).reverse().slice(0,20).map(t=>[esc(t.sym),col(t.pl),t.review.up.toFixed(1)+"%",t.review.down.toFixed(1)+"%",t.review.after==null?"–":t.review.after.toFixed(1)+"% in "+t.review.days+" sessions"]),"No closed trades to review yet.")
   +sec("Alert history",["Date","Action","Stock","Detail"],(s.events||[]).slice().reverse().slice(0,30).map(e=>[e.d,e.type,esc(e.sym),esc(e.text)]),"Alerts appear after the next nightly run.")
   +sec("Orders for the next open",["Stock","Rule"],s.orders.map(o=>[esc(o.sym),esc(o.rule)]),"No new buy orders.")
   +sec("Holdings",["Stock","Rule","Qty","Bought","Last","Stop","P&L","Next step"],s.pos.map(p=>[esc(p.sym),esc(p.rule),p.qty,p.entry.toFixed(2),p.last.toFixed(2),p.stop.toFixed(2),col(p.qty*(p.last-p.entry*1.0015)),p.sellNext?"Sell at next open":"Hold"]),"Nothing held yet.")
