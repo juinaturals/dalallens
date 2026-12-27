@@ -22,3 +22,7 @@ assert(t.closed.every((x) => x.research.marks.every((m) => m[4] <= x.research.da
 console.log("autopilot history marks ok");
 assert(Object.keys(t.evidence).length === 6 && t.closed.every((x) => x.review && x.review.days <= 10));
 console.log("autopilot evidence ok");
+for (const p of [...t.pos, ...t.orders, ...t.top]) delete p.research;
+t = step(t, cut(700), meta, t.date, true);
+assert(t.top.length && t.top.every((x) => x.research?.why && x.research.ctx));
+console.log("autopilot top 20 research ok");
