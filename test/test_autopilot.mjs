@@ -30,3 +30,13 @@ let q = null;
 for (let n = 520; n <= 700; n++) q = step(q, cut(n), meta, day(full.t[n - 1]), true, { rules: ["quick_dip"], requireLaterProfit: false, minTrades: 1 });
 assert([...q.pos, ...q.orders, ...q.closed].every((p) => !p.rule || p.rule === "quick_dip"));
 console.log("autopilot quick dip ok, closed:", q.closed.length);
+for (const [nf, want] of [[1, true], [-1, false]]) {
+  let m = null;
+  for (let n = 520; n <= 700; n++) {
+    const nifty = full.t.slice(0, n).map((t, i) => [t, 1000 + nf * i]);
+    m = step(m, cut(n), meta, day(full.t[n - 1]), true, { rules: ["quick_dip"] }, { nifty });
+    if (!want) assert(!m.orders.length && !m.pos.length);
+  }
+  assert(m.niftyUp === want);
+}
+console.log("autopilot quick dip mode and Nifty filter ok");
