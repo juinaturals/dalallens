@@ -171,12 +171,25 @@ export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
   let above = 0, total = 0;
   for (const b of data.values()) if (b.c.length >= 200 && day(b.t.at(-1)) === asOf) { total++; if (b.c.at(-1) > b.c.slice(-200).reduce((a, v) => a + v, 0) / 200) above++; }
   s.breadth = total ? Math.round((above / total) * 100) : null;
-  const marketOk = !C.minBreadthPct || s.breadth >= C.minBreadthPct;
+  let marketOk = !C.minBreadthPct || s.breadth >= C.minBreadthPct;
+  // Quick dip on its own runs as tested: scan every stock, buy only while Nifty 50 is above its 200-day average
+  const dipOnly = C.rules.length === 1 && C.rules[0] === "quick_dip";
+  if (dipOnly) {
+    const n = (extra.nifty || []).filter(([t]) => day(t) <= asOf).slice(-200);
+    s.niftyUp = n.length === 200 && day(n.at(-1)[0]) === asOf ? n.at(-1)[1] > n.reduce((a, v) => a + v[1], 0) / 200 : null;
+    marketOk = marketOk && s.niftyUp === true;
+  } else delete s.niftyUp;
+  const dips = () => [...data].flatMap(([sym, b]) => {
+    const L = b.c.length - 1;
+    if (L < 200 || day(b.t[L]) !== asOf || b.c[L] < 20 || b.c.slice(-20).reduce((a, c, k) => a + c * b.v[L - 19 + k], 0) / 20 < 1e7) return [];
+    const x = indicators(b);
+    return QUICK_DIP.entry(x, L) ? [{ sym, rsi: x.rsi2[L], score: 100 - x.rsi2[L], mom: b.c[L] / b.c[L - 126] - 1 }] : [];
+  }).sort((p, q) => p.rsi - q.rsi).slice(0, 20);
   const rules = RULES.filter((S) => (C.rules.length ? C.rules.includes(S.id) : !S.optIn));
-  s.top = pick(data, meta, asOf).map((r) => {
+  s.top = (dipOnly ? dips() : pick(data, meta, asOf)).map((r) => {
     const b = data.get(r.sym), x = indicators(b), L = b.c.length - 1;
     const rec = rules.map((S) => { const t = splitTrades(runStrategy(b, S, 0.3, x), b); return { S, st: statsOf(t.is), oos: statsOf(t.oos) }; });
-    const armed = rec.filter((e) => x.ok[L] && e.S.entry(x, L) && e.st.n >= C.minTrades && e.st.avgPct > 0 && (!C.requireLaterProfit || e.oos.avgPct > 0)).sort((p, q) => q.st.avgPct - p.st.avgPct)[0];
+    const armed = rec.filter((e) => x.ok[L] && e.S.entry(x, L) && (dipOnly || (e.st.n >= C.minTrades && e.st.avgPct > 0 && (!C.requireLaterProfit || e.oos.avgPct > 0)))).sort((p, q) => q.st.avgPct - p.st.avgPct)[0];
     const held = [...s.pos, ...s.orders].some((p) => p.sym === r.sym);
     if (armed && fresh && !held && marketOk && s.pos.length + s.orders.length < C.maxPositions) {
       s.orders.push({ sym: r.sym, rule: armed.S.id, refDate: asOf, refClose: b.c[L], atr: x.atr14[L], equity });
@@ -209,6 +222,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } catch (err) { console.log("skipped", e.name, err.message); }
   } };
   walk(new URL("history/", root));
+  let nifty = [];
+  try {
+    const bars = JSON.parse(gunzipSync(readFileSync(new URL("history/I/IDX_NSEI.json.gz", root)))).bars;
+    nifty = Array.isArray(bars) ? bars.map((r) => [r[0], r[4]]) : bars.t.map((t, i) => [t, bars.c[i]]);
+  } catch { /* no stored index */ }
+  try {
+    const r = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=2y&interval=1d", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15000) });
+    const x = (await r.json()).chart.result[0];
+    nifty = x.timestamp.map((t, i) => [t, x.indicators.quote[0].close[i]]);
+  } catch { /* stored index is the fallback */ }
+  nifty = nifty.filter(([, c]) => c > 0);
   // refresh large companies from Yahoo (same source as the portal); stored history is the fallback
   const now = new Date(Date.now() + 19800000);
   let got = 0;
@@ -231,7 +255,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!asOf) throw new Error("No usable price history");
   const fresh = (Date.now() - Date.parse(asOf)) / 864e5 <= 4;
   const s = step(existsSync(out) ? JSON.parse(readFileSync(out)) : null, data, meta, asOf, fresh, existsSync(cfg) ? JSON.parse(readFileSync(cfg)) : {},
-    Object.fromEntries(["calendar", "deliv"].map((k) => { try { return [k, JSON.parse(readFileSync(new URL(`public/${k}.json`, root)))]; } catch { return [k, null]; } })));
+    { nifty, ...Object.fromEntries(["calendar", "deliv"].map((k) => { try { return [k, JSON.parse(readFileSync(new URL(`public/${k}.json`, root)))]; } catch { return [k, null]; } })) });
   writeFileSync(out, JSON.stringify(s));
   console.log("autopilot", asOf, "fresh", fresh, "top", s.top?.length, "orders", s.orders.length, "positions", s.pos.length);
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = process.env;

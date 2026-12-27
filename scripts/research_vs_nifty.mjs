@@ -21,13 +21,14 @@ const data = new Map();
 
 const raw = JSON.parse(gunzipSync(readFileSync(new URL("../history/I/IDX_NSEI.json.gz", import.meta.url)))).bars;
 const nifty = new Map((Array.isArray(raw) ? raw.map((r) => [r[0], r[4]]) : raw.t.map((t, i) => [t, raw.c[i]])).filter(([, c]) => c > 0).map(([t, c]) => [day(t), c]));
+const calmDays = new Set([...nifty.keys()].sort().filter((d, i, a) => i >= 199 && nifty.get(d) > a.slice(i - 199, i + 1).reduce((s, x) => s + nifty.get(x), 0) / 200));
 const S = new Map();
 for (const [sym, b] of data) {
   if (sym.startsWith("IDX_") || /NIFTY|BEES|ETF/.test(sym)) continue;
   S.set(sym, { b, x: indicators(b), at: new Map(b.t.map((t, i) => [day(t), i])) });
 }
 const signal = ({ b, x }, i) => {
-  if (!(x.ok[i] && x.rsi2[i] < 5 && b.c[i] > x.sma200[i])) return false;
+  if (!(calmDays.has(day(b.t[i])) && x.ok[i] && x.rsi2[i] < 5 && b.c[i] > x.sma200[i])) return false;
   let v = 0;
   for (let k = i - 19; k <= i; k++) v += b.c[k] * b.v[k];
   for (let k = i - 14; k <= i; k++) if (Math.abs(b.c[k] / b.c[k - 1] - 1) > 0.35) return false;
