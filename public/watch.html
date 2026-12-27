@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accumulation and bottoming watch</title>
+<style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;margin:0 auto;max-width:900px;padding:12px}table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-bottom:1px solid #8885;text-align:left;vertical-align:top}button,input{font:inherit;padding:6px 10px}input{width:110px}.d{opacity:.7;font-size:13px}</style>
+<a href="/autopilot.html">Back to autopilot</a><h2>Accumulation and bottoming watch</h2>
+<p class="d">A list to study, not to buy from. In the portal’s own test period, bullish reversal signals had a negative median result after costs.</p>
+<button data-v="bottom">Bottoming</button> <button data-v="acc">Accumulation</button> <label><input type="checkbox" id="big" checked style="width:auto"> Large companies only (top 200 by market value)</label>
+<p id="rule" class="d"></p><section id="plan"></section><div id="list">Loading…</div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const load=f=>fetch(f+".json",{cache:"no-store"}).then(r=>r.ok?r.json():null).catch(()=>null);
+let D,view="bottom",rows=[];
+const avg=a=>a.reduce((x,v)=>x+v,0)/a.length;
+function render(){
+  const [rev,list,del,pat]=D,info=new Map(list.stocks.map(s=>[s.symbol,s])),P=new Map((pat?.rows||[]).map(x=>[x.s,x]));
+  const top=new Set([...list.stocks].sort((a,b)=>b.mcap-a.mcap).slice(0,200).map(s=>s.symbol));
+  if(view==="bottom"){
+    rows=(rev?.rows||[]).filter(r=>r.side==="bull").sort((a,b)=>b.sc-a.sc).map(r=>({s:r.s,price:r.p,why:`Reversal grade ${r.g}, score ${r.sc}`}));
+    $("rule").textContent=`Bullish reversal scan, highest score first. Data ${rev?.at?.slice(0,10)??"unavailable"}.`;
+  }else{
+    rows=Object.entries(del?.rows||{}).flatMap(([s,a])=>{const v=a.filter(x=>x!=null),p=P.get(s);if(v.length<6||!p?.tr.startsWith("Sideways"))return[];const now=avg(v.slice(-3)),was=avg(v.slice(0,-3));return now>=50&&now-was>=5?[{s,price:p.px,gain:now-was,why:`Sideways, delivery up from ${was.toFixed(0)}% to ${now.toFixed(0)}%`}]:[]}).sort((a,b)=>b.gain-a.gain);
+    $("rule").textContent=`Possible accumulation: sideways price with delivery at least 50% and up 5 points. This can’t show who is buying. Delivery up to ${del?.dates?.at(-1)??"unavailable"}.`;
+  }
+  if($("big").checked)rows=rows.filter(r=>top.has(r.s));
+  rows=rows.slice(0,30);
+  $("list").innerHTML=rows.length?`<table><tr><th>Stock</th><th>Why listed</th><th></th></tr>${rows.map((r,i)=>{const x=info.get(r.s),p=P.get(r.s),pats=(p?.l||[]).filter(l=>l.d>0).map(l=>l.n+(l.c?" (confirmed)":" (forming)"));return `<tr><td><b>${esc(r.s)}</b><br>₹${r.price}<br><span class="d">${esc(x?.sector??"")}</span></td><td>${r.why}<br><span class="d">${esc(pats.join(", ")||"No bullish chart pattern")}</span></td><td><a href="/chart.html?s=${encodeURIComponent(r.s)}&same=1">View chart</a><br><button data-i="${i}">Tranches</button></td></tr>`}).join("")}</table>`:"No stock matches today. Try unticking large companies.";
+}
+function plan(r){
+  $("plan").innerHTML=`<h3>${esc(r.s)}: buy in three parts</h3><label>Capital ₹<input id="cap" type="number" value="100000"></label> <label>Risk %<input id="risk" type="number" value="1"></label> <label>Buy price<input id="px" type="number" value="${r.price}"></label> <label>Stop<input id="stop" type="number" value="${(r.price*.92).toFixed(2)}"></label><div id="res"></div>`;
+  const calc=()=>{const [cap,risk,px,stop]=["cap","risk","px","stop"].map(i=>+$(i).value),mean=px*1.027,q=px>0&&stop>0&&stop<px?Math.max(0,Math.floor(Math.min(cap*risk/100/(mean-stop),cap/mean))):0,a=Math.floor(q*.4),b=Math.floor(q*.3);
+    $("res").innerHTML=q?`<table><tr><th>Part</th><th>When</th><th>Price</th><th>Shares</th></tr><tr><td>1</td><td>Now, if the chart agrees</td><td>${px.toFixed(2)}</td><td>${a}</td></tr><tr><td>2</td><td>Closes 3% higher</td><td>${(px*1.03).toFixed(2)}</td><td>${b}</td></tr><tr><td>3</td><td>Closes 6% higher</td><td>${(px*1.06).toFixed(2)}</td><td>${q-a-b}</td></tr></table><p>If all three fill and the stop is hit, the loss is about ₹${Math.round(q*(mean-stop))} before costs, more on a price gap. Sell all parts at the stop. Don’t add below your buy price.</p>`:"<p>Enter a stop below the buy price and enough capital for one share.</p>"};
+  $("plan").oninput=calc;calc();$("plan").scrollIntoView();
+}
+document.body.onclick=e=>{const d=e.target.dataset;if(d.v){view=d.v;render()}if(d.i)plan(rows[d.i])};
+$("big").onchange=()=>D&&render();
+Promise.all(["reversals","data-list","deliv","patterns-daily"].map(load)).then(d=>{D=d;if(!d[1])throw 0;render()}).catch(()=>$("list").textContent="Stock data could not be loaded.");
+</script></html>
