@@ -28,6 +28,9 @@ jobs:
         run: node scripts/strategy_backtest.mjs
       - name: Autopilot paper trading
         run: node scripts/autopilot.mjs
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Commit results
         if: always()
         run: |
