@@ -91,10 +91,33 @@ function review(t, b) {
   return { up: (Math.max(...b.h.slice(i, j + 1)) / b.o[i] - 1) * 100, down: (Math.min(...b.l.slice(i, j + 1)) / b.o[i] - 1) * 100, days: k, after: k ? (b.c[j + k] / b.c[j] - 1) * 100 : null };
 }
 
+function addResearch(s, data, meta, asOf, extra) {
+  for (const p of [...s.pos, ...s.orders, ...(s.top || [])]) {
+    const b = data.get(p.sym);
+    if (!b) continue;
+    if (!p.research) {
+      let S = RULES.find((e) => e.id === p.rule), at = b.t.findIndex((t) => day(t) === p.refDate), fired = true;
+      if (!S) { // top 20 row: the rule firing today, else the one with the best record
+        const x = indicators(b);
+        at = b.c.length - 1;
+        const rank = RULES.map((e) => ({ e, on: x.ok[at] && e.entry(x, at), avg: statsOf(runStrategy(b, e, 0.3, x)).avgPct ?? -1e9 })).sort((p, q) => q.on - p.on || q.avg - p.avg)[0];
+        S = rank.e; fired = !!rank.on;
+      }
+      if (at < 200) continue;
+      p.research = { ...explain(b, S, at), ruleId: S.id, fired, ...(day(b.t[at]) === asOf && { score: s.top?.find((e) => e.sym === p.sym)?.score, breadth: s.breadth }) };
+      if (p.research.score != null) p.research.score = Math.round(p.research.score);
+    }
+    p.research.ctx ??= context(p.sym, data, meta, asOf, s.breadth, extra);
+  }
+}
+
 export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
   const C = { ...DEFAULTS, ...config };
   const s = state || { since: asOf, date: "", startCash: C.capital, cash: C.capital, pos: [], orders: [], closed: [], curve: [] };
-  if (asOf <= s.date) { s.newEvents = []; return s; }
+  if (asOf <= s.date) {
+    // same day rerun: no trading, but fill in any missing research
+    s.newEvents = []; addResearch(s, data, meta, s.date, extra); s.evidence ??= marketEvidence(data); return s;
+  }
   s.newEvents = [];
   const note = (type, sym, d, text) => s.newEvents.push({ id: `${d}:${type}:${sym}`, type, sym, d, text });
   const rs = (v) => "₹" + v.toFixed(2);
@@ -158,13 +181,7 @@ export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
     }
     return { ...r, close: b.c[L], signal: armed?.S.name ?? null, oosAvg: armed?.oos.avgPct ?? null, oosN: armed?.oos.n ?? null };
   });
-  for (const p of [...s.pos, ...s.orders]) {
-    const b = data.get(p.sym), S = RULES.find((e) => e.id === p.rule), at = b ? b.t.findIndex((t) => day(t) === p.refDate) : -1;
-    if (p.research || !S || at < 200) continue;
-    const top = s.top.find((e) => e.sym === p.sym);
-    p.research = { ...explain(b, S, at), ...(p.refDate === asOf && { score: top && Math.round(top.score), breadth: s.breadth }) };
-  }
-  for (const p of [...s.pos, ...s.orders]) if (p.research && !p.research.ctx) p.research.ctx = context(p.sym, data, meta, asOf, s.breadth, extra);
+  addResearch(s, data, meta, asOf, extra);
   for (const t of s.closed) if (data.has(t.sym) && (t.review?.days ?? 0) < 10) t.review = review(t, data.get(t.sym));
   s.evidence = marketEvidence(data);
   s.date = asOf; s.equity = equity; s.fresh = fresh; s.config = C;
