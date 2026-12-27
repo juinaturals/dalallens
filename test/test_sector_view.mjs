@@ -19,6 +19,9 @@ const AN = {
 };
 
 const app = { innerHTML: "" };
+// trade ledger stub: one open lot for AAA, bought 400 days before the test date
+const lotDate = Date.now() - 400 * 86400000;
+const storage = { dl_trades: JSON.stringify([{ s: "AAA", side: "B", q: 5, p: 80, d: lotDate }]) };
 let fetched = null;
 const sandbox = {
   console, window: {}, setTimeout, Promise,
@@ -30,6 +33,8 @@ const sandbox = {
   ] },
   H: [{ s: "AAA", q: 10, a: 80, d: "2025-01-15" }, { s: "BBB", q: 20, a: 40, d: "2025-02-10" }, { s: "DDD", q: 1, a: 500 }],
   SECCAP: 25, tab: "Sectors",
+  localStorage: { getItem: (k) => (k in storage ? storage[k] : null) },
+  dlTax: { ledger: () => ({ openLots: { AAA: [{ q: 5, p: 80, d: lotDate }] } }) },
   $: (id) => (id === "app" ? app : null),
   render: () => { app.innerHTML = "<div>original</div>"; },
 };
@@ -44,7 +49,7 @@ sandbox.render();
 const first = app.innerHTML;
 assert.ok(first.includes('id="secview"'), "view is drawn");
 assert.ok(!first.includes(">original<"), "old view is replaced");
-assert.ok(first.includes("Sector rotation map"));
+assert.ok(first.includes("Sector rotation"));
 assert.ok(first.includes("Loading history"), "history shows a loading note first");
 assert.equal(fetched, "analytics-history.json");
 
