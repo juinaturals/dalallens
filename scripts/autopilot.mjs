@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { STRATEGIES, indicators, runStrategy, splitTrades, statsOf } from "./strategy_core.mjs";
 
-export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [], maxGapPct: 0 };
+export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [], maxGapPct: 0, maxPerSector: 0, maxOpenRiskPct: 0, pauseDrawdownPct: 0 };
 // Opt-in: used only when selected in the settings. Found by scripts/research_winrate.mjs.
 const QUICK_DIP = { id: "quick_dip", name: "Quick dip in uptrend", entry: (x, i) => x.rsi2[i] < 5 && x.c[i] > x.sma200[i], exit: (x, i) => x.c[i] > x.bbMid[i], maxHold: 20, stopAtr: 5, optIn: true };
 const RULES = [...STRATEGIES.filter((s) => !s.benchmark), QUICK_DIP];
@@ -179,6 +179,12 @@ export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
     s.niftyUp = n.length === 200 && day(n.at(-1)[0]) === asOf ? n.at(-1)[1] > n.reduce((a, v) => a + v[1], 0) / 200 : null;
     marketOk = marketOk && s.niftyUp === true;
   } else delete s.niftyUp;
+  // portfolio limits (0 = off)
+  const now = s.pos.reduce((a, p) => a + p.qty * p.last, s.cash), high = Math.max(s.startCash, now, ...s.curve.map((c) => c.v));
+  s.paused = C.pauseDrawdownPct > 0 && (1 - now / high) * 100 >= C.pauseDrawdownPct;
+  const sectorFull = (sym) => { const sec = meta.get(sym)?.sector; return C.maxPerSector > 0 && !!sec && [...s.pos, ...s.orders].filter((p) => meta.get(p.sym)?.sector === sec).length >= C.maxPerSector; };
+  const openRisk = () => s.pos.reduce((a, p) => a + Math.max(0, p.qty * (p.last - p.stop)), 0) + s.orders.length * now * C.riskPct / 100;
+  const riskFull = () => C.maxOpenRiskPct > 0 && openRisk() + now * C.riskPct / 100 > now * C.maxOpenRiskPct / 100 + 1e-6;
   const dips = () => [...data].flatMap(([sym, b]) => {
     const L = b.c.length - 1;
     if (L < 200 || day(b.t[L]) !== asOf || b.c[L] < 20 || b.c.slice(-20).reduce((a, c, k) => a + c * b.v[L - 19 + k], 0) / 20 < 1e7) return [];
@@ -191,7 +197,7 @@ export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
     const rec = rules.map((S) => { const t = splitTrades(runStrategy(b, S, 0.3, x), b); return { S, st: statsOf(t.is), oos: statsOf(t.oos) }; });
     const armed = rec.filter((e) => x.ok[L] && e.S.entry(x, L) && (dipOnly || (e.st.n >= C.minTrades && e.st.avgPct > 0 && (!C.requireLaterProfit || e.oos.avgPct > 0)))).sort((p, q) => q.st.avgPct - p.st.avgPct)[0];
     const held = [...s.pos, ...s.orders].some((p) => p.sym === r.sym);
-    if (armed && fresh && !held && marketOk && s.pos.length + s.orders.length < C.maxPositions) {
+    if (armed && fresh && !held && marketOk && !s.paused && !sectorFull(r.sym) && !riskFull() && s.pos.length + s.orders.length < C.maxPositions) {
       s.orders.push({ sym: r.sym, rule: armed.S.id, refDate: asOf, refClose: b.c[L], atr: x.atr14[L], equity });
       note("BUY", r.sym, asOf, `Buy at next open (${armed.S.name}), last close ${rs(b.c[L])}, approx stop ${rs(b.c[L] - armed.S.stopAtr * x.atr14[L])}`);
     }
