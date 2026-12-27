@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import { STRATEGIES, indicators, runStrategy, splitTrades, statsOf } from "./strategy_core.mjs";
 
-export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [] };
+export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [], maxGapPct: 0 };
 const RULES = STRATEGIES.filter((s) => !s.benchmark);
 const SIDE = 0.0015;
 export const day = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
@@ -41,7 +41,57 @@ function explain(full, S, at) {
   return { marks, stopAtr: S.stopAtr, atr: x.atr14[i], date: day(b.t[i]), rule: S.name, why, close: c, sma50: x.sma50[i], sma200: x.sma200[i], rsi14: x.rsi14[i], atrPct: (x.atr14[i] / c) * 100, vol: avgVol ? b.v[i] / avgVol : null, past: statsOf(t.is), later: statsOf(t.oos), chart: b.c.slice(-250).map((v) => +v.toFixed(2)) };
 }
 
-export function step(state, data, meta, asOf, fresh, config = {}) {
+const mean = (a) => (a.length ? a.reduce((x, v) => x + v, 0) / a.length : null);
+const regimeOf = (pct) => (pct == null ? null : pct > 60 ? "Rising" : pct < 40 ? "Falling" : "Sideways");
+function summary(rows) {
+  const win = rows.filter((t) => t.net > 0), loss = rows.filter((t) => t.net <= 0);
+  let run = 0, streak = 0;
+  for (const t of [...rows].sort((a, b) => (a.exit < b.exit ? -1 : 1))) { run = t.net <= 0 ? run + 1 : 0; streak = Math.max(streak, run); }
+  return { n: rows.length, win: rows.length ? win.length / rows.length : null, avgWin: mean(win.map((t) => t.net)), avgLoss: mean(loss.map((t) => t.net)), expR: mean(rows.map((t) => t.R)), streak };
+}
+// The same rules pooled over every stock, split by how broad the market was at entry.
+function marketEvidence(data) {
+  const br = new Map();
+  for (const b of data.values()) {
+    let sum = 0;
+    b.c.forEach((v, i) => {
+      sum += v - (i >= 200 ? b.c[i - 200] : 0);
+      if (i < 199) return;
+      const d = day(b.t[i]), e = br.get(d) || [0, 0];
+      br.set(d, [e[0] + (v > sum / 200), e[1] + 1]);
+    });
+  }
+  const regime = (d) => { const e = br.get(d); return e ? regimeOf((e[0] / e[1]) * 100) : null; };
+  const rows = Object.fromEntries(RULES.map((S) => [S.id, []]));
+  for (const b of data.values()) {
+    if (b.c.length < 260) continue;
+    const x = indicators(b);
+    for (const S of RULES) for (const t of runStrategy(b, S, 0.3, x)) {
+      const i = t.entryI - 1, risk = (S.stopAtr * x.atr14[i]) / b.o[t.entryI] * 100;
+      if (t.reason !== "end" && risk > 0) rows[S.id].push({ net: t.net, R: t.net / risk, exit: day(t.exitT), g: regime(day(b.t[i])) });
+    }
+  }
+  return Object.fromEntries(Object.entries(rows).map(([id, a]) => [id, Object.fromEntries(["All", "Rising", "Sideways", "Falling"].map((g) => [g, summary(g === "All" ? a : a.filter((t) => t.g === g))]))]));
+}
+function context(sym, data, meta, asOf, breadth, extra) {
+  const ret = (b, n) => (b.c.length > n ? (b.c.at(-1) / b.c.at(-1 - n) - 1) * 100 : null);
+  const median = (a) => { const v = a.filter((x) => x != null).sort((p, q) => p - q); return v.length ? v[v.length >> 1] : null; };
+  const b = data.get(sym), sector = meta.get(sym)?.sector, all = [...data.values()];
+  const peers = [...data].filter(([k]) => sector && meta.get(k)?.sector === sector).map(([, v]) => v);
+  const gap = (n) => { const own = ret(b, n), m = median(all.map((v) => ret(v, n))); return own == null || m == null ? null : own - m; };
+  const deliv = (extra.deliv?.rows?.[sym] || []).filter((v) => v != null);
+  return { date: asOf, regime: regimeOf(breadth), sector, rs1m: gap(21), rs3m: gap(63), sector3m: median(peers.map((v) => ret(v, 63))), market3m: median(all.map((v) => ret(v, 63))),
+    tradedCr: mean(b.c.slice(-20).map((c, k) => c * b.v.slice(-20)[k])) / 1e7, deliv: deliv.at(-1) ?? null, delivAvg: mean(deliv),
+    results: (extra.calendar || []).find((e) => e.s === sym && e.d >= asOf)?.d ?? null };
+}
+function review(t, b) {
+  const i = b.t.findIndex((v) => day(v) === t.entryDate), j = b.t.findIndex((v) => day(v) === t.exitDate);
+  if (i < 0 || j < i) return t.review;
+  const k = Math.min(10, b.c.length - 1 - j);
+  return { up: (Math.max(...b.h.slice(i, j + 1)) / b.o[i] - 1) * 100, down: (Math.min(...b.l.slice(i, j + 1)) / b.o[i] - 1) * 100, days: k, after: k ? (b.c[j + k] / b.c[j] - 1) * 100 : null };
+}
+
+export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
   const C = { ...DEFAULTS, ...config };
   const s = state || { since: asOf, date: "", startCash: C.capital, cash: C.capital, pos: [], orders: [], closed: [], curve: [] };
   if (asOf <= s.date) { s.newEvents = []; return s; }
@@ -69,6 +119,8 @@ export function step(state, data, meta, asOf, fresh, config = {}) {
       const d = day(b.t[i]);
       if (d <= s.date) continue;
       if (!p.entry) {
+        const jump = (b.o[i] / p.refClose - 1) * 100;
+        if (C.maxGapPct > 0 && jump > C.maxGapPct) { note("SKIPPED", p.sym, d, `Not bought: opened ${jump.toFixed(1)}% above the signal price`); gone = true; break; }
         const stop = b.o[i] - S.stopAtr * p.atr;
         const qty = Math.floor(Math.min((p.equity * C.riskPct / 100) / (b.o[i] - stop), (p.equity * C.maxStockPct / 100) / b.o[i], s.cash / (b.o[i] * (1 + SIDE))));
         if (qty < 1) { gone = true; break; }
@@ -112,6 +164,9 @@ export function step(state, data, meta, asOf, fresh, config = {}) {
     const top = s.top.find((e) => e.sym === p.sym);
     p.research = { ...explain(b, S, at), ...(p.refDate === asOf && { score: top && Math.round(top.score), breadth: s.breadth }) };
   }
+  for (const p of [...s.pos, ...s.orders]) if (p.research && !p.research.ctx) p.research.ctx = context(p.sym, data, meta, asOf, s.breadth, extra);
+  for (const t of s.closed) if (data.has(t.sym) && (t.review?.days ?? 0) < 10) t.review = review(t, data.get(t.sym));
+  s.evidence = marketEvidence(data);
   s.date = asOf; s.equity = equity; s.fresh = fresh; s.config = C;
   s.events = [...(s.events || []), ...s.newEvents].slice(-100);
   s.curve.push({ d: asOf, v: Math.round(equity) });
@@ -155,7 +210,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const asOf = Object.keys(count).filter((d) => count[d] >= 100).sort().at(-1);
   if (!asOf) throw new Error("No usable price history");
   const fresh = (Date.now() - Date.parse(asOf)) / 864e5 <= 4;
-  const s = step(existsSync(out) ? JSON.parse(readFileSync(out)) : null, data, meta, asOf, fresh, existsSync(cfg) ? JSON.parse(readFileSync(cfg)) : {});
+  const s = step(existsSync(out) ? JSON.parse(readFileSync(out)) : null, data, meta, asOf, fresh, existsSync(cfg) ? JSON.parse(readFileSync(cfg)) : {},
+    Object.fromEntries(["calendar", "deliv"].map((k) => { try { return [k, JSON.parse(readFileSync(new URL(`public/${k}.json`, root)))]; } catch { return [k, null]; } })));
   writeFileSync(out, JSON.stringify(s));
   console.log("autopilot", asOf, "fresh", fresh, "top", s.top?.length, "orders", s.orders.length, "positions", s.pos.length);
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: chat } = process.env;
