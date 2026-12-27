@@ -5,7 +5,9 @@ import { pathToFileURL } from "node:url";
 import { STRATEGIES, indicators, runStrategy, splitTrades, statsOf } from "./strategy_core.mjs";
 
 export const DEFAULTS = { capital: 1000000, maxPositions: 10, riskPct: 1, maxStockPct: 10, minTrades: 8, requireLaterProfit: true, targetR: 0, trailAtr: 0, minBreadthPct: 0, rules: [], maxGapPct: 0 };
-const RULES = STRATEGIES.filter((s) => !s.benchmark);
+// Opt-in: used only when selected in the settings. Found by scripts/research_winrate.mjs.
+const QUICK_DIP = { id: "quick_dip", name: "Quick dip in uptrend", entry: (x, i) => x.rsi2[i] < 5 && x.c[i] > x.sma200[i], exit: (x, i) => x.c[i] > x.bbMid[i], maxHold: 20, stopAtr: 5, optIn: true };
+const RULES = [...STRATEGIES.filter((s) => !s.benchmark), QUICK_DIP];
 const SIDE = 0.0015;
 export const day = (t) => new Date((t + 19800) * 1000).toISOString().slice(0, 10);
 
@@ -33,6 +35,7 @@ function explain(full, S, at) {
     rsi_reversion: `RSI(14) is ${f(x.rsi14[i])}, under 30`,
     breakout_20: `Close ${f(c)} broke above the prior 20-day high ${f(x.hh20[i])}`,
     bollinger_reversion: `Close ${f(c)} is below the lower Bollinger band ${f(x.bbLo[i])}`,
+    quick_dip: `Close ${f(c)} is above 200-day average ${f(x.sma200[i])} and RSI(2) is ${f(x.rsi2[i])}, under 5`,
     macd_turn: `MACD histogram turned positive with price above the 200-day average`,
   }[S.id];
   const avgVol = b.v.slice(-21, -1).reduce((a, v) => a + v, 0) / 20;
@@ -100,7 +103,7 @@ function addResearch(s, data, meta, asOf, extra) {
       if (!S) { // top 20 row: the rule firing today, else the one with the best record
         const x = indicators(b);
         at = b.c.length - 1;
-        const rank = RULES.map((e) => ({ e, on: x.ok[at] && e.entry(x, at), avg: statsOf(runStrategy(b, e, 0.3, x)).avgPct ?? -1e9 })).sort((p, q) => q.on - p.on || q.avg - p.avg)[0];
+        const rank = RULES.filter((e) => !e.optIn).map((e) => ({ e, on: x.ok[at] && e.entry(x, at), avg: statsOf(runStrategy(b, e, 0.3, x)).avgPct ?? -1e9 })).sort((p, q) => q.on - p.on || q.avg - p.avg)[0];
         S = rank.e; fired = !!rank.on;
       }
       if (at < 200) continue;
@@ -169,7 +172,7 @@ export function step(state, data, meta, asOf, fresh, config = {}, extra = {}) {
   for (const b of data.values()) if (b.c.length >= 200 && day(b.t.at(-1)) === asOf) { total++; if (b.c.at(-1) > b.c.slice(-200).reduce((a, v) => a + v, 0) / 200) above++; }
   s.breadth = total ? Math.round((above / total) * 100) : null;
   const marketOk = !C.minBreadthPct || s.breadth >= C.minBreadthPct;
-  const rules = RULES.filter((S) => !C.rules.length || C.rules.includes(S.id));
+  const rules = RULES.filter((S) => (C.rules.length ? C.rules.includes(S.id) : !S.optIn));
   s.top = pick(data, meta, asOf).map((r) => {
     const b = data.get(r.sym), x = indicators(b), L = b.c.length - 1;
     const rec = rules.map((S) => { const t = splitTrades(runStrategy(b, S, 0.3, x), b); return { S, st: statsOf(t.is), oos: statsOf(t.oos) }; });
