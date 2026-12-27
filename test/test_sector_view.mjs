@@ -25,7 +25,7 @@ const storage = { dl_trades: JSON.stringify([{ s: "AAA", side: "B", q: 5, p: 80,
 let fetched = null;
 const sandbox = {
   console, window: {}, setTimeout, Promise,
-  fetch: (url) => { fetched = url; return Promise.resolve({ ok: true, json: () => Promise.resolve(AN) }); },
+  fetch: (url) => { fetched = fetched || url; return Promise.resolve({ ok: true, json: () => Promise.resolve(url.startsWith("data-list") ? null : AN) }); },
   D: { niftyRet6m: 5, stocks: [
     { symbol: "AAA", sector: "Bank", price: 100, chg1d: 1, ret6m: 10, above200: true, pe: 12, profitGrowth: 8, mcap: 300, scores: { total: 70 } },
     { symbol: "BBB", sector: "Bank", price: 50, chg1d: 3, ret6m: 20, above200: true, pe: 14, profitGrowth: 12, mcap: 100, scores: { total: 60 } },
