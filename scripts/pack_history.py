@@ -19,7 +19,7 @@ Usage
   python3 scripts/pack_history.py --verify        pack, then check every file against its original (exact)
   python3 scripts/pack_history.py --unpack        rebuild history/ from packed/ (for jobs that read raw files)
 """
-import argparse, datetime as dt, glob, gzip, json, os, sys
+import argparse, datetime as dt, glob, gzip, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -182,6 +182,9 @@ def unpack_all():
                     json.dump(obj, f, separators=(",", ":"))
                 n += 1
     print(f"restored {n} files into history/")
+    # Join NSE's daily files, so jobs that read the raw files see every session. Skipped when tests point elsewhere.
+    if "DLH_HIST" not in os.environ and "DLH_PACKED" not in os.environ:
+        subprocess.run(["node", os.path.join(HERE, "apply_tail.mjs"), "--history"], check=True)
 
 def main():
     ap = argparse.ArgumentParser()

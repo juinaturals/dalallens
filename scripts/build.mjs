@@ -18,6 +18,9 @@ try {
   await access(packed);
   await cp(packed, new URL("ph/", out), { recursive: true });
   console.log("Copied packed price history to dist/ph/");
+  const { extendPacked } = await import("./apply_tail.mjs");
+  const r = await extendPacked(new URL("ph/", out)).catch((e) => ({ error: e.message }));
+  console.log(r.error ? "Daily prices not joined: " + r.error : `Daily prices joined to ${r.changed} stocks${r.last ? ", up to " + r.last : " (no daily files yet)"}`);
 } catch {
   console.log("No packed/prices folder found; the site will use live data only.");
 }
