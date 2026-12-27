@@ -694,27 +694,29 @@ function goalCard(B) {
     ${result}</div>`;
 }
 
-// Batch 6. Scores the logged calls against Nifty at 3, 6 and 12 months.
-function scorecardCard(journal) {
-  const entries = combinedCalls(journal, load("dl_log", [])).filter((e) => RULE_KIND[e.act]);
-  if (!entries.length) return `<div class="card"><h3>Call scorecard</h3><p class="k">No buy, top-up, trim or exit calls yet, from My Analysis, Ideas or Reversals. Each call is checked at 3, 6 and 12 months.</p></div>`;
+// Batch 6. Scores logged calls against Nifty at 3, 6 and 12 months.
+function scorecardCard() {
+  // Holding calls have their own record (callscore.js). This card covers new-stock ideas and reversals.
+  const entries = combinedCalls([], load("dl_log", [])).filter((e) => RULE_KIND[e.act]);
+  const title = "Scorecard: ideas and reversals";
+  if (!entries.length) return `<div class="card"><h3>${title}</h3><p class="k">No calls from Ideas or Reversals yet. Each call is checked at 3, 6 and 12 months.</p></div>`;
+  const cs = window.dlCallScore, pairs = (x) => x.t.map((t, i) => [t, x.c[i]]);
   const hist = {};
-  let loading = !niftySeries();
-  for (const s of [...new Set(entries.map((e) => e.s))]) { const h = histFor(s); if (h) hist[s] = h; else loading = true; }
-  if (loading) return `<div class="card"><h3>Call scorecard</h3><p class="k">Loading price history…</p></div>`;
-  const S = scorecard(entries, hist, niftySeries(), Date.now());
+  const nifty = cs && cs.niftyFor();
+  let loading = !nifty;
+  for (const s of [...new Set(entries.map((e) => e.s))]) { const h = cs && cs.seriesFor(s); if (h) hist[s] = pairs(h); else loading = true; }
+  if (loading) return `<div class="card"><h3>${title}</h3><p class="k">Loading price history…</p></div>`;
+  const S = scorecard(entries, hist, pairs(nifty), Date.now());
   const line = (hz) => {
     const r = S[hz];
     if (!r.n) return `<tr><td>${hz} months</td><td>No call old enough yet</td></tr>`;
     const tag = r.n < MIN_SAMPLE ? `Too early to judge (${r.n} of ${MIN_SAMPLE} needed)` : `${r.rate.toFixed(0)}% right`;
     return `<tr><td>${hz} months</td><td>${r.n} checked · ${r.hits} right · ${tag} · average ${pct(r.avgExcess)} vs Nifty</td></tr>`;
   };
-  const src = entries.reduce((t, e) => { t[e.src || "my"] = (t[e.src || "my"] || 0) + 1; return t; }, {});
-  return `<div class="card"><h3>Call scorecard (one record)</h3>
-    <p class="k">${entries.length} calls: ${src.my || 0} from My Analysis, ${src.ideas || 0} from Ideas and Reversals.</p>
+  return `<div class="card"><h3>${title}</h3>
+    <p class="k">${entries.length} calls.</p>
     <table class="mx2-tbl">${HORIZONS.map(line).join("")}</table>
-    <p class="k">A buy or top-up is right if the stock beat Nifty over the period. A trim or exit is right if it lagged Nifty. Calls are priced at the logged price. Monthly closes are used for the check, so results are approximate.</p>
-    <p class="k">One record for every call the app makes. Ideas and Reversals now feed this same scorecard. ${badge(Math.max(0, ...entries.map((e) => lastBarMs(HIST[e.s]))), "Monthly closes")}</p></div>`;
+    <p class="k">An add is right if the stock beat Nifty over the period. A trim or exit is right if it lagged Nifty. Calls are priced at the logged price and checked on daily closes.</p></div>`;
 }
 
 function extras(secs, m) {
@@ -770,8 +772,8 @@ function extras(secs, m) {
   secs.Overview.append(fr.firstElementChild);
 
   const sc = document.createElement("div");
-  sc.innerHTML = scorecardCard(next);
-  secs.Overview.append(sc.firstElementChild);
+  sc.innerHTML = (window.dlCallScore ? window.dlCallScore.card() : "") + scorecardCard();
+  secs.Overview.append(...sc.children);
 
   const j = document.createElement("div");
   j.className = "card";
