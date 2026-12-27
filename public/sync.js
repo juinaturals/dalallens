@@ -13,12 +13,16 @@ function mergeRec(older,newer){
  const last={},rows=[...by.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).filter(r=>{if(last[r.s]===r.a)return false;last[r.s]=r.a;return true});
  return JSON.stringify(rows.slice(-1600));
 }
-const code=()=>ls.getItem(CODE)||"";
+// With WhatsApp login (auth.js) the server picks the user from the session, so no sync code is needed.
+const user=()=>window.DLAuth&&window.DLAuth.uid||"";
+const code=()=>user()||ls.getItem(CODE)||"";
 const track=k=>/^dl_/.test(k)&&!SKIP.test(k);
 Storage.prototype.setItem=function(k,v){rawSet.call(this,k,v);if(this===ls&&track(k)){mt[k]=Date.now();rawSet.call(ls,MT,JSON.stringify(mt));schedule()}};
 function schedule(){if(!code())return;clearTimeout(timer);timer=setTimeout(sync,20000)}
 async function sync(){
- const c=code();if(!c||busy)return;busy=true;
+ const c=code();if(!c||busy)return;
+ if(user()&&ls.getItem("dlowner")!==user())return;   // another tab logged out or switched user
+ busy=true;
  try{
   const r=await fetch("/api/sync?c="+c,{cache:"no-store"});if(!r.ok)throw new Error("Sync server said "+r.status);
   const remote=(await r.json()).keys||{};let changed=0;
