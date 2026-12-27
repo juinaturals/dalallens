@@ -55,8 +55,10 @@ bollinger_reversion:["The price is unusually far below its 20-day average. The r
 macd_turn:["Short-term momentum has turned upward while the long-term trend is up.","momentum turns down again"]};
 async function research(sym){
   const box=$("research");box.hidden=false;
-  const o=[...S.orders,...S.pos,...S.closed.slice().reverse()].find(x=>x.sym===sym&&x.research),R=o?.research;
-  if(!R){box.innerHTML=`<h3>${esc(sym)}</h3><p>No research saved yet. Open orders and holdings get it at the next nightly run.</p>`;return}
+  let o=[...S.orders,...S.pos].find(x=>x.sym===sym&&x.research)??(S.top||[]).find(x=>x.sym===sym&&x.research)??S.closed.slice().reverse().find(x=>x.sym===sym&&x.research);
+  const R=o?.research,held=o&&(o.entry||o.refDate);
+  if(o&&!o.rule)o={rule:R.ruleId,research:R};
+  if(!R){box.innerHTML=`<h3>${esc(sym)}</h3><p>No research saved yet. Run the strategy backtest job in GitHub Actions, then reload.</p>`;return}
    const [idea,exit]=PLAIN[o.rule],stop=o.stop??R.close-R.stopAtr*R.atr,M=R.marks||[];
   const all=(R.past?.n??0)+(R.later?.n??0);
   PAT??=await fetch("/patterns-daily.json").then(r=>r.ok?r.json():null).catch(()=>null);
@@ -64,8 +66,8 @@ async function research(sym){
   const pts=R.chart.map((v,i)=>`${(i*300/Math.max(1,R.chart.length-1)).toFixed(1)},${(95-(v-lo)/(hi-lo||1)*90).toFixed(1)}`).join(" ");
   const stat=(t,x)=>`${t}: ${x?.n??0} trades, win rate ${x?.n?Math.round(x.winRate*100)+"%":"–"}, average ${x?.n?n(x.avgPct)+"%":"–"}`;
   const warn=[R.vol!=null&&R.vol<1&&"Volume was below its 20-day average, so the move has weak participation.",R.close<R.sma200&&"Price is below its 200-day average.",R.atrPct>4&&"Daily swings are large.",(R.past?.n??0)+(R.later?.n??0)<30&&"Few past trades, so the record is weak evidence."].filter(Boolean);
-  box.innerHTML=`<button onclick="this.parentNode.hidden=true">Close</button><h3>${esc(sym)}: ${esc(R.rule)}</h3><h4>In plain words</h4><p>${idea}</p><p><b>What triggered it:</b> ${esc(R.why)} (signal date ${R.date}).</p>
-  <p><b>Plan:</b> ${o.entry?"Bought at "+n(o.entry):"Buy at the next open"}. Stop ${o.stop?"":"about "}${n(stop)}. Otherwise sell when ${exit}.${o.target?" Target "+n(o.target)+".":""}</p>
+  box.innerHTML=`<button onclick="this.parentNode.hidden=true">Close</button><h3>${esc(sym)}: ${esc(R.rule)}</h3><h4>In plain words</h4><p>${idea}</p><p><b>${held||R.fired?"What triggered it":"No buy signal now. The rule would need"}:</b> ${esc(R.why)} (signal date ${R.date}).</p>
+  ${held||R.fired?`<p><b>Plan:</b> ${o.entry?"Bought at "+n(o.entry):"Buy at the next open"}. Stop ${o.stop?"":"about "}${n(stop)}. Otherwise sell when ${exit}.${o.target?" Target "+n(o.target)+".":""}</p>`:""}
   <p><b>How it went before:</b> ${all?`this rule traded this stock ${all} times in the tested history. See both periods below.`:"there is no past record."}</p>
   <svg viewBox="0 0 300 100" style="width:100%" role="img" aria-label="Closing price, last 60 sessions"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/>${M.map(m=>[m[0],m[1]].map((i,k)=>`<circle cx="${(i*300/Math.max(1,R.chart.length-1)).toFixed(1)}" cy="${(95-(R.chart[i]-lo)/(hi-lo||1)*90).toFixed(1)}" r="3" fill="${k?(m[2]>0?"var(--up)":"var(--dn)"):"var(--ink)"}"/>`).join("")).join("")}</svg><p class="d">Dark dot: past buy. Green dot: sold at a gain. Red dot: sold at a loss, after costs. Dots sit on closing prices, not exact fill prices.</p><p class="d">Up to 250 closes to the signal date, ${n(lo)} to ${n(hi)}.</p>
   <p>Volume ${n(R.vol)}× its 20-day average. RSI(14) ${n(R.rsi14)}. 50-day ${n(R.sma50)}, 200-day ${n(R.sma200)}. Typical daily range ${n(R.atrPct)}%.${R.score!=null?` Rank score ${R.score}/100.`:""}${R.breadth!=null?` Market strength ${R.breadth}%.`:""}</p>
@@ -76,7 +78,7 @@ async function research(sym){
   <p class="d">${P?`Latest pattern scan (${new Date(PAT.asof*1000).toLocaleDateString("en-IN")}, may differ from the signal date): ${esc([...P.l.map(l=>`${l.n} (${l.d>0?"bullish":"bearish"}, ${l.c?"confirmed":"not confirmed"})`),...P.c].join(", ")||"none")}.`:"No pattern scan for this stock."} Patterns don’t trigger orders. News and company results aren’t checked.</p>`;
   box.scrollIntoView();
 }
-$("book").onclick=e=>{const s=e.target.dataset.r;if(s)research(s)};
+$("out").onclick=$("book").onclick=e=>{const s=e.target.dataset.r;if(s)research(s)};
 $("tabs").onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;book()}};
 async function alertOnce(id,msg){
   if(seen.has(id))return;
@@ -127,7 +129,7 @@ function load(){fetch("/autopilot.json",{cache:"no-store"}).then(r=>{if(!r.ok)th
   +sec("Alert history",["Date","Action","Stock","Detail"],(s.events||[]).slice().reverse().slice(0,30).map(e=>[e.d,e.type,esc(e.sym),esc(e.text)]),"Alerts appear after the next nightly run.")
   +sec("Orders for the next open",["Stock","Rule"],s.orders.map(o=>[esc(o.sym),esc(o.rule)]),"No new buy orders.")
   +sec("Holdings",["Stock","Rule","Qty","Bought","Last","Stop","P&L","Next step"],s.pos.map(p=>[esc(p.sym),esc(p.rule),p.qty,p.entry.toFixed(2),p.last.toFixed(2),p.stop.toFixed(2),col(p.qty*(p.last-p.entry*1.0015)),p.sellNext?"Sell at next open":"Hold"]),"Nothing held yet.")
-  +sec("Today’s top 20",["Stock","Score","Price","6 months","Buy signal","Later-period avg (trades)"],(s.top||[]).map(t=>[esc(t.sym),Math.round(t.score),t.close.toFixed(2),(t.mom*100).toFixed(0)+"%",esc(t.signal),t.oosAvg==null?"–":`${t.oosAvg}% (${t.oosN})`]),"No stock passed the filters.")
+  +sec("Today’s top 20",["Stock","Score","Price","6 months","Buy signal","Later-period avg (trades)"],(s.top||[]).map(t=>[`${esc(t.sym)}<br><button data-r="${esc(t.sym)}">View research</button>`,Math.round(t.score),t.close.toFixed(2),(t.mom*100).toFixed(0)+"%",esc(t.signal),t.oosAvg==null?"–":`${t.oosAvg}% (${t.oosN})`]),"No stock passed the filters.")
   +sec("Closed trades",["Stock","Rule","Bought","Sold","Why","P&L"],s.closed.slice().reverse().map(t=>[esc(t.sym),esc(t.rule),t.entryDate,t.exitDate,t.reason,col(t.pl)]),"No closed trades yet.")
   +`<section><h3>How stocks are picked</h3><p class="d">Market cap ₹5,000 crore or more, ₹20 crore median daily turnover, price ₹50 or more, two years of history. Defaults shown here; your settings can change position limits. Ranked by 6-month return (30%), market cap (25%), turnover (25%) and portal score (20%). At most 10 positions, 1% of the account at risk and 10% of it in any one stock.</p></section>`;
 }).catch(()=>$("out").textContent="No results yet. Run the strategy backtest job once in GitHub Actions.");}
