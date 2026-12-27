@@ -5,7 +5,11 @@
   "compatibility_date": "2025-11-22",
   "observability": { "enabled": true },
   "vars": {
-    "AI_PROVIDER": "gemini"
+    "AI_PROVIDER": "gemini",
+    // WhatsApp login. WA_TOKEN and SESSION_SECRET are secrets: add them in Cloudflare only, never in this file.
+    "WA_PHONE_ID": "1440379469166610",
+    "WA_OTP_TEMPLATE": "jui_otp1",
+    "WA_TEMPLATE_LANG": "en_US"
   },
   "kv_namespaces": [
     {
