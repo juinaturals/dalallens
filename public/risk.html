@@ -16,4 +16,46 @@ o.innerHTML=tb(["Measure","Value"],[["Current value",inr(r.value)],["1-year chan
 "<h3>Stocks that move together</h3>"+(r.pairs.length?tb(["Pair","Correlation"],r.pairs.map(x=>[x[0]+" + "+x[1],x[2].toFixed(2)])):"<p>No pair above 0.70.</p>")+
 "<p>"+r.days+" trading days used."+(skip.length?" Left out (too little data): "+skip.join(", ")+".":"")+" Past behaviour can change.</p>";
 })();
-</script></body></html>
+</script><section id="review"></section>
+<script>
+(async()=>{
+  const box=document.getElementById("review");let H=[];
+  try{H=JSON.parse(localStorage.getItem("dl_holds"))||[]}catch(e){}
+  if(!H.length)return;
+  box.textContent="Reviewing your holdings…";
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const file=async f=>{try{const r=await fetch("/"+f);return r.ok?await r.json():null}catch(e){return null}};
+  const bars=async s=>{try{return (await (await fetch("/api/candles?i=1d&s="+encodeURIComponent(s))).json()).bars||[]}catch(e){return []}};
+  const [list,cal,nifty]=await Promise.all([file("data-list.json"),file("calendar.json"),bars("NIFTY")]);
+  const info=new Map((list?.stocks||[]).map(x=>[x.symbol,x])),px=new Map();
+  for(const s of new Set(H.map(h=>h.s)))px.set(s,await bars(s));
+  const last=a=>a.length?a[a.length-1].close:null,day=b=>new Date(b.time*1000+19800000).toISOString().slice(0,10);
+  const inr=v=>"₹"+Math.round(v).toLocaleString("en-IN"),pct=v=>(v>=0?"+":"")+v.toFixed(1)+"%";
+  let cost=0,value=0,same=0,left=0;const pos=new Map();
+  for(const h of H){
+    const now=last(px.get(h.s));if(!now){left++;continue}
+    const p=pos.get(h.s)||{q:0,cost:0};p.q+=+h.q;p.cost+=h.q*h.a;p.value=p.q*now;pos.set(h.s,p);
+    // the same rupees put into Nifty on the same day
+    const b=h.d&&nifty.find(x=>day(x)>=h.d);
+    if(b&&Date.parse(day(b))-Date.parse(h.d)<8*864e5){cost+=h.q*h.a;value+=h.q*now;same+=h.q*h.a*last(nifty)/b.close}else left++;
+  }
+  const total=[...pos.values()].reduce((a,p)=>a+p.value,0),sectors={};
+  for(const [s,p] of pos){const k=info.get(s)?.sector||"Unknown";sectors[k]=(sectors[k]||0)+p.value}
+  const today=new Date(Date.now()+19800000).toISOString().slice(0,10),soon=new Date(Date.now()+19800000+14*864e5).toISOString().slice(0,10);
+  const rows=[...pos].map(([s,p])=>{
+    const a=px.get(s),flags=[],gain=(p.value/p.cost-1)*100,weight=p.value/total*100;
+    if(a.length>=200&&last(a)<a.slice(-200).reduce((t,b)=>t+b.close,0)/200)flags.push("Below 200-day average");
+    if(gain<=-20)flags.push("Down over 20% from your price");
+    if(weight>20)flags.push("Over 20% of your holdings");
+    const r=(cal||[]).find(e=>e.s===s&&e.d>=today&&e.d<=soon);if(r)flags.push("Results "+r.d);
+    return {s,gain,weight,flags};
+  }).sort((a,b)=>b.flags.length-a.flags.length||b.weight-a.weight);
+  const table=(head,body)=>`<table><tr>${head.map(x=>`<th>${x}</th>`).join("")}</tr>${body.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table>`;
+  box.innerHTML=`<h3>Your return against Nifty</h3>${cost?table(["","Value","Return"],[["You",inr(value),pct((value/cost-1)*100)],["Same money in Nifty",inr(same),pct((same/cost-1)*100)]])+`<p>${value>=same?"Ahead of":"Behind"} Nifty by ${inr(Math.abs(value-same))}.</p>`:"<p>Add buy dates to your holdings to see this.</p>"}
+  <p><small>Covers holdings you still own. Dividends, sold shares, charges and tax are not included. Check prices for shares bought before a split or bonus.${left?` ${left} entries left out for a missing price or date.`:""}</small></p>
+  <h3>Sector concentration</h3>${table(["Sector","Share"],Object.entries(sectors).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[esc(k),(v/total*100).toFixed(1)+"%"]))}
+  <h3>Holdings to review</h3>${table(["Stock","Gain","Share","Check"],rows.map(r=>[esc(r.s),pct(r.gain),r.weight.toFixed(1)+"%",r.flags.join("<br>")||"–"]))}
+  <p><small>A check is a prompt to look again, not a sell signal. The results calendar may be incomplete.</small></p>`;
+})();
+</script>
+</body></html>
