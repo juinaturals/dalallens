@@ -18,11 +18,16 @@
  window.dlCall=call;
  // New-stock ideas: leave out names whose sector is Weakening or Lagging, when the history is recent.
  window.dlWeak=s=>{load();const h=AN?age(AN.asOf):null,q=AN&&AN.stocks[s]?quad[AN.stocks[s].sector]:null;return h!=null&&h<=7&&(q==="Weakening"||q==="Lagging")};
+ // How the built-in rules did in testing, and whether live paper trades match history.
+ let RV=null,LC=null,rv=false;
+ const loadTests=()=>{if(rv||typeof fetch!=="function")return;rv=true;const g=u=>fetch(u,{cache:"no-cache"}).then(r=>r.ok?r.json():null).catch(()=>null);Promise.all([g("rule-verdicts.json"),g("live-compare.json")]).then(([a,b])=>{RV=a;LC=b;render()})};
+ const tests=()=>{if(!RV||!RV.rules)return"";const R=Object.values(RV.rules),bad=R.filter(r=>/^Failed/.test(r.verdict)).length;
+  return `<details class="card"><summary><b class="${bad?"wn":""}">Autopilot rules: ${bad} of ${R.length} failed testing</b></summary>${R.map(r=>`<p><b>${esc(r.name)}</b><br><span class="k">${esc(r.verdict)}</span></p>`).join("")}<p class="d">Do not put real money behind a failed rule.</p>${LC&&LC.rows?`<p><b>Live paper trades against history</b></p>${LC.rows.map(x=>`<p class="k">${esc(x.sym)} (${esc(x.rule)}${x.inConfig?"":", no longer in your settings"}): ${esc(x.result)}</p>`).join("")}`:""}</details>`};
  // Today: at most five actions for your holdings, with the age of the data behind them.
  const today=()=>{const L=H.map(h=>[h.s,call(h.s)]).filter(([,c])=>c&&c.q>0).sort((a,b)=>(a[1].act==="TOP UP")-(b[1].act==="TOP UP")||b[1].q*b[1].price-a[1].q*a[1].price);
   const p=age(D.updated),h=AN?age(AN.asOf):null,old=(p!=null&&p>4)||(h!=null&&h>7);
   return `<div class="card" id="dltoday"><h3>Today</h3><p class="${old?"wn":"d"}">Prices: ${p==null?"date unknown":p+" days old"}. Sector history: ${h==null?"loading":h+" days old"}.${old?" Run the data workflows before acting.":""}</p>${[...new Map(L.map(x=>[x[0],x])).values()].slice(0,5).map(([s,c])=>line(s,c)).join("")||"<p class='d'>No buy or sell action for your holdings.</p>"}</div>`};
- const r0=render;render=function(){r0();try{if(tab==="Portfolio"&&H.length&&$("app")){load();$("app").insertAdjacentHTML("afterbegin",today())}}catch(e){console.error("Today:",e)}};
+ const r0=render;render=function(){r0();try{if(tab==="Portfolio"&&H.length&&$("app")){load();loadTests();$("app").insertAdjacentHTML("afterbegin",today()+tests())}}catch(e){console.error("Today:",e)}};
  // Older engines keep their extra detail but take the action and quantity from here.
  const adv=advise;advise=(h,s,t)=>{const r=adv(h,s,t),c=call(h.s);return c?{...r,act:c.act,q:c.q,at:c.price,why:c.why}:r};
  const lt=ltPlan;ltPlan=()=>{const P=lt();if(P)for(const x of P.L){const c=call(x.h.s);if(c){x.act={"TOP UP":"ADD",REVIEW:"HOLD"}[c.act]||c.act;x.q=c.q;x.why=[c.why];x.how=c.why;x.at=c.price;x.first=c.q}}return P};
