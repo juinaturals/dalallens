@@ -6,6 +6,7 @@
 
 import "./public/engine.js";
 import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage, briefMessage } from "./public/alerts-core.mjs";
+import { authApi, authOn, sessionUser } from "./src/auth.mjs";
 import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
 import { parseDealsCsv, parseDealsJson, parseFiiDii, parsePit, parseSurvList, parsePledge } from "./public/inst-parse.mjs";
 import { parseAmfi, searchAmfi } from "./public/amfi.mjs";
@@ -514,14 +515,18 @@ async function alertsApi(rq, env, ip) {
   if (!kv) return R({ error: "Server alerts are not switched on. Alerts still work while the chart page is open." }, 503);
   if (limited("al" + ip, 40)) return R({ error: "Too many requests. Try again in a minute." }, 429);
   const url = new URL(rq.url);
+  // With login on, alerts belong to the logged-in user, whatever "client" the request names.
+  const uid = authOn(env) ? await sessionUser(rq, env) : "";
+  if (authOn(env) && !uid) return R({ error: "Please log in", need: "login" }, 401);
   if (rq.method === "GET") {
-    const client = url.searchParams.get("client") || "";
+    const client = uid || url.searchParams.get("client") || "";
     if (!clientOk(client)) return R({ error: "Bad client" }, 400);
     return R({ alerts: (await kv.get(keyFor(client), "json")) || [] });
   }
   if (rq.method === "POST") {
     let body;
     try { body = await rq.json(); } catch (e) { return R({ error: "Bad request" }, 400); }
+    if (uid && body) body.client = uid;
     if (!clientOk(body && body.client)) return R({ error: "Bad client" }, 400);
     const v = validateAlert(body);
     if (v.error) return R({ error: v.error }, 400);
@@ -535,7 +540,7 @@ async function alertsApi(rq, env, ip) {
     return R({ ok: true, alert, nowPrice: price, note: alreadyPastNote(alert, price) });
   }
   if (rq.method === "DELETE") {
-    const client = url.searchParams.get("client") || "", id = url.searchParams.get("id") || "";
+    const client = uid || url.searchParams.get("client") || "", id = url.searchParams.get("id") || "";
     if (!clientOk(client)) return R({ error: "Bad client" }, 400);
     const list = ((await kv.get(keyFor(client), "json")) || []).filter((a) => a.id !== id);
     await kv.put(keyFor(client), JSON.stringify(list));
@@ -921,9 +926,10 @@ async function alertsRun(rq, env, ip) {
 
 // Cross-device sync: one JSON blob per secret code, stored in the same KV namespace as alerts. The code is the only key.
 async function syncApi(rq, env, url) {
-  const c = url.searchParams.get("c") || "";
-  if (!/^[a-z0-9]{20,40}$/.test(c) || !env.ALERTS) return R({ error: "Sync is not available" }, 400);
-  const key = "sync:" + c;
+  const c = url.searchParams.get("c") || "", on = authOn(env), uid = on ? await sessionUser(rq, env) : "";
+  if (on && !uid) return R({ error: "Please log in", need: "login" }, 401);
+  if ((!on && !/^[a-z0-9]{20,40}$/.test(c)) || !env.ALERTS) return R({ error: "Sync is not available" }, 400);
+  const key = on ? "sync:u:" + uid : "sync:" + c;   // logged in: the key comes from the session, never from the request
   if (rq.method === "GET") return new Response((await env.ALERTS.get(key)) || "{}", { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   if (rq.method === "PUT") {
     const t = await rq.text();
@@ -1084,6 +1090,7 @@ export default {
     const url = new URL(rq.url), p = url.pathname;
     if (!p.startsWith("/api/")) return env.ASSETS.fetch(rq);
     const ip = rq.headers.get("cf-connecting-ip") || "x";
+    if (p.startsWith("/api/auth/")) return authApi(rq, env, ip, p);
     if (p === "/api/portfolio-image") return ocr(rq, env, ip);
     if (p === "/api/ai/research") return aiResearch(rq, env, ip);
     if (p === "/api/alerts") return alertsApi(rq, env, ip);
