@@ -7,6 +7,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px;borde
 .big{font-size:30px;font-weight:700}.up{color:var(--up)}.dn{color:var(--dn)}.d{color:var(--dim);font-size:13px}button,input{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}input[type=number]{width:90px}label{display:flex;justify-content:space-between;gap:8px;margin:5px 0}#live p{margin:6px 0;border-left:4px solid var(--line);padding-left:8px}</style></head><body>
 <a href="/">Back to portal</a><h2>Autopilot paper trading</h2><section><button id="on">Turn on alerts</button> <span class="d">Alerts work while this page is open. NSE prices are about 1–3 minutes delayed. A price marked Yahoo is a backup and may be older.</span><div id="live"></div></section>
 <p><a href="/watch.html">Accumulation and bottoming watch</a></p>
+<p id="mode" style="font-weight:700"></p>
 <div id="tabs" style="display:flex;gap:6px"></div><div id="book"></div>
 <section id="research" hidden></section>
 <div id="toast" role="alert" style="position:fixed;left:12px;right:12px;bottom:12px;max-width:500px;margin:auto"></div>
@@ -125,6 +126,7 @@ function load(){fetch("/autopilot.json",{cache:"no-store"}).then(r=>{if(!r.ok)th
   const win=s.closed.filter(t=>t.pl>0),gain=win.reduce((a,t)=>a+t.pl,0),loss=-s.closed.reduce((a,t)=>a+Math.min(0,t.pl),0);
   let peak=s.startCash,dd=0;for(const c of s.curve){peak=Math.max(peak,c.v);dd=Math.max(dd,1-c.v/peak)}
   const pl=s.equity-s.startCash, old=(Date.now()-Date.parse(s.date))/864e5>4;
+  $("mode").textContent=s.niftyUp===undefined?"":"Strategy: Quick dip only. "+(s.niftyUp===true?"Nifty is above its 200-day average: buying allowed.":s.niftyUp===false?"Nifty is below its 200-day average: new buys paused.":"Nifty data missing: new buys paused.");
   $("out").innerHTML=
   `<section><div class="big">${rs(s.equity)}</div><div>${col(pl)} since ${s.since}. Cash ${rs(s.cash)}.</div><div class="d">Prices up to ${s.date}.</div>${old||!s.fresh?'<p class="dn">Price data is old, so no new orders are being placed. Check the history update job.</p>':""}</section>`
   +`<section><h3>Scorecard</h3><p>${s.closed.length} closed trades. Win rate ${s.closed.length?Math.round(win.length/s.closed.length*100)+"%":"–"}. Profit factor ${loss?(gain/loss).toFixed(2):"–"}. Worst fall ${(dd*100).toFixed(1)}%.${s.breadth!=null?` Market strength ${s.breadth}%.`:""}</p>${s.closed.length<30?'<p class="d">Under 30 trades is too few to judge the system.</p>':""}</section>`
