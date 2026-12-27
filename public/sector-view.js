@@ -16,33 +16,6 @@
   const kpi = (l, v, cl) => `<div style="flex:1 1 120px;min-width:110px"><div class="d" style="font-size:12px">${l}</div><div style="font-size:18px;font-weight:600" class="${cl || ""}">${v}</div></div>`;
 
   // ---------- sector rotation map ----------
-  function rotationSVG(points) {
-    if (!points.length) return "<p class='d'>Not enough data for the rotation map yet.</p>";
-    const W = 360, Hh = 280, P = 36;
-    const m = Math.max(3, ...points.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) * 1.15;
-    const X = (x) => P + ((x + m) / (2 * m)) * (W - 2 * P), Y = (y) => Hh - P - ((y + m) / (2 * m)) * (Hh - 2 * P);
-    const col = { Leading: "#1a8f4c", Improving: "#2d6fb5", Weakening: "#b07a10", Lagging: "#c8372d" };
-    const dots = points.map((p) => {
-      const r = 4 + Math.min(10, Math.sqrt(p.size || 1));
-      const right = X(p.x) > W - 110;
-      return `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col[p.quadrant]}" fill-opacity=".75"><title>${esc(p.sector)}: ${p.quadrant}. 6M vs Nifty ${pct(p.x)}, today ${pct(p.y)}, ${p.size} stocks</title></circle><text x="${(X(p.x) + (right ? -8 : 8)).toFixed(1)}" y="${(Y(p.y) + 3).toFixed(1)}" font-size="10" text-anchor="${right ? "end" : "start"}" fill="currentColor">${esc(p.sector)}</text>`;
-    }).join("");
-    return `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Sector rotation map">
-      <rect x="${P}" y="${P}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#2d6fb5" fill-opacity=".05"/>
-      <rect x="${W / 2}" y="${P}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#1a8f4c" fill-opacity=".06"/>
-      <rect x="${P}" y="${Hh / 2}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#c8372d" fill-opacity=".05"/>
-      <rect x="${W / 2}" y="${Hh / 2}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#b07a10" fill-opacity=".05"/>
-      <line x1="${W / 2}" y1="${P}" x2="${W / 2}" y2="${Hh - P}" stroke="currentColor" stroke-opacity=".35"/>
-      <line x1="${P}" y1="${Hh / 2}" x2="${W - P}" y2="${Hh / 2}" stroke="currentColor" stroke-opacity=".35"/>
-      <text x="${P + 4}" y="${P + 12}" font-size="10" fill="currentColor" fill-opacity=".6">Improving</text>
-      <text x="${W - P - 4}" y="${P + 12}" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".6">Leading</text>
-      <text x="${P + 4}" y="${Hh - P - 4}" font-size="10" fill="currentColor" fill-opacity=".6">Lagging</text>
-      <text x="${W - P - 4}" y="${Hh - P - 4}" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".6">Weakening</text>
-      <text x="${W / 2}" y="${Hh - 6}" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".6">6-month return vs Nifty →</text>
-      <text x="10" y="${Hh / 2}" font-size="10" fill="currentColor" fill-opacity=".6" transform="rotate(-90 10 ${Hh / 2})" text-anchor="middle">today →</text>
-      ${dots}</svg>`;
-  }
-
   // ---------- sector trails: 26 weeks of relative strength against the Nifty (100 = start) ----------
   function trailsHTML(sectors) {
     const rows = Object.entries(sectors || {}).filter(([, s]) => s.trail && s.trail.length > 1).sort((a, b) => b[1].trail.at(-1) - a[1].trail.at(-1));
@@ -93,6 +66,96 @@
       `<h3 style="font-size:14px;margin:14px 0 6px">Correlations between your holdings</h3>${heatmap(pr.corrMatrix)}` +
       `<p class="d" style="font-size:12px;margin-top:10px">${esc(pr.volNote)} Holdings without weekly history use an average correlation of ${num(pr.rhoEstimate, 2)}. Estimates from past data, not a forecast.</p>`,
       "How much of the portfolio's risk comes from each stock, measured on the last year of prices.");
+  }
+
+
+  // ---------- corrected sector rotation map (relative rotation): position from 26-week trend and its four-week change ----------
+  function rrgHTML(AN) {
+    const AC = window.AnalyticsCore;
+    const pts = AC && AN && AN.sectors ? AC.rrgPoints(AN.sectors) : [];
+    if (!pts.length) return "<p class='d'>Sector positions appear after the history run.</p>";
+    const W = 320, Hh = 320, P = 28;
+    const ext = Math.max(1.5, ...pts.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y)))) * 1.2;
+    const X = (x) => P + ((x + ext) / (2 * ext)) * (W - 2 * P), Y = (y) => Hh - P - ((y + ext) / (2 * ext)) * (Hh - 2 * P);
+    const col = { Leading: "#1a8f4c", Improving: "#2d6fb5", Weakening: "#b07a10", Lagging: "#c8372d" };
+    const sorted = pts.slice().sort((a, b) => (b.x * b.x + b.y * b.y) - (a.x * a.x + a.y * a.y));
+    const num = new Map(sorted.map((p, i) => [p.sector, i + 1]));
+    const bubbles = pts.map((p) => {
+      const r = 9 + Math.min(6, Math.sqrt(p.n || 1));
+      return `<g><circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="${r.toFixed(1)}" fill="${col[p.quadrant]}" fill-opacity=".85"/><text x="${X(p.x).toFixed(1)}" y="${(Y(p.y) + 4).toFixed(1)}" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">${num.get(p.sector)}</text><title>${esc(p.sector)}: ${p.quadrant}</title></g>`;
+    }).join("");
+    const svg = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Sector rotation map">
+      <rect x="${P}" y="${P}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#2d6fb5" fill-opacity=".08"/>
+      <rect x="${W / 2}" y="${P}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#1a8f4c" fill-opacity=".10"/>
+      <rect x="${P}" y="${Hh / 2}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#c8372d" fill-opacity=".08"/>
+      <rect x="${W / 2}" y="${Hh / 2}" width="${(W - 2 * P) / 2}" height="${(Hh - 2 * P) / 2}" fill="#b07a10" fill-opacity=".08"/>
+      <line x1="${W / 2}" y1="${P}" x2="${W / 2}" y2="${Hh - P}" stroke="currentColor" stroke-opacity=".4"/>
+      <line x1="${P}" y1="${Hh / 2}" x2="${W - P}" y2="${Hh / 2}" stroke="currentColor" stroke-opacity=".4"/>
+      <text x="${P + 6}" y="${P + 14}" font-size="12" fill="currentColor" fill-opacity=".7">Improving</text>
+      <text x="${W - P - 6}" y="${P + 14}" font-size="12" text-anchor="end" fill="currentColor" fill-opacity=".7">Leading</text>
+      <text x="${P + 6}" y="${Hh - P - 6}" font-size="12" fill="currentColor" fill-opacity=".7">Lagging</text>
+      <text x="${W - P - 6}" y="${Hh - P - 6}" font-size="12" text-anchor="end" fill="currentColor" fill-opacity=".7">Weakening</text>
+      <text x="${W / 2}" y="${Hh - 4}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">ahead of Nifty (26 weeks) →</text>
+      ${bubbles}</svg>`;
+    const legend = `<table style="font-size:12px"><tr><th>#</th><th>Sector</th><th>Position</th><th class="num">Vs Nifty</th><th class="num">Trend, 4 weeks</th><th class="num">Stocks</th></tr>` +
+      sorted.map((p) => `<tr><td>${num.get(p.sector)}</td><td><b>${esc(p.sector)}</b></td><td><span style="color:${col[p.quadrant]}">${p.quadrant}</span></td><td class="num ${cls(p.x)}">${p.x >= 0 ? "+" : ""}${p.x.toFixed(1)}</td><td class="num ${cls(p.y)}">${p.y >= 0 ? "+" : ""}${p.y.toFixed(1)}</td><td class="num">${p.n || "–"}</td></tr>`).join("") + "</table>";
+    return `<div style="max-width:420px;margin:0 auto">${svg}</div>${legend}`;
+  }
+
+  // ---------- stock suggestions in the sectors that are rotating in ----------
+  function suggestionsHTML(AN, stocks) {
+    const AC = window.AnalyticsCore;
+    if (!AC || !AN) return "<p class='d'>Loading history…</p>";
+    const groups = AC.sectorSuggestions(AN, stocks, { quadrants: ["Leading", "Improving"], perSector: 5, minStocks: 5 });
+    if (!groups.length) return "<p class='d'>No sector is in Leading or Improving right now, so there are no suggestions.</p>";
+    const tag = { Leading: "#1a8f4c", Improving: "#2d6fb5" };
+    return groups.map((g) => `<div style="margin:10px 0 14px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap"><b>${esc(g.sector)}</b><span style="color:${tag[g.quadrant]};font-size:12px">${g.quadrant} · ${g.x >= 0 ? "+" : ""}${g.x.toFixed(1)} vs Nifty · ${g.members} stocks</span></div>
+      <table style="font-size:12px"><tr><th>Stock</th><th class="num">Score</th><th class="num">P/E</th><th>Why it ranks here</th></tr>` +
+      g.picks.map((p) => `<tr><td><b>${esc(p.sym)}</b></td><td class="num">${p.score.toFixed(0)}</td><td class="num">${num(p.pe, 1)}</td><td class="d">${esc(p.reasons.slice(0, 3).join(" · "))}</td></tr>`).join("") + "</table></div>").join("") +
+      `<p class="d" style="font-size:12px">A screen on past prices and the app's score, not a recommendation. Check the company's latest results and news before acting.</p>`;
+  }
+
+  // ---------- holding periods: short-term and long-term, by sector (classification only, not tax) ----------
+  // Open lots from the app's own trade ledger (FIFO), when it has trades. Null when there is no ledger.
+  function lotsFromLedger() {
+    try {
+      const trades = JSON.parse(localStorage.getItem("dl_trades")) || [];
+      if (!trades.length || typeof dlTax === "undefined" || !dlTax.ledger) return null;
+      const L = dlTax.ledger(trades).openLots || {};
+      const out = [];
+      for (const [sym, arr] of Object.entries(L)) for (const lot of (Array.isArray(arr) ? arr : [])) {
+        const q = +lot.q, p = +lot.p, d = lot.d;
+        if (!(q > 0) || !(p >= 0)) continue;
+        const date = typeof d === "number" ? new Date(d).toISOString().slice(0, 10) : typeof d === "string" ? d.slice(0, 10) : "";
+        out.push({ s: sym, q, p, d: date });
+      }
+      return out.length ? out : null;
+    } catch (e) { return null; }
+  }
+  function holdingHTML(port, holds) {
+    const AC = window.AnalyticsCore;
+    if (!AC || !port.rows.length) return "";
+    const dateOf = (s) => { const h = holds.find((x) => x.s === s); return h ? h.d || "" : ""; };
+    const lots = lotsFromLedger();
+    const priceOf = (s) => (port.rows.find((r) => r.s === s) || {}).price;
+    const secOf = (s) => (port.rows.find((r) => r.s === s) || {}).sector || "Unknown";
+    const rowsIn = lots
+      ? lots.filter((l) => priceOf(l.s) != null).map((l) => ({ s: l.s, sector: secOf(l.s), value: l.q * priceOf(l.s), cost: l.q * l.p, pl: (priceOf(l.s) - l.p) * l.q, d: l.d }))
+      : port.rows.map((r) => ({ s: r.s, sector: r.sector, value: r.value, cost: r.cost, pl: r.pl, d: dateOf(r.s) }));
+    const hp = AC.holdingPeriods(rowsIn);
+    if (!hp.items.length) return card("Holding periods", "<p class='d'>Add the purchase date for each holding (in the Portfolio tab) to see short-term and long-term splits here.</p>");
+    const t = (k) => hp.byTerm.find((x) => x.term === k) || { holdings: 0, value: 0, pl: 0 };
+    const kp = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 12px">` +
+      kpi("Long-term (over 12 months)", rs(t("Long-term").value) + " · " + t("Long-term").holdings + " stocks", cls(t("Long-term").pl)) +
+      kpi("Short-term (12 months or less)", rs(t("Short-term").value) + " · " + t("Short-term").holdings + " stocks", cls(t("Short-term").pl)) + `</div>`;
+    const sec = hp.bySector.map((g) => `<tr><td><b>${esc(g.sector)}</b></td><td class="num">${rs(g.shortValue)}</td><td class="num ${cls(g.shortPl)}">${rs(g.shortPl)}</td><td class="num">${rs(g.longValue)}</td><td class="num ${cls(g.longPl)}">${rs(g.longPl)}</td></tr>`).join("");
+    const items = hp.items.slice(0, 15).map((x) => `<tr><td><b>${esc(x.s)}</b></td><td class="num">${num(x.days)}</td><td>${x.term}</td><td class="num ${cls(x.pl)}">${rs(x.pl)}</td></tr>`).join("");
+    return card("Holding periods, by sector",
+      kp + `<table><tr><th>Sector</th><th class="num">Short-term value</th><th class="num">Short-term P&amp;L</th><th class="num">Long-term value</th><th class="num">Long-term P&amp;L</th></tr>${sec}</table>` +
+      (lots ? `<p class="d" style="font-size:12px">Split by each open lot from your trade ledger (first in, first out).</p>` : `<p class="d" style="font-size:12px">Split by the purchase date of each holding. Add your trades in the Tax or Portfolio tab to see each lot.</p>`) +
+      `<h3 style="font-size:14px;margin:14px 0 6px">Oldest holdings first</h3><table><tr><th>Stock</th><th class="num">Days held</th><th>Term</th><th class="num">P&amp;L</th></tr>${items}</table>` +
+      `<p class="d" style="font-size:12px;margin-top:8px">This only sorts holdings by how long you have held them, using the purchase date you entered. It is not a tax calculation. Tax rules and rates change, so check with a tax adviser before acting on it.</p>`,
+      "Short-term means held 12 months or less; long-term means over 12 months, the usual split for listed shares in India.");
   }
 
   // ---------- background load of the history file ----------
@@ -160,9 +223,10 @@
         <td>${bar(s.breadthPct - 50, 50, "#2d6fb5")} ${s.breadthPct == null ? "–" : s.breadthPct + "%"}</td>
         <td class="num">${num(s.medianPE, 1)}</td><td class="num ${cls(s.medianProfitGrowth)}">${pct(s.medianProfitGrowth)}</td></tr>`).join("") + "</table>";
     let out = card("Sector table", table, "Sorted by six-month return against the Nifty. Bars show the size of each number.");
-    out += card("Sector rotation map", rotationSVG(SC.rotation(sec)),
-      "Leading: beating the Nifty over six months and up today. Improving and Weakening show a change in direction. Bubble size is the number of stocks.");
+    out += card("Sector rotation", AN ? rrgHTML(AN) : "<p class='d'>Loading history…</p>",
+      "Each bubble is a sector. Across: how far it is ahead of the Nifty over 26 weeks. Up or down: whether that lead has grown or shrunk over the last four weeks. Leading sectors are ahead and growing; Improving sectors are behind but turning up.");
     loadHistory();
+    if (AN) out += card("Sector rotation: suggested stocks", suggestionsHTML(AN, D.stocks), "The strongest stocks in each sector that is rotating in, ranked by momentum, relative strength, trend, quality and lower volatility.");
     const sectorsHist = AN ? AN.sectors : null;
     out += card("Sector trends, 26 weeks against the Nifty", sectorsHist ? trailsHTML(sectorsHist) : "<p class='d'>Loading history…</p>",
       "How each sector has moved against the Nifty over the last six months. The line rising means the sector is gaining on the market.");
@@ -181,6 +245,7 @@
       out += card("Your portfolio by sector", kp + `<table><tr><th>Sector</th><th>Your weight</th><th>Market weight</th><th class="num">Over or under</th><th class="num">Profit or loss</th><th class="num">Today</th></tr>${secBars}</table>`,
         "Your weight against the market's (market-cap weights, a stand-in for the index). Sectors above your limit are flagged.");
       out += factorHTML(port, D.stocks);
+      out += holdingHTML(port, holds);
       if (AN) out += riskHTML(port, AN);
       if (AN) out += benchHTML(port, AN, holds);
       else out += card("Portfolio risk from history", "<p class='d'>Loading history…</p>");

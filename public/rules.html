@@ -48,6 +48,10 @@ select,button{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid va
 <div class="mut" style="font-size:13px">Run one from the Actions tab: "Backtest on history (you choose)". Pick stocks, rules and dates there. The result appears here after that run.</div>
 <div class="card" id="bt"><span class="mut">Loading…</span></div>
 
+<h2>Portfolio simulation (history)</h2>
+<div class="mut" style="font-size:13px">One account with fixed capital, a limited number of positions, risk-based sizing, stops and time limits, after costs. It answers: what would this rule have done to my money? Run it from the Actions tab: "Portfolio simulation (you choose)".</div>
+<div class="card" id="psim"><span class="mut">Loading…</span></div>
+
 <h2>Conditions met at the latest close</h2>
 <div class="mut" style="font-size:13px">The latest close in each stock's stored history. Check the date beside each stock: data updates in batches, so it can be older than today.</div>
 <div class="card"><table id="states"><tr><td class="mut">Loading…</td></tr></table></div>
@@ -140,6 +144,42 @@ select,button{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid va
    (tr ? "<h3 style='font-size:14px;margin:14px 0 4px'>Recent trades (after costs)</h3><table><tr><th>Dates</th><th>Stock</th><th>Rule</th><th class='num'>Result</th><th>Closed by</th></tr>" + tr + "</table>" : "") +
    "<div class='mut' style='font-size:12px;margin-top:8px'>" + esc(b.disclaimer || "") + "</div>";
  }).catch((e) => { $("bt").innerHTML = "<span class='mut'>No manual backtest yet (" + esc(e.message) + "). Run one from the Actions tab.</span>"; });
+})();
+</script>
+<script>
+(function(){
+ const $ = (id) => document.getElementById(id);
+ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+ const pct = (x) => (x == null ? "–" : (x > 0 ? "+" : "") + Number(x).toFixed(1) + "%");
+ const num = (x) => (x == null ? "–" : Number(x).toLocaleString("en-IN", { maximumFractionDigits: 0 }));
+ const cls = (x) => (x == null ? "" : x >= 0 ? "up" : "dn");
+ fetch("portfolio-sim.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error("not yet"); return r.json(); }).then((d) => {
+  const S = d.summary || {};
+  const tile = (l, v, c) => `<div style="flex:1 1 120px;min-width:110px"><div class="d" style="font-size:12px">${l}</div><div style="font-size:18px;font-weight:600" class="${c || ""}">${v}</div></div>`;
+  const tiles = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 12px">` +
+    tile("Your account", pct(S.totalReturnPct), cls(S.totalReturnPct)) +
+    tile("Nifty, same dates", pct(S.niftyReturnPct), cls(S.niftyReturnPct)) +
+    tile("A year (CAGR)", pct(S.cagrPct), cls(S.cagrPct)) +
+    tile("Worst fall", pct(S.maxDrawdownPct), "dn") +
+    tile("Sharpe", S.sharpe == null ? "–" : Number(S.sharpe).toFixed(2)) +
+    tile("Trades", S.trades ?? "–") +
+    tile("Won", S.winRatePct == null ? "–" : Math.round(S.winRatePct) + "%") +
+    tile("Average invested", S.avgExposurePct == null ? "–" : Math.round(S.avgExposurePct) + "%") + `</div>`;
+  const c = d.curve || [];
+  let svg = "";
+  if (c.length > 2) {
+    const W = 600, H = 150, mn = Math.min(...c.map((p) => p.v)), mx = Math.max(...c.map((p) => p.v)), span = mx - mn || 1;
+    const pts = c.map((p, i) => `${(i / (c.length - 1)) * W},${H - ((p.v - mn) / span) * H}`).join(" ");
+    svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Account value over time"><polyline points="${pts}" fill="none" stroke="#2d6fb5" stroke-width="2"/></svg>` +
+      `<div class="d" style="font-size:12px">${esc(c[0].d)} to ${esc(c[c.length - 1].d)} · starting ${num(d.config.capital)} · ends ${num(c[c.length - 1].v)}</div>`;
+  }
+  const years = (d.years || []).map((y) => `<tr><td>${esc(y.year)}</td><td class="num">${y.trades}</td><td class="num">${y.winRatePct}%</td><td class="num ${cls(y.avgNetPct)}">${pct(y.avgNetPct)}</td></tr>`).join("");
+  const trades = (d.trades || []).slice(0, 25).map((t) => `<tr><td>${esc(t.exitDay)}</td><td><b>${esc(t.sym.replace(/#\d+$/, ""))}</b></td><td class="num">${num(t.qty)}</td><td class="num">${num(t.entryPx)}</td><td class="num">${num(t.exitPx)}</td><td class="num ${cls(t.netPct)}">${pct(t.netPct)}</td><td>${esc(t.reason)}</td></tr>`).join("");
+  $("psim").innerHTML = `<div class="mut" style="font-size:12px;margin-bottom:6px">Rule: ${esc(d.rule.name)} · ${esc((d.at || "").slice(0, 10))} · ${num(d.universe && d.universe.stocks)} liquid stocks</div>` + tiles + svg +
+    `<h3 style="font-size:14px;margin:14px 0 6px">By year</h3><table><tr><th>Year</th><th class="num">Trades</th><th class="num">Won</th><th class="num">Average per trade</th></tr>${years}</table>` +
+    `<h3 style="font-size:14px;margin:14px 0 6px">Latest trades</h3><table><tr><th>Closed</th><th>Stock</th><th class="num">Qty</th><th class="num">Bought</th><th class="num">Sold</th><th class="num">Result</th><th>Closed by</th></tr>${trades}</table>` +
+    `<p class="d" style="font-size:12px;margin-top:8px">${esc(d.note || "")}</p>`;
+ }).catch((e) => { $("psim").innerHTML = "<span class='mut'>No portfolio simulation yet (" + esc(e.message) + "). Run it from the Actions tab.</span>"; });
 })();
 </script>
 </body>

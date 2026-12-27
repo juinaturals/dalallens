@@ -175,7 +175,94 @@
     return { rows, summary, holdingsScored: rows.length };
   }
 
-  const api = { annualVol, beta, corr, maxDrawdown, cumReturn, covWeekly, portfolioRisk, trail, mean, sd, benchmarkHoldings, factorExposure };
+
+  // ---------- sector rotation (relative rotation method) ----------
+  // x = how far the sector is ahead of the Nifty over 26 weeks (trail last point minus 100)
+  // y = whether that lead is growing or shrinking over the last four weeks (change in the trail)
+  // Leading: ahead and growing. Weakening: ahead but slowing. Improving: behind but turning up. Lagging: behind and falling.
+  function quadrantOf(x, y) {
+    if (x >= 0 && y >= 0) return "Leading";
+    if (x >= 0) return "Weakening";
+    if (y >= 0) return "Improving";
+    return "Lagging";
+  }
+  function rrgPoints(sectors) {
+    const out = [];
+    for (const [name, sec] of Object.entries(sectors || {})) {
+      const t = sec && Array.isArray(sec.trail) ? sec.trail.filter((v) => typeof v === "number" && isFinite(v)) : [];
+      if (t.length < 6) continue;
+      const last = t[t.length - 1];
+      const x = +(last - 100).toFixed(2), y = +(last - t[t.length - 5]).toFixed(2);
+      out.push({ sector: name, x, y, n: sec.n || null, quadrant: quadrantOf(x, y) });
+    }
+    return out;
+  }
+
+  // ---------- stock suggestions inside the sectors that are rotating in ----------
+  // A screen, not a recommendation: each stock gets a score from five parts, each a percentile in the universe.
+  //   momentum 30% (six-month return), relative strength 20% (three-month return against the Nifty),
+  //   trend 15% (above the 200-day average), quality 20% (the app's score), low risk 15% (lower volatility).
+  // Stocks with no P/E, a P/E at or below zero, or above 80 are left out.
+  function sectorSuggestions(AN, fundamentals, opts) {
+    const o = Object.assign({ quadrants: ["Leading", "Improving"], perSector: 5, minStocks: 5 }, opts || {});
+    const rrg = rrgPoints(AN && AN.sectors);
+    const fund = new Map((fundamentals || []).map((x) => [x.symbol, x]));
+    const st = (AN && AN.stocks) || {};
+    const syms = Object.keys(st).filter((k) => fund.has(k));
+    const niftyR3 = AN && AN.nifty && typeof AN.nifty.r3m === "number" ? AN.nifty.r3m : 0;
+    const rank = (vals) => {
+      const sorted = vals.filter((v) => typeof v === "number" && isFinite(v)).sort((a, b) => a - b);
+      return (v) => (typeof v !== "number" || !sorted.length ? null : +(Math.min(100, (sorted.filter((x) => x < v).length / Math.max(1, sorted.length - 1)) * 100)).toFixed(1));
+    };
+    const elig = syms.filter((k) => { const f = fund.get(k); return typeof f.pe === "number" && f.pe > 0 && f.pe <= 80; });
+    const rMom = rank(elig.map((k) => st[k].r6m));
+    const rRel = rank(elig.map((k) => (typeof st[k].r3m === "number" ? st[k].r3m - niftyR3 : null)));
+    const rQual = rank(elig.map((k) => fund.get(k).scores && fund.get(k).scores.total));
+    const rVol = rank(elig.map((k) => st[k].vol));
+    const scored = new Map();
+    for (const k of elig) {
+      const f = fund.get(k), s = st[k];
+      const mom = rMom(s.r6m), rel = rRel(typeof s.r3m === "number" ? s.r3m - niftyR3 : null), qual = rQual(f.scores && f.scores.total), lowRisk = rVol(s.vol) == null ? null : +(100 - rVol(s.vol)).toFixed(1);
+      const trend = f.above200 === true ? 100 : 0;
+      const parts = [[mom, 0.30], [rel, 0.20], [trend, 0.15], [qual, 0.20], [lowRisk, 0.15]];
+      if (parts.some(([v]) => v == null)) continue;
+      const score = parts.reduce((p, [v, w]) => p + v * w, 0);
+      const reasons = [];
+      if (typeof s.r6m === "number") reasons.push(`6M ${s.r6m >= 0 ? "+" : ""}${s.r6m.toFixed(1)}%`);
+      if (typeof s.r3m === "number") reasons.push(`3M ${(s.r3m - niftyR3) >= 0 ? "+" : ""}${(s.r3m - niftyR3).toFixed(1)}% vs Nifty`);
+      if (trend === 100) reasons.push("above 200-day average");
+      if (f.scores && typeof f.scores.total === "number") reasons.push(`score ${f.scores.total.toFixed(0)}`);
+      if (typeof s.vol === "number") reasons.push(`volatility ${s.vol.toFixed(0)}%`);
+      scored.set(k, { sym: k, sector: s.sector || f.sector || "Unknown", score: +score.toFixed(1), pe: f.pe, reasons });
+    }
+    const out = [];
+    for (const sec of rrg) {
+      if (!o.quadrants.includes(sec.quadrant)) continue;
+      const picks = [...scored.values()].filter((p) => p.sector === sec.sector).sort((a, b) => b.score - a.score).slice(0, o.perSector);
+      const members = [...scored.values()].filter((p) => p.sector === sec.sector).length;
+      if (members < o.minStocks) continue;
+      out.push({ sector: sec.sector, quadrant: sec.quadrant, x: sec.x, y: sec.y, members, picks });
+    }
+    const prio = { Leading: 0, Improving: 1, Weakening: 2, Lagging: 3 };
+    return out.sort((a, b) => prio[a.quadrant] - prio[b.quadrant] || b.x - a.x);
+  }
+
+  // ---------- holding period, for tax classification (listed equity: over 12 months is long-term) ----------
+  // rows: [{ s, sector, value, cost, pl, d (purchase date YYYY-MM-DD) }]. This classifies only. It does not compute tax.
+  function holdingPeriods(rows, today) {
+    const now = today ? new Date(today + "T00:00:00Z") : new Date();
+    const items = (rows || []).filter((r) => r && r.d && /^\d{4}-\d{2}-\d{2}$/.test(r.d)).map((r) => {
+      const days = Math.max(0, Math.round((now - new Date(r.d + "T00:00:00Z")) / 86400000));
+      return { s: r.s, sector: r.sector || "Unknown", value: r.value || 0, cost: r.cost || 0, pl: r.pl || 0, days, term: days > 365 ? "Long-term" : "Short-term" };
+    });
+    const sum = (list, k) => list.reduce((p, x) => p + (x[k] || 0), 0);
+    const byTerm = ["Short-term", "Long-term"].map((t) => { const l = items.filter((x) => x.term === t); return { term: t, holdings: l.length, value: sum(l, "value"), pl: sum(l, "pl") }; });
+    const bySector = {};
+    for (const x of items) { const o = (bySector[x.sector] ||= { sector: x.sector, shortValue: 0, longValue: 0, shortPl: 0, longPl: 0 }); if (x.term === "Long-term") { o.longValue += x.value; o.longPl += x.pl; } else { o.shortValue += x.value; o.shortPl += x.pl; } }
+    return { items: items.sort((a, b) => b.days - a.days), byTerm, bySector: Object.values(bySector).sort((a, b) => (b.shortValue + b.longValue) - (a.shortValue + a.longValue)) };
+  }
+
+  const api = { annualVol, beta, corr, maxDrawdown, cumReturn, covWeekly, portfolioRisk, trail, mean, sd, benchmarkHoldings, factorExposure, quadrantOf, rrgPoints, sectorSuggestions, holdingPeriods };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.AnalyticsCore = api;
 })(typeof window !== "undefined" ? window : globalThis);
