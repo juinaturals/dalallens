@@ -1,1 +1,1 @@
-{"rules":["quick_dip"],"capital":1000000,"maxPositions":10,"riskPct":1,"maxStockPct":10,"targetR":0,"trailAtr":0,"minBreadthPct":0,"maxGapPct":0,"requireLaterProfit":false,"minTrades":0}
+{"rules":["quick_dip"],"capital":1000000,"maxPositions":10,"riskPct":1,"maxStockPct":10,"targetR":0,"trailAtr":0,"minBreadthPct":0,"maxGapPct":0,"requireLaterProfit":false,"minTrades":0,"maxPerSector":3,"maxOpenRiskPct":6,"pauseDrawdownPct":15}

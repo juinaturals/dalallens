@@ -8,6 +8,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:6px;borde
 <a href="/">Back to portal</a><h2>Autopilot paper trading</h2><section><button id="on">Turn on alerts</button> <span class="d">Alerts work while this page is open. NSE prices are about 1–3 minutes delayed. A price marked Yahoo is a backup and may be older.</span><div id="live"></div></section>
 <p><a href="/watch.html">Accumulation and bottoming watch</a></p>
 <p id="mode" style="font-weight:700"></p>
+<div id="verdicts"></div>
 <div id="tabs" style="display:flex;gap:6px"></div><div id="book"></div>
 <section id="research" hidden></section>
 <div id="toast" role="alert" style="position:fixed;left:12px;right:12px;bottom:12px;max-width:500px;margin:auto"></div>
@@ -48,7 +49,12 @@ function more(o){
   if(v)h+=`<h4>After the trade</h4><p>While held: highest ${f(v.up)}%, lowest ${f(v.down)}% from entry (daily high and low).<br>${v.days?`${v.days} sessions after selling, the price moved ${f(v.after)}%: ${v.after>0?"holding longer would have gained more":"the exit avoided a further fall or flat spell"}.`:"Not enough sessions since the sale yet."}</p>`;
   return h;
 }
-let PAT=null;
+let PAT=null,VER=null;
+function card(id){
+  const r=VER?.rules[id];if(!r)return "";
+  return `<p style="border:2px solid var(${r.verdict.startsWith("Beat")?"--up":"--dn"});border-radius:6px;padding:8px"><b>${esc(r.name)}: ${esc(r.verdict)}</b><br>${r.periods.map(p=>`${p.from.slice(0,4)}–${p.to.slice(0,4)}: ${p.perYear}% a year vs Nifty ${p.nifty}%, worst fall ${p.worstFall}% vs ${p.niftyFall}%, won ${p.win??"–"}% of ${p.trades}`).join("<br>")}</p>`;
+}
+fetch("/rule-verdicts.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(v=>{VER=v;if(v)$("verdicts").innerHTML=`<details><summary><b>Rule verdicts</b> (account test, ${v.at.slice(0,10)})</summary>${Object.keys(v.rules).map(card).join("")}<p class="d">10 positions, costs and slippage included, before tax. Nifty ${Object.values(v.rules)[0].periods.every(p=>p.withDividends)?"includes":"excludes"} dividends. Past results don’t predict future ones.</p></details>`}).catch(()=>{});
 const PLAIN={quick_dip:["The stock is in a long uptrend and has had a very sharp short dip. The rule bets on a bounce, with a wide stop.","it closes above its 20-day average, or after 20 sessions"],
 golden_cross:["The medium-term average has moved above the long-term one, which can mark the start of an uptrend.","the 50-day average falls back below the 200-day"],
 pullback_uptrend:["The stock is in a long uptrend and has just dipped sharply. The rule bets on a short bounce.","it closes above its 5-day average, or after 10 sessions"],
@@ -69,7 +75,7 @@ async function research(sym){
   const pts=R.chart.map((v,i)=>`${(i*300/Math.max(1,R.chart.length-1)).toFixed(1)},${(95-(v-lo)/(hi-lo||1)*90).toFixed(1)}`).join(" ");
   const stat=(t,x)=>`${t}: ${x?.n??0} trades, win rate ${x?.n?Math.round(x.winRate*100)+"%":"–"}, average ${x?.n?n(x.avgPct)+"%":"–"}`;
   const warn=[R.vol!=null&&R.vol<1&&"Volume was below its 20-day average, so the move has weak participation.",R.close<R.sma200&&"Price is below its 200-day average.",R.atrPct>4&&"Daily swings are large.",(R.past?.n??0)+(R.later?.n??0)<30&&"Few past trades, so the record is weak evidence."].filter(Boolean);
-  box.innerHTML=`<button onclick="this.parentNode.hidden=true">Close</button><h3>${esc(sym)}: ${esc(R.rule)}</h3><h4>In plain words</h4><p>${idea}</p><p><b>${held||R.fired?"What triggered it":"No buy signal now. The rule would need"}:</b> ${esc(R.why)} (signal date ${R.date}).</p>
+  box.innerHTML=`<button onclick="this.parentNode.hidden=true">Close</button><h3>${esc(sym)}: ${esc(R.rule)}</h3>${card(o.rule)}<h4>In plain words</h4><p>${idea}</p><p><b>${held||R.fired?"What triggered it":"No buy signal now. The rule would need"}:</b> ${esc(R.why)} (signal date ${R.date}).</p>
   ${held||R.fired?`<p><b>Plan:</b> ${o.entry?"Bought at "+n(o.entry):"Buy at the next open"}. Stop ${o.stop?"":"about "}${n(stop)}. Otherwise sell when ${exit}.${o.target?" Target "+n(o.target)+".":""}</p>`:""}
   <p><b>How it went before:</b> ${all?`this rule traded this stock ${all} times in the tested history. See both periods below.`:"there is no past record."}</p>
   <svg viewBox="0 0 300 100" style="width:100%" role="img" aria-label="Closing price, last 60 sessions"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="${pts}"/>${M.map(m=>[m[0],m[1]].map((i,k)=>`<circle cx="${(i*300/Math.max(1,R.chart.length-1)).toFixed(1)}" cy="${(95-(R.chart[i]-lo)/(hi-lo||1)*90).toFixed(1)}" r="3" fill="${k?(m[2]>0?"var(--up)":"var(--dn)"):"var(--ink)"}"/>`).join("")).join("")}</svg><p class="d">Dark dot: past buy. Green dot: sold at a gain. Red dot: sold at a loss, after costs. Dots sit on closing prices, not exact fill prices.</p><p class="d">Up to 250 closes to the signal date, ${n(lo)} to ${n(hi)}.</p>
@@ -111,7 +117,7 @@ async function live(){
     book();
   }catch{$("live").textContent="Live prices unavailable. Retrying in a minute."}
 }
-const FIELDS={capital:"Starting capital (₹)",maxPositions:"Most open positions",riskPct:"Risk per trade (%)",maxStockPct:"Most in one stock (%)",minTrades:"Fewest past trades to trust a rule",targetR:"Profit target, × risk (0 = off)",trailAtr:"Trailing stop, × ATR (0 = off)",minBreadthPct:"Buy only if this % of stocks are above 200-day average",maxGapPct:"Skip buy if it opens this % above signal (0 = off)",requireLaterProfit:"Rule must also profit in the later period"};
+const FIELDS={capital:"Starting capital (₹)",maxPositions:"Most open positions",riskPct:"Risk per trade (%)",maxStockPct:"Most in one stock (%)",minTrades:"Fewest past trades to trust a rule",targetR:"Profit target, × risk (0 = off)",trailAtr:"Trailing stop, × ATR (0 = off)",minBreadthPct:"Buy only if this % of stocks are above 200-day average",maxGapPct:"Skip buy if it opens this % above signal (0 = off)",maxPerSector:"Most stocks from one sector (0 = off)",maxOpenRiskPct:"Most money at risk across trades % (0 = off)",pauseDrawdownPct:"Pause buying after this % fall from peak (0 = off)",requireLaterProfit:"Rule must also profit in the later period"};
 const RULE={golden_cross:"50/200 trend",pullback_uptrend:"Pullback (RSI 2)",rsi_reversion:"Oversold bounce",breakout_20:"20-day breakout",bollinger_reversion:"Bollinger reversion",macd_turn:"MACD turn",quick_dip:"Quick dip in uptrend (higher win rate, wide stop)"};
 function form(c){
   if(formDone)return;formDone=true;
@@ -127,6 +133,7 @@ function load(){fetch("/autopilot.json",{cache:"no-store"}).then(r=>{if(!r.ok)th
   let peak=s.startCash,dd=0;for(const c of s.curve){peak=Math.max(peak,c.v);dd=Math.max(dd,1-c.v/peak)}
   const pl=s.equity-s.startCash, old=(Date.now()-Date.parse(s.date))/864e5>4;
   $("mode").textContent=s.niftyUp===undefined?"":"Strategy: Quick dip only. "+(s.niftyUp===true?"Nifty is above its 200-day average: buying allowed.":s.niftyUp===false?"Nifty is below its 200-day average: new buys paused.":"Nifty data missing: new buys paused.");
+  if(s.paused)$("mode").textContent+=" New buys are paused: the account fell past your limit.";
   $("out").innerHTML=
   `<section><div class="big">${rs(s.equity)}</div><div>${col(pl)} since ${s.since}. Cash ${rs(s.cash)}.</div><div class="d">Prices up to ${s.date}.</div>${old||!s.fresh?'<p class="dn">Price data is old, so no new orders are being placed. Check the history update job.</p>':""}</section>`
   +`<section><h3>Scorecard</h3><p>${s.closed.length} closed trades. Win rate ${s.closed.length?Math.round(win.length/s.closed.length*100)+"%":"–"}. Profit factor ${loss?(gain/loss).toFixed(2):"–"}. Worst fall ${(dd*100).toFixed(1)}%.${s.breadth!=null?` Market strength ${s.breadth}%.`:""}</p>${s.closed.length<30?'<p class="d">Under 30 trades is too few to judge the system.</p>':""}</section>`
