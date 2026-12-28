@@ -33,6 +33,11 @@ def get_blob(url):
         hint = {401: "The site did not accept the code: DL_SYNC_CODE must match in GitHub and Cloudflare, OWNER_PHONE must be set, and the latest worker.js deployed.",
                 403: "Blocked before reaching the app: check Cloudflare Access or bot protection.",
                 404: "Check that SITE_URL is only the site address, with nothing after it."}.get(status, "Check SITE_URL, the code and the Access secrets.")
+        if status == 401:
+            try:
+                hint = json.loads(e.read().decode()).get("why") or "The live worker.js is an older version: upload the new one and redeploy."
+            except Exception:
+                pass
         fail("could not read the sync data (%s %s). %s" % (type(e).__name__, status or "", hint))
 
 
