@@ -30,10 +30,7 @@ window.DLAuth={uid,
  }};
 if(uid)ls.setItem("dl-client",uid);
 function ui(){
- if(uid){
-  const b=document.createElement("button");b.textContent="Log out";b.onclick=window.DLAuth.logout;
-  b.style.cssText="position:fixed;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:9999;padding:6px 10px;border-radius:8px;border:1px solid #888;background:#fff;color:#111;font-size:12px";
-  document.body.appendChild(b);return}
+ if(uid)return;   // Log out sits in the sidebar (sidebar.js)
  const d=document.createElement("div");
  d.style.cssText="position:fixed;inset:0;z-index:10000;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif";
  const box="width:100%;box-sizing:border-box;padding:12px;margin:8px 0;border-radius:8px;border:0;font-size:16px";

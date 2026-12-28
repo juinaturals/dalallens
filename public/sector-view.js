@@ -213,10 +213,10 @@
     if (!fx.holdingsScored) return card("Factor exposure", "<p class='d'>Not enough fundamentals for your holdings yet.</p>");
     const bars = fx.summary.map((f) => {
       const sc = f.score == null ? 0 : f.score;
-      return `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><div style="flex:0 0 110px"><b>${esc(f.label)}</b></div>
+      return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:6px 0"><div style="flex:0 0 110px"><b>${esc(f.label)}</b></div>
         <div style="flex:1;height:10px;background:var(--line,#ddd);border-radius:5px;position:relative;overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:${sc}%;background:${sc >= 60 ? "#1a8f4c" : sc <= 40 ? "#c8372d" : "#8a8f96"}"></span></div>
         <div style="flex:0 0 58px;text-align:right" class="num">${f.score == null ? "–" : f.score}</div>
-        <div style="flex:0 0 190px;font-size:12px" class="d">${esc(f.tilt)}${f.coveragePct != null && f.coveragePct < 100 ? " · covers " + f.coveragePct + "% of portfolio" : ""}</div></div>`;
+        <div style="flex:1 1 120px;min-width:0;font-size:12px" class="d">${esc(f.tilt)}${f.coveragePct != null && f.coveragePct < 100 ? " · covers " + f.coveragePct + "% of portfolio" : ""}</div></div>`;
     }).join("");
     const rowsHTML = fx.rows.slice().sort((a, b) => b.weight - a.weight).map((r) => `<tr><td><b>${esc(r.s)}</b></td><td class="num">${plain(r.weight)}</td>` +
       ["value", "quality", "momentum", "size"].map((k) => `<td class="num">${r.scores[k] == null ? "–" : r.scores[k]}</td>`).join("") + "</tr>").join("");

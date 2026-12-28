@@ -47,6 +47,7 @@ input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3p
 .card{transition:border-color .2s}
 .tw{-webkit-overflow-scrolling:touch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(max-width:700px){table{display:block;max-width:100%;overflow-x:auto}}
 </style>
 </head>
 <body>
@@ -415,7 +416,7 @@ const grid=(title,cols,rows)=>`<div class="card"><h3>${title}</h3><div class="tw
 function statement(title,o){const d=Object.keys(o||{}).sort().reverse();if(!d.length)return`<div class="card"><h3>${title}</h3><p class="d">Not available from the data source.</p></div>`;const keys=[...new Set(d.flatMap(x=>Object.keys(o[x])))];return grid(title,d,keys.map(k=>[nice(k),d.map(x=>o[x][k]==null?null:/EPS|Shares/.test(k)?(/Shares/.test(k)?o[x][k]/1e7:o[x][k]):o[x][k]/1e7)]))}
 function trendNotes(o){const d=Object.keys(o||{}).sort(),a=k=>d.map(x=>o[x][k]).filter(v=>v!=null),out=[];for(const[k,n]of[["TotalRevenue","Sales"],["NetIncome","Net profit"]]){const v=a(k);if(v.length<2)continue;let run=0;const up=v.at(-1)>v.at(-2);for(let i=v.length-1;i>0&&(v[i]>v[i-1])==up;i--)run++;out.push(`${n} has ${up?"risen":"fallen or stayed flat"} for ${run} quarter(s) in a row. The latest is ${v.at(-1)>=Math.max(...v)?"the highest":v.at(-1)<=Math.min(...v)?"the lowest":"between the highest and lowest"} of the ${v.length} quarters shown.`)}return out}
 function company(){const h=picker(),s=need(CUR);if(!(CUR in HS)){const k=CUR;HS[k]=null;jget("/api/history/"+encodeURIComponent(k)).catch(()=>(setTimeout(()=>delete HS[k],30000),{err:1})).then(x=>{HS[k]=x;render()})}loadCal();
-const x=HS[CUR],e=(CAL||[]).find(c=>c.s==CUR.replace(".BO",""));if(!x||x.err)return h+`<div class="card">${x?"No history for this symbol.":"Loading full history…"}</div>`;
+const x=HS[CUR],e=(CAL||[]).find(c=>c.s==CUR.replace(".BO",""));if(!x||x.err)return h+`<div class="card">${x?"History is not available right now. Try again in a minute.":"Loading full history…"}</div>`;
 const q=s?.fin?.q,last=q?.at(-1);let o=h;
 if(e)o+=grid(`Next result: ${e.d}`,["Expected","Last quarter","Year ago"],[["Sales",[e.rev?e.rev/1e7:null,last?.rev,last?prior(q,last)?.rev:null]],["EPS (₹)",[e.eps,last?.eps,last?prior(q,last)?.eps:null]]]);
 o+=statement("Quarterly results",x.quarterly);if(q?.length)o+=`<div class="card"><h3>Quarterly analysis</h3>${[...notes(q),...trendNotes(x.quarterly)].map(n=>`<p>• ${n}</p>`).join("")}${bars(q,"rev","var(--ac)","Sales, ₹ crore")}${bars(q,"ni","var(--wn)","Net profit, ₹ crore")}</div>`;

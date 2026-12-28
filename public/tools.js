@@ -225,6 +225,8 @@ function syncCard(){
  if(!window.DLSync)return"";
  const st=DLSync.status(),head='<div class="card" id="dlsync"><h3 style="margin:0">Sync and daily record</h3>';
  const msg=SY_MSG||st.msg;
+ // With WhatsApp login there is no code to show or enter: sync follows the login.
+ if(window.DLAuth&&window.DLAuth.uid)return head+`<p class="d">Your holdings and settings are saved under your WhatsApp login.${st.last?" Last synced "+new Date(st.last).toLocaleTimeString("en-IN")+".":""} ${esc(msg)}</p><button class="btn" onclick="DLKitUI.syncNow()">Sync now</button></div>`;
  if(!st.on)return head+`<p class="d">Keeps your holdings and settings the same on your devices, and lets the daily job record your holding calls. They are stored in your own Cloudflare storage.</p>
   <button class="btn" onclick="DLKitUI.syncOn()">Turn on sync</button>
   <p class="d">Already on for another device? Enter that code here.</p>

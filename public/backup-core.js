@@ -28,7 +28,8 @@
     for (const k of keys) {
       if (k.indexOf(PREFIX) !== 0) return { ok: false, error: "The backup contains a key that is not DalalLens data: " + k.slice(0, 40) };
       if (typeof j.keys[k] !== "string") return { ok: false, error: "The value for " + k + " is not valid." };
-      try { JSON.parse(j.keys[k]); } catch (e) { return { ok: false, error: "The value for " + k + " is not valid JSON." }; }
+      // Some settings are saved as plain text (a closed menu group, the sync code). Only lists and objects must be valid JSON.
+      try { if (/^\s*[[{]/.test(j.keys[k])) JSON.parse(j.keys[k]); } catch (e) { return { ok: false, error: "The value for " + k + " is not valid JSON." }; }
     }
     return { ok: true, keys: keys, at: j.at || "", error: "" };
   }

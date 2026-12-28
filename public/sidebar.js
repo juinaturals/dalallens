@@ -36,6 +36,7 @@ function build(){
  sb.innerHTML=G.map(([n,it])=>`<div class="sg${shut.has(n)?" shut":""}"><div class="sgh" data-g="${n}" role="button" tabindex="0">${n}<span>${shut.has(n)?"▸":"▾"}</span></div><div class="si">`+
  it.map(x=>x.t?`<button data-t="${x.t}"><span class="i">${x.i}</span><span>${x.t}</span><b class="bd" hidden></b></button>`
   :`<a href="${x.u}"><span class="i">${x.i}</span><span>${x.n}</span></a>`).join("")+`</div></div>`).join("");
+ if(window.DLAuth&&window.DLAuth.uid){const o=document.createElement("button");o.id="sbout";o.innerHTML='<span class="i">🚪</span><span>Log out</span>';o.onclick=()=>window.DLAuth.logout();sb.append(o)}
  sb.querySelectorAll(".sgh").forEach(h=>{const f=()=>{const n=h.dataset.g;shut.has(n)?shut.delete(n):shut.add(n);ss("dl_sbshut",[...shut].join("|"));build();paint()};h.onclick=f;h.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}});
  sb.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{go(b.dataset.t);set(false)});
 }
