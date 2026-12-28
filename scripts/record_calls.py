@@ -85,8 +85,23 @@ def main():
             page.route(site + "/**", lambda route: route.continue_(headers={**route.request.headers, **extra}))
         # No sync code is set in this browser, so the app cannot overwrite your synced data.
         page.add_init_script("(()=>{const d=%s;for(const k in d)if(localStorage.getItem(k)==null)localStorage.setItem(k,d[k])})()" % json.dumps(seed))
-        page.goto(site + "/", timeout=90000)
-        page.wait_for_function("window.dlCallScore && window.DLSync", timeout=90000)
+        # Kept for the error report. Only file names, error types and line numbers: never symbols or prices.
+        bad, errors = [], []
+        def path_of(u):
+            return u.split("?")[0].replace(site, "")
+        page.on("response", lambda r: r.status >= 400 and path_of(r.url).endswith((".js", "/api/auth/me")) and bad.append("%d %s" % (r.status, path_of(r.url))))
+        page.on("requestfailed", lambda r: path_of(r.url).endswith(".js") and bad.append("no answer %s" % path_of(r.url)))
+        page.on("pageerror", lambda e: errors.append("%s at %s" % (e.name, ((e.stack or "").split("\n")[1:2] or ["?"])[0].split("/")[-1])))
+        answer = page.goto(site + "/", timeout=90000, wait_until="domcontentloaded")
+        try:
+            page.wait_for_function("window.dlCallScore && window.DLSync", timeout=90000)
+        except Exception:
+            have = page.evaluate("({score: !!window.dlCallScore, sync: !!window.DLSync, app: typeof go === 'function', ready: document.readyState})")
+            print("Page status: %s. Title: %s" % (answer.status if answer else "none", page.title()[:80]))
+            print("Loaded: %s" % have)
+            print("Files that failed: %s" % (", ".join(bad[:8]) or "none"))
+            print("Script errors: %s" % (", ".join(errors[:5]) or "none"))
+            fail("the site page did not become ready in 90 seconds. See the four lines above.")
         page.evaluate("go('Portfolio')")
         state, deadline = {"reason": "not started"}, time.time() + 420
         while time.time() < deadline:
