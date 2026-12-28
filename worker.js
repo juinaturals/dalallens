@@ -6,7 +6,7 @@
 
 import "./public/engine.js";
 import { ALERT_LIMIT, clientOk, keyFor, validateAlert, evaluateAlerts, needsSave, prune, activeCount, alreadyPastNote, alertMessage, digestMessage, briefMessage } from "./public/alerts-core.mjs";
-import { authApi, authOn, sessionUser } from "./src/auth.mjs";
+import { authApi, authOn, sessionUser, cleanPhone, userId } from "./src/auth.mjs";
 import { sharpMovesMessage, endOfDayMessage, newsMessage } from "./public/tg-format.mjs";
 import { parseDealsCsv, parseDealsJson, parseFiiDii, parsePit, parseSurvList, parsePledge } from "./public/inst-parse.mjs";
 import { parseAmfi, searchAmfi } from "./public/amfi.mjs";
@@ -518,6 +518,8 @@ async function alertsApi(rq, env, ip) {
   // With login on, alerts belong to the logged-in user, whatever "client" the request names.
   const uid = authOn(env) ? await sessionUser(rq, env) : "";
   if (authOn(env) && !uid) return R({ error: "Please log in", need: "login" }, 401);
+  const owner = await ownerUid(env);
+  if (rq.method === "POST" && owner && uid !== owner) return R({ error: "Server alerts go to the owner's Telegram, so only the owner can create them." }, 403);
   if (rq.method === "GET") {
     const client = uid || url.searchParams.get("client") || "";
     if (!clientOk(client)) return R({ error: "Bad client" }, 400);
@@ -597,10 +599,16 @@ async function alertKeys(kv) {
 
 // The 5-minute check. opt.simulate: pretend every alert already sat on the other side of its level, change nothing,
 // and send clearly marked test messages. That tests the whole chain while the market is closed.
+// With login on and OWNER_PHONE set, only the owner's alerts may use the owner's Telegram chat.
+async function ownerUid(env) {
+  const phone = authOn(env) ? cleanPhone(env.OWNER_PHONE) : "";
+  return phone ? userId(env, phone) : "";
+}
 async function runAlerts(env, opt = {}) {
   const kv = kvOf(env);
   if (!kv) return { skipped: "no ALERTS binding" };
-  const keys = await alertKeys(kv), snap = [];
+  const owner = await ownerUid(env);
+  const keys = (await alertKeys(kv)).filter((k) => !owner || k === "a:" + owner), snap = [];
   for (const key of keys) snap.push([key, (await kv.get(key, "json")) || []]);
   const syms = [...new Set(snap.flatMap(([, l]) => l.filter((a) => !a.fired).map((a) => a.sym)))].slice(0, 100);
   const prices = await livePrices(syms);
@@ -926,7 +934,11 @@ async function alertsRun(rq, env, ip) {
 
 // Cross-device sync: one JSON blob per secret code, stored in the same KV namespace as alerts. The code is the only key.
 async function syncApi(rq, env, url) {
-  const c = url.searchParams.get("c") || "", on = authOn(env), uid = on ? await sessionUser(rq, env) : "";
+  const c = url.searchParams.get("c") || "", on = authOn(env);
+  let uid = on ? await sessionUser(rq, env) : "";
+  // The daily record-calls job cannot use WhatsApp. Its secret code reaches the owner's data and nobody else's.
+  const phone = cleanPhone(env.OWNER_PHONE);
+  if (on && !uid && phone && /^[a-z0-9]{20,40}$/.test(c) && c === String(env.DL_SYNC_CODE || "").trim().toLowerCase()) uid = await userId(env, phone);
   if (on && !uid) return R({ error: "Please log in", need: "login" }, 401);
   if ((!on && !/^[a-z0-9]{20,40}$/.test(c)) || !env.ALERTS) return R({ error: "Sync is not available" }, 400);
   const key = on ? "sync:u:" + uid : "sync:" + c;   // logged in: the key comes from the session, never from the request
