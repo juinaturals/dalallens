@@ -4,7 +4,8 @@ to your sync record and sends the change to Telegram. Runs even when you never o
 Needs: SITE_URL, DL_SYNC_CODE. Optional: CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET, LIVE_CHECK_TOKEN, TG_TOKEN, TG_CHAT.
 The log never prints symbols, prices or the sync code, because Actions logs can be public.
 """
-import json, os, sys, time, urllib.request
+import json, mimetypes, os, subprocess, sys, time, urllib.error, urllib.request
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "test"))
@@ -39,6 +40,36 @@ def get_blob(url):
             except Exception:
                 pass
         fail("could not read the sync data (%s %s). %s" % (type(e).__name__, status or "", hint))
+
+
+def build_pages():
+    """Builds the site from this checkout, the same way a deployment does."""
+    root = Path(__file__).resolve().parent.parent
+    if subprocess.run(["node", "scripts/build.mjs"], cwd=root, stdout=subprocess.DEVNULL).returncode:
+        fail("could not build the site from the repository")
+    return (root / "dist").resolve()
+
+
+def serve(route, pages, extra):
+    """Cloudflare challenges automated page loads, so pages and data files come from this checkout.
+    Only /api/ calls go to the live site, which already answers them for this job."""
+    req = route.request
+    path = urlsplit(req.url).path
+    if path.startswith("/api/"):
+        headers = {"user-agent": "dalallens-record", **extra}
+        if req.headers.get("content-type"):
+            headers["content-type"] = req.headers["content-type"]
+        try:
+            with urllib.request.urlopen(urllib.request.Request(req.url, data=req.post_data_buffer, method=req.method, headers=headers), timeout=30) as r:
+                return route.fulfill(status=r.status, body=r.read(), content_type=r.headers.get("content-type", "application/json"))
+        except urllib.error.HTTPError as e:
+            return route.fulfill(status=e.code, body=e.read(), content_type="application/json")
+        except Exception:
+            return route.abort()
+    f = (pages / (unquote(path).lstrip("/") or "index.html")).resolve()
+    if pages not in f.parents or not f.is_file():
+        return route.fulfill(status=404, body="")
+    route.fulfill(status=200, body=f.read_bytes(), content_type=mimetypes.guess_type(f.name)[0] or "application/octet-stream")
 
 
 def rows_of(blob):
@@ -77,12 +108,12 @@ def main():
     if "dl_holds" not in seed:
         fail("no holdings in the sync data. Open the app, turn on sync in Backup and restore, and wait a minute.")
 
+    pages = build_pages()
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        page = browser.new_context(viewport={"width": 1280, "height": 900}).new_page()
-        extra = live_headers()
-        if extra:  # only our own site gets the secrets, never a third-party script host
-            page.route(site + "/**", lambda route: route.continue_(headers={**route.request.headers, **extra}))
+        page = browser.new_context(viewport={"width": 1280, "height": 900}, service_workers="block").new_page()
+        extra = live_headers()  # sent only to our own site, never to a third-party script host
+        page.route(site + "/**", lambda route: serve(route, pages, extra))
         # No sync code is set in this browser, so the app cannot overwrite your synced data.
         page.add_init_script("(()=>{const d=%s;for(const k in d)if(localStorage.getItem(k)==null)localStorage.setItem(k,d[k])})()" % json.dumps(seed))
         # Kept for the error report. Only file names, error types and line numbers: never symbols or prices.
