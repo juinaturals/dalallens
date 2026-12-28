@@ -29,7 +29,11 @@ def get_blob(url):
         blob = json.loads(http(url, live_headers()))
         return blob if isinstance(blob.get("keys"), dict) else {"keys": {}}
     except Exception as e:  # never print e: it can carry the address with the code
-        fail("could not read the sync data (%s). Check SITE_URL, the code and the Access secrets." % type(e).__name__)
+        status = getattr(e, "code", None)   # the number alone is safe to print
+        hint = {401: "The site did not accept the code: DL_SYNC_CODE must match in GitHub and Cloudflare, OWNER_PHONE must be set, and the latest worker.js deployed.",
+                403: "Blocked before reaching the app: check Cloudflare Access or bot protection.",
+                404: "Check that SITE_URL is only the site address, with nothing after it."}.get(status, "Check SITE_URL, the code and the Access secrets.")
+        fail("could not read the sync data (%s %s). %s" % (type(e).__name__, status or "", hint))
 
 
 def rows_of(blob):
