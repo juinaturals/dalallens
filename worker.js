@@ -939,7 +939,15 @@ async function syncApi(rq, env, url) {
   // The daily record-calls job cannot use WhatsApp. Its secret code reaches the owner's data and nobody else's.
   const phone = cleanPhone(env.OWNER_PHONE);
   if (on && !uid && phone && /^[a-z0-9]{20,40}$/.test(c) && c === String(env.DL_SYNC_CODE || "").trim().toLowerCase()) uid = await userId(env, phone);
-  if (on && !uid) return R({ error: "Please log in", need: "login" }, 401);
+  if (on && !uid) {
+    // Says why the job's code was refused. Fixed texts only: no value of any secret is ever returned.
+    const saved = String(env.DL_SYNC_CODE || "").trim().toLowerCase();
+    const why = !c ? undefined : !phone ? "OWNER_PHONE is missing or not a full phone number on the Worker."
+      : !saved ? "DL_SYNC_CODE is missing on the Worker."
+      : !/^[a-z0-9]{20,40}$/.test(saved) ? "DL_SYNC_CODE on the Worker must be 20 to 40 letters and numbers only."
+      : "The code sent does not match DL_SYNC_CODE on the Worker.";
+    return R({ error: "Please log in", need: "login", why }, 401);
+  }
   if ((!on && !/^[a-z0-9]{20,40}$/.test(c)) || !env.ALERTS) return R({ error: "Sync is not available" }, 400);
   const key = on ? "sync:u:" + uid : "sync:" + c;   // logged in: the key comes from the session, never from the request
   if (rq.method === "GET") return new Response((await env.ALERTS.get(key)) || "{}", { headers: { "content-type": "application/json", "cache-control": "no-store" } });
