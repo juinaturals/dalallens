@@ -38,3 +38,16 @@ assert.equal((await call("/api/alerts", "POST", { client: "b".repeat(32), sym: "
 assert.equal((await list(a, "x")).length, 1);
 assert.equal((await list(b, a.split("=")[1].split(".")[0])).length, 0);
 console.log("PASS alerts need a login and stay with their owner");
+const { default: _b } = await import("../public/backup-core.js").then((m) => ({ default: m.default || globalThis.DLBackup }));
+const bk = _b.parseBackup(JSON.stringify({ app: "DalalLens", version: 1, keys: { dl_sbshut: "News|Home", dl_holds: "[]" } }));
+assert.equal(bk.ok, true, bk.error);
+console.log("PASS a backup with plain-text settings can be restored");
+const job = "j".repeat(24), owner = { ...env, OWNER_PHONE: "9812345678", DL_SYNC_CODE: job };
+assert.ok((await (await call("/api/sync?c=" + job, "GET", null, "", owner)).json()).keys.dl_holds);
+assert.equal((await call("/api/sync?c=" + "k".repeat(24), "GET", null, "", owner)).status, 401);
+assert.equal((await call("/api/sync?c=" + job)).status, 401);
+console.log("PASS the daily job code opens only the owner's data");
+const one = { sym: "INFY", op: "above", value: 5000 };
+assert.equal((await call("/api/alerts", "POST", one, b, owner)).status, 403);
+assert.equal((await call("/api/alerts", "POST", one, a, owner)).status, 200);
+console.log("PASS only the owner can create Telegram alerts");
