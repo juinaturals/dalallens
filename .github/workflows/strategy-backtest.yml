@@ -31,12 +31,16 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Custom strategy tests
+        run: node scripts/custom_tests.mjs
+        continue-on-error: true
       - name: Commit results
         if: always()
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git add public/strategy-backtest.json public/strategy-states.json public/forward-log.json
           [ -f public/autopilot.json ] && git add public/autopilot.json
+          [ -f public/custom-tests.json ] && git add public/custom-tests.json
           git diff --cached --quiet && exit 0
           git commit -m "strategy backtest and states $(date -u +%F)"
           for i in 1 2 3; do
