@@ -1,11 +1,11 @@
 {
- "at": "2026-12-28T17:17:30.959Z",
+ "at": "2026-12-29T17:14:12.299Z",
  "stocks": 2107,
  "skipped": 68,
  "costPct": 0.3,
  "outOfSampleFrom": 0.7,
  "rulesTested": 6,
- "dataAsOf": "2026-12-28",
+ "dataAsOf": "2026-12-29",
  "method": "Stocks are ranked with the in-sample period only (shrunk win rate), then judged on the out-of-sample period. selectionCheck shows whether the picked stocks did better out of sample than all stocks. If the gap is near zero, the ranking carries no information.",
  "significanceNote": "Pooled significance uses trades from many stocks that share market moves, so p-values are optimistic. Treat a grade as a filter, not proof.",
  "rules": [
@@ -15,26 +15,26 @@
    "benchmark": true,
    "inSample": {
     "n": 2107,
-    "wins": 1457,
-    "winRate": 0.692,
-    "winLo": 0.671,
-    "winHi": 0.711,
-    "avgPct": 351.5,
-    "medianPct": 84.41,
-    "profitFactor": 23.59,
-    "avgDays": 2040.5,
+    "wins": 1453,
+    "winRate": 0.69,
+    "winLo": 0.67,
+    "winHi": 0.709,
+    "avgPct": 350.66,
+    "medianPct": 84.29,
+    "profitFactor": 23.43,
+    "avgDays": 2041.5,
     "p": 0
    },
    "outOfSample": {
     "n": 2107,
-    "wins": 896,
-    "winRate": 0.425,
-    "winLo": 0.404,
-    "winHi": 0.446,
-    "avgPct": 23.8,
-    "medianPct": -10.93,
-    "profitFactor": 2.12,
-    "avgDays": 612.2,
+    "wins": 888,
+    "winRate": 0.421,
+    "winLo": 0.401,
+    "winHi": 0.443,
+    "avgPct": 22.7,
+    "medianPct": -10.49,
+    "profitFactor": 2.06,
+    "avgDays": 612.3,
     "p": 0
    },
    "grade": "Benchmark",
@@ -48,38 +48,38 @@
    "name": "50/200 day trend",
    "benchmark": false,
    "inSample": {
-    "n": 7280,
+    "n": 7283,
     "wins": 2363,
-    "winRate": 0.325,
+    "winRate": 0.324,
     "winLo": 0.314,
     "winHi": 0.335,
-    "avgPct": 39.05,
-    "medianPct": -8.71,
+    "avgPct": 39.02,
+    "medianPct": -8.72,
     "profitFactor": 5.63,
     "avgDays": 137.1,
     "p": 0
    },
    "outOfSample": {
-    "n": 3571,
-    "wins": 711,
-    "winRate": 0.199,
-    "winLo": 0.186,
-    "winHi": 0.213,
-    "avgPct": -0.84,
+    "n": 3572,
+    "wins": 708,
+    "winRate": 0.198,
+    "winLo": 0.185,
+    "winHi": 0.212,
+    "avgPct": -0.88,
     "medianPct": -9.73,
-    "profitFactor": 0.91,
-    "avgDays": 69.3,
-    "p": 0.168569
+    "profitFactor": 0.9,
+    "avgDays": 69.4,
+    "p": 0.146529
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -24.64,
+   "vsBuyAndHoldOOS": -23.58,
    "stocksWithTrades": 2058,
    "selectionCheck": {
     "pickedStocks": 23,
     "allStocks": 1856,
-    "pickedOOSAvgPct": -2.52,
-    "allOOSAvgPct": 1.56,
-    "gapPct": -4.08,
+    "pickedOOSAvgPct": -2.79,
+    "allOOSAvgPct": 1.52,
+    "gapPct": -4.31,
     "pickedPositiveShare": 0.26,
     "allPositiveShare": 0.25
    },
@@ -90,7 +90,7 @@
      "isWinRate": 0.5,
      "isWinLo": 0.215,
      "isAvgPct": 8.32,
-     "shrunkWinRate": 0.375,
+     "shrunkWinRate": 0.374,
      "oosN": 2,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -102,7 +102,7 @@
      "isWinRate": 0.5,
      "isWinLo": 0.215,
      "isAvgPct": 1.7,
-     "shrunkWinRate": 0.375,
+     "shrunkWinRate": 0.374,
      "oosN": 2,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -142,7 +142,7 @@
      "oosN": 2,
      "oosWinRate": 0.5,
      "oosWinLo": 0.095,
-     "oosAvgPct": 10.27
+     "oosAvgPct": 9.18
     },
     {
      "sym": "WEIZMANIND",
@@ -162,7 +162,7 @@
      "isWinRate": 0.333,
      "isWinLo": 0.121,
      "isAvgPct": -0.22,
-     "shrunkWinRate": 0.328,
+     "shrunkWinRate": 0.327,
      "oosN": 2,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -174,7 +174,7 @@
      "isWinRate": 0.25,
      "isWinLo": 0.071,
      "isAvgPct": 4.56,
-     "shrunkWinRate": 0.304,
+     "shrunkWinRate": 0.303,
      "oosN": 1,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -186,7 +186,7 @@
      "isWinRate": 0.25,
      "isWinLo": 0.071,
      "isAvgPct": -2.66,
-     "shrunkWinRate": 0.304,
+     "shrunkWinRate": 0.303,
      "oosN": 3,
      "oosWinRate": 0.333,
      "oosWinLo": 0.061,
@@ -198,7 +198,7 @@
      "isWinRate": 0.25,
      "isWinLo": 0.071,
      "isAvgPct": 7.71,
-     "shrunkWinRate": 0.304,
+     "shrunkWinRate": 0.303,
      "oosN": 1,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -210,7 +210,7 @@
      "isWinRate": 0.25,
      "isWinLo": 0.071,
      "isAvgPct": -8.13,
-     "shrunkWinRate": 0.304,
+     "shrunkWinRate": 0.303,
      "oosN": 3,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -222,7 +222,7 @@
      "isWinRate": 0.25,
      "isWinLo": 0.071,
      "isAvgPct": 8.88,
-     "shrunkWinRate": 0.304,
+     "shrunkWinRate": 0.303,
      "oosN": 1,
      "oosWinRate": 1,
      "oosWinLo": 0.207,
@@ -234,7 +234,7 @@
      "isWinRate": 0.222,
      "isWinLo": 0.063,
      "isAvgPct": -9.08,
-     "shrunkWinRate": 0.293,
+     "shrunkWinRate": 0.292,
      "oosN": 0,
      "oosWinRate": null,
      "oosWinLo": null,
@@ -246,7 +246,7 @@
      "isWinRate": 0.231,
      "isWinLo": 0.082,
      "isAvgPct": -1.28,
-     "shrunkWinRate": 0.288,
+     "shrunkWinRate": 0.287,
      "oosN": 1,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -270,7 +270,7 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -0.25,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 1,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -282,11 +282,11 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -5.5,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 5,
      "oosWinRate": 0.2,
      "oosWinLo": 0.036,
-     "oosAvgPct": -10.6
+     "oosAvgPct": -10.72
     },
     {
      "sym": "GESHIP",
@@ -294,11 +294,11 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": 17.18,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 1,
      "oosWinRate": 1,
      "oosWinLo": 0.207,
-     "oosAvgPct": 78.16
+     "oosAvgPct": 76
     },
     {
      "sym": "GULFPETRO",
@@ -306,11 +306,11 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -9.48,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 1,
      "oosWinRate": 1,
      "oosWinLo": 0.207,
-     "oosAvgPct": 48.62
+     "oosAvgPct": 46.43
     },
     {
      "sym": "HCC",
@@ -318,7 +318,7 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": 1.87,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 1,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -330,7 +330,7 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": 10.4,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 3,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -342,11 +342,11 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": 14.58,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 3,
      "oosWinRate": 0,
      "oosWinLo": 0,
-     "oosAvgPct": -8.1
+     "oosAvgPct": -8.54
     },
     {
      "sym": "NACLIND",
@@ -354,7 +354,7 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -3.15,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 2,
      "oosWinRate": 0,
      "oosWinLo": 0,
@@ -366,7 +366,7 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -16.32,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 0,
      "oosWinRate": null,
      "oosWinLo": null,
@@ -378,11 +378,11 @@
      "isWinRate": 0.125,
      "isWinLo": 0.022,
      "isAvgPct": -5.54,
-     "shrunkWinRate": 0.268,
+     "shrunkWinRate": 0.267,
      "oosN": 3,
      "oosWinRate": 0.667,
      "oosWinLo": 0.208,
-     "oosAvgPct": 14.24
+     "oosAvgPct": 14.04
     }
    ]
   },
@@ -391,40 +391,40 @@
    "name": "Pullback in an uptrend (RSI 2)",
    "benchmark": false,
    "inSample": {
-    "n": 66422,
-    "wins": 37406,
-    "winRate": 0.563,
-    "winLo": 0.559,
-    "winHi": 0.567,
-    "avgPct": 0.12,
-    "medianPct": 0.65,
-    "profitFactor": 1.06,
+    "n": 66675,
+    "wins": 37640,
+    "winRate": 0.565,
+    "winLo": 0.561,
+    "winHi": 0.568,
+    "avgPct": 0.14,
+    "medianPct": 0.66,
+    "profitFactor": 1.07,
     "avgDays": 3.8,
-    "p": 0.000001
+    "p": 0
    },
    "outOfSample": {
-    "n": 29856,
-    "wins": 17008,
-    "winRate": 0.57,
-    "winLo": 0.564,
-    "winHi": 0.575,
-    "avgPct": 0,
-    "medianPct": 0.69,
-    "profitFactor": 1,
+    "n": 29649,
+    "wins": 16799,
+    "winRate": 0.567,
+    "winLo": 0.561,
+    "winHi": 0.572,
+    "avgPct": -0.04,
+    "medianPct": 0.66,
+    "profitFactor": 0.98,
     "avgDays": 4,
-    "p": 0.90514
+    "p": 0.29812
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -23.8,
+   "vsBuyAndHoldOOS": -22.74,
    "stocksWithTrades": 2080,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 1987,
-    "pickedOOSAvgPct": 0.05,
-    "allOOSAvgPct": -0.26,
-    "gapPct": 0.31,
+    "pickedOOSAvgPct": 0.31,
+    "allOOSAvgPct": -0.31,
+    "gapPct": 0.62,
     "pickedPositiveShare": 0.68,
-    "allPositiveShare": 0.49
+    "allPositiveShare": 0.48
    },
    "pickedByInSample": [
     {
@@ -433,7 +433,7 @@
      "isWinRate": 0.875,
      "isWinLo": 0.719,
      "isAvgPct": 2.62,
-     "shrunkWinRate": 0.755,
+     "shrunkWinRate": 0.756,
      "oosN": 23,
      "oosWinRate": 0.609,
      "oosWinLo": 0.408,
@@ -445,7 +445,7 @@
      "isWinRate": 0.871,
      "isWinLo": 0.711,
      "isAvgPct": 0.96,
-     "shrunkWinRate": 0.75,
+     "shrunkWinRate": 0.751,
      "oosN": 30,
      "oosWinRate": 0.667,
      "oosWinLo": 0.488,
@@ -453,15 +453,15 @@
     },
     {
      "sym": "MAYURUNIQ",
-     "isN": 42,
-     "isWinRate": 0.833,
-     "isWinLo": 0.694,
-     "isAvgPct": 1.73,
-     "shrunkWinRate": 0.746,
-     "oosN": 21,
-     "oosWinRate": 0.714,
-     "oosWinLo": 0.5,
-     "oosAvgPct": 1.44
+     "isN": 43,
+     "isWinRate": 0.814,
+     "isWinLo": 0.674,
+     "isAvgPct": 1.68,
+     "shrunkWinRate": 0.735,
+     "oosN": 20,
+     "oosWinRate": 0.75,
+     "oosWinLo": 0.531,
+     "oosAvgPct": 1.54
     },
     {
      "sym": "ICICIGI",
@@ -469,7 +469,7 @@
      "isWinRate": 0.821,
      "isWinLo": 0.673,
      "isAvgPct": 0.62,
-     "shrunkWinRate": 0.733,
+     "shrunkWinRate": 0.734,
      "oosN": 16,
      "oosWinRate": 0.5,
      "oosWinLo": 0.28,
@@ -481,7 +481,7 @@
      "isWinRate": 0.829,
      "isWinLo": 0.673,
      "isAvgPct": 3.16,
-     "shrunkWinRate": 0.732,
+     "shrunkWinRate": 0.733,
      "oosN": 15,
      "oosWinRate": 0.467,
      "oosWinLo": 0.248,
@@ -505,7 +505,7 @@
      "isWinRate": 0.8,
      "isWinLo": 0.652,
      "isAvgPct": 1.7,
-     "shrunkWinRate": 0.721,
+     "shrunkWinRate": 0.722,
      "oosN": 31,
      "oosWinRate": 0.71,
      "oosWinLo": 0.534,
@@ -517,11 +517,11 @@
      "isWinRate": 0.806,
      "isWinLo": 0.65,
      "isAvgPct": 1.9,
-     "shrunkWinRate": 0.719,
-     "oosN": 13,
-     "oosWinRate": 0.615,
-     "oosWinLo": 0.355,
-     "oosAvgPct": 0.09
+     "shrunkWinRate": 0.72,
+     "oosN": 14,
+     "oosWinRate": 0.643,
+     "oosWinLo": 0.388,
+     "oosAvgPct": 0.25
     },
     {
      "sym": "EUROBOND",
@@ -529,7 +529,7 @@
      "isWinRate": 0.84,
      "isWinLo": 0.653,
      "isAvgPct": 1.32,
-     "shrunkWinRate": 0.717,
+     "shrunkWinRate": 0.718,
      "oosN": 7,
      "oosWinRate": 0.286,
      "oosWinLo": 0.082,
@@ -541,7 +541,7 @@
      "isWinRate": 0.783,
      "isWinLo": 0.644,
      "isAvgPct": 1.17,
-     "shrunkWinRate": 0.716,
+     "shrunkWinRate": 0.717,
      "oosN": 21,
      "oosWinRate": 0.524,
      "oosWinLo": 0.324,
@@ -553,11 +553,35 @@
      "isWinRate": 0.795,
      "isWinLo": 0.645,
      "isAvgPct": 0.96,
-     "shrunkWinRate": 0.716,
+     "shrunkWinRate": 0.717,
      "oosN": 17,
      "oosWinRate": 0.588,
      "oosWinLo": 0.36,
      "oosAvgPct": 0.23
+    },
+    {
+     "sym": "APOLLOTYRE",
+     "isN": 42,
+     "isWinRate": 0.786,
+     "isWinLo": 0.641,
+     "isAvgPct": 1.1,
+     "shrunkWinRate": 0.715,
+     "oosN": 22,
+     "oosWinRate": 0.682,
+     "oosWinLo": 0.473,
+     "oosAvgPct": -0.72
+    },
+    {
+     "sym": "SIYSIL",
+     "isN": 42,
+     "isWinRate": 0.786,
+     "isWinLo": 0.641,
+     "isAvgPct": 1.85,
+     "shrunkWinRate": 0.715,
+     "oosN": 12,
+     "oosWinRate": 0.583,
+     "oosWinLo": 0.32,
+     "oosAvgPct": 0.13
     },
     {
      "sym": "JASH",
@@ -572,16 +596,16 @@
      "oosAvgPct": 1.5
     },
     {
-     "sym": "SIYSIL",
-     "isN": 42,
-     "isWinRate": 0.786,
-     "isWinLo": 0.641,
-     "isAvgPct": 1.85,
-     "shrunkWinRate": 0.714,
-     "oosN": 12,
-     "oosWinRate": 0.583,
-     "oosWinLo": 0.32,
-     "oosAvgPct": 0.13
+     "sym": "CDSL",
+     "isN": 38,
+     "isWinRate": 0.789,
+     "isWinLo": 0.637,
+     "isAvgPct": 1.37,
+     "shrunkWinRate": 0.712,
+     "oosN": 27,
+     "oosWinRate": 0.63,
+     "oosWinLo": 0.442,
+     "oosAvgPct": 0.39
     },
     {
      "sym": "ATUL",
@@ -589,23 +613,11 @@
      "isWinRate": 0.764,
      "isWinLo": 0.637,
      "isAvgPct": 0.69,
-     "shrunkWinRate": 0.71,
+     "shrunkWinRate": 0.711,
      "oosN": 16,
      "oosWinRate": 0.5,
      "oosWinLo": 0.28,
      "oosAvgPct": -0.62
-    },
-    {
-     "sym": "APOLLOTYRE",
-     "isN": 41,
-     "isWinRate": 0.78,
-     "isWinLo": 0.633,
-     "isAvgPct": 1.08,
-     "shrunkWinRate": 0.709,
-     "oosN": 23,
-     "oosWinRate": 0.696,
-     "oosWinLo": 0.491,
-     "oosAvgPct": -0.61
     },
     {
      "sym": "KIRLOSENG",
@@ -613,7 +625,7 @@
      "isWinRate": 0.815,
      "isWinLo": 0.633,
      "isAvgPct": 1.99,
-     "shrunkWinRate": 0.708,
+     "shrunkWinRate": 0.709,
      "oosN": 23,
      "oosWinRate": 0.565,
      "oosWinLo": 0.368,
@@ -625,7 +637,7 @@
      "isWinRate": 0.773,
      "isWinLo": 0.63,
      "isAvgPct": 0.91,
-     "shrunkWinRate": 0.707,
+     "shrunkWinRate": 0.708,
      "oosN": 19,
      "oosWinRate": 0.579,
      "oosWinLo": 0.363,
@@ -637,23 +649,11 @@
      "isWinRate": 0.759,
      "isWinLo": 0.631,
      "isAvgPct": 0.83,
-     "shrunkWinRate": 0.706,
+     "shrunkWinRate": 0.707,
      "oosN": 31,
      "oosWinRate": 0.613,
      "oosWinLo": 0.438,
      "oosAvgPct": 0.28
-    },
-    {
-     "sym": "CDSL",
-     "isN": 37,
-     "isWinRate": 0.784,
-     "isWinLo": 0.628,
-     "isAvgPct": 1.39,
-     "shrunkWinRate": 0.706,
-     "oosN": 28,
-     "oosWinRate": 0.643,
-     "oosWinLo": 0.458,
-     "oosAvgPct": 0.39
     },
     {
      "sym": "DCMNVL",
@@ -661,7 +661,7 @@
      "isWinRate": 0.784,
      "isWinLo": 0.628,
      "isAvgPct": 1.9,
-     "shrunkWinRate": 0.706,
+     "shrunkWinRate": 0.707,
      "oosN": 8,
      "oosWinRate": 0.375,
      "oosWinLo": 0.137,
@@ -673,7 +673,7 @@
      "isWinRate": 0.784,
      "isWinLo": 0.628,
      "isAvgPct": 2.13,
-     "shrunkWinRate": 0.706,
+     "shrunkWinRate": 0.707,
      "oosN": 7,
      "oosWinRate": 0.857,
      "oosWinLo": 0.487,
@@ -685,7 +685,7 @@
      "isWinRate": 0.775,
      "isWinLo": 0.625,
      "isAvgPct": 0.83,
-     "shrunkWinRate": 0.704,
+     "shrunkWinRate": 0.705,
      "oosN": 22,
      "oosWinRate": 0.773,
      "oosWinLo": 0.566,
@@ -697,11 +697,23 @@
      "isWinRate": 0.775,
      "isWinLo": 0.625,
      "isAvgPct": 4.21,
-     "shrunkWinRate": 0.704,
+     "shrunkWinRate": 0.705,
      "oosN": 28,
      "oosWinRate": 0.607,
      "oosWinLo": 0.424,
      "oosAvgPct": 2.02
+    },
+    {
+     "sym": "VIYASH",
+     "isN": 36,
+     "isWinRate": 0.778,
+     "isWinLo": 0.619,
+     "isAvgPct": 1.58,
+     "shrunkWinRate": 0.702,
+     "oosN": 28,
+     "oosWinRate": 0.536,
+     "oosWinLo": 0.358,
+     "oosAvgPct": -0.16
     },
     {
      "sym": "GTPL",
@@ -709,23 +721,11 @@
      "isWinRate": 0.808,
      "isWinLo": 0.621,
      "isAvgPct": 3.29,
-     "shrunkWinRate": 0.701,
+     "shrunkWinRate": 0.702,
      "oosN": 3,
      "oosWinRate": 0.333,
      "oosWinLo": 0.061,
      "oosAvgPct": -1.58
-    },
-    {
-     "sym": "KPITTECH",
-     "isN": 39,
-     "isWinRate": 0.769,
-     "isWinLo": 0.617,
-     "isAvgPct": 1.92,
-     "shrunkWinRate": 0.699,
-     "oosN": 2,
-     "oosWinRate": 0,
-     "oosWinLo": 0,
-     "oosAvgPct": -6.56
     }
    ]
   },
@@ -734,8 +734,8 @@
    "name": "Oversold bounce (RSI 14)",
    "benchmark": false,
    "inSample": {
-    "n": 30010,
-    "wins": 13853,
+    "n": 30020,
+    "wins": 13859,
     "winRate": 0.462,
     "winLo": 0.456,
     "winHi": 0.467,
@@ -746,26 +746,26 @@
     "p": 0
    },
    "outOfSample": {
-    "n": 15141,
-    "wins": 7138,
-    "winRate": 0.471,
-    "winLo": 0.463,
-    "winHi": 0.479,
-    "avgPct": 1.86,
+    "n": 15197,
+    "wins": 7143,
+    "winRate": 0.47,
+    "winLo": 0.462,
+    "winHi": 0.478,
+    "avgPct": 1.83,
     "medianPct": -0.3,
-    "profitFactor": 1.45,
-    "avgDays": 13,
-    "p": 0.001151
+    "profitFactor": 1.44,
+    "avgDays": 12.9,
+    "p": 0.001305
    },
    "grade": "Works in both periods, significant after correction",
-   "vsBuyAndHoldOOS": -21.94,
+   "vsBuyAndHoldOOS": -20.87,
    "stocksWithTrades": 2100,
    "selectionCheck": {
     "pickedStocks": 25,
-    "allStocks": 2046,
-    "pickedOOSAvgPct": 2.87,
-    "allOOSAvgPct": 2.28,
-    "gapPct": 0.59,
+    "allStocks": 2048,
+    "pickedOOSAvgPct": 2.86,
+    "allOOSAvgPct": 2.22,
+    "gapPct": 0.63,
     "pickedPositiveShare": 0.76,
     "allPositiveShare": 0.63
    },
@@ -789,10 +789,10 @@
      "isWinLo": 0.621,
      "isAvgPct": 2.9,
      "shrunkWinRate": 0.635,
-     "oosN": 14,
-     "oosWinRate": 0.286,
-     "oosWinLo": 0.117,
-     "oosAvgPct": -2.54
+     "oosN": 15,
+     "oosWinRate": 0.267,
+     "oosWinLo": 0.109,
+     "oosAvgPct": -2.58
     },
     {
      "sym": "FELDVR",
@@ -840,7 +840,7 @@
      "oosN": 6,
      "oosWinRate": 0.667,
      "oosWinLo": 0.3,
-     "oosAvgPct": 7.81
+     "oosAvgPct": 7.58
     },
     {
      "sym": "IRB",
@@ -888,7 +888,7 @@
      "oosN": 7,
      "oosWinRate": 0,
      "oosWinLo": 0,
-     "oosAvgPct": -6.3
+     "oosAvgPct": -6.27
     },
     {
      "sym": "CONSOFINVT",
@@ -900,7 +900,7 @@
      "oosN": 8,
      "oosWinRate": 0.875,
      "oosWinLo": 0.529,
-     "oosAvgPct": 6.36
+     "oosAvgPct": 6.68
     },
     {
      "sym": "SUPERHOUSE",
@@ -981,10 +981,10 @@
      "isWinLo": 0.5,
      "isAvgPct": 5.31,
      "shrunkWinRate": 0.591,
-     "oosN": 11,
-     "oosWinRate": 0.545,
-     "oosWinLo": 0.28,
-     "oosAvgPct": 2.53
+     "oosN": 12,
+     "oosWinRate": 0.583,
+     "oosWinLo": 0.32,
+     "oosAvgPct": 2.39
     },
     {
      "sym": "THYROCARE",
@@ -1030,9 +1030,9 @@
      "isAvgPct": 7.32,
      "shrunkWinRate": 0.59,
      "oosN": 8,
-     "oosWinRate": 0.5,
-     "oosWinLo": 0.215,
-     "oosAvgPct": 4.41
+     "oosWinRate": 0.375,
+     "oosWinLo": 0.137,
+     "oosAvgPct": 4.25
     },
     {
      "sym": "PENIND",
@@ -1077,8 +1077,8 @@
    "name": "20 day breakout",
    "benchmark": false,
    "inSample": {
-    "n": 36723,
-    "wins": 12745,
+    "n": 36747,
+    "wins": 12754,
     "winRate": 0.347,
     "winLo": 0.342,
     "winHi": 0.352,
@@ -1089,28 +1089,28 @@
     "p": 0
    },
    "outOfSample": {
-    "n": 17643,
-    "wins": 5008,
-    "winRate": 0.284,
+    "n": 17626,
+    "wins": 4996,
+    "winRate": 0.283,
     "winLo": 0.277,
-    "winHi": 0.291,
-    "avgPct": -0.64,
-    "medianPct": -5.67,
+    "winHi": 0.29,
+    "avgPct": -0.65,
+    "medianPct": -5.68,
     "profitFactor": 0.89,
     "avgDays": 19.6,
-    "p": 0.012083
+    "p": 0.010393
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -24.44,
+   "vsBuyAndHoldOOS": -23.35,
    "stocksWithTrades": 2107,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 2094,
-    "pickedOOSAvgPct": 10.19,
-    "allOOSAvgPct": 0.36,
-    "gapPct": 9.83,
+    "pickedOOSAvgPct": 10.26,
+    "allOOSAvgPct": 0.33,
+    "gapPct": 9.92,
     "pickedPositiveShare": 0.36,
-    "allPositiveShare": 0.35
+    "allPositiveShare": 0.34
    },
    "pickedByInSample": [
     {
@@ -1171,7 +1171,7 @@
      "oosN": 8,
      "oosWinRate": 0.375,
      "oosWinLo": 0.137,
-     "oosAvgPct": 1.66
+     "oosAvgPct": 1.54
     },
     {
      "sym": "SOLARINDS",
@@ -1243,7 +1243,7 @@
      "oosN": 11,
      "oosWinRate": 0.364,
      "oosWinLo": 0.152,
-     "oosAvgPct": -1.06
+     "oosAvgPct": -1.09
     },
     {
      "sym": "TOUCHWOOD",
@@ -1315,7 +1315,7 @@
      "oosN": 13,
      "oosWinRate": 0.462,
      "oosWinLo": 0.232,
-     "oosAvgPct": -1.56
+     "oosAvgPct": -1.62
     },
     {
      "sym": "DLF",
@@ -1349,9 +1349,9 @@
      "isAvgPct": 7.21,
      "shrunkWinRate": 0.473,
      "oosN": 15,
-     "oosWinRate": 0.267,
-     "oosWinLo": 0.109,
-     "oosAvgPct": -2.69
+     "oosWinRate": 0.2,
+     "oosWinLo": 0.07,
+     "oosAvgPct": -2.92
     },
     {
      "sym": "CLCIND",
@@ -1363,7 +1363,7 @@
      "oosN": 3,
      "oosWinRate": 0.667,
      "oosWinLo": 0.208,
-     "oosAvgPct": 65.3
+     "oosAvgPct": 67.51
     },
     {
      "sym": "HUDCO",
@@ -1387,7 +1387,7 @@
      "oosN": 13,
      "oosWinRate": 0.385,
      "oosWinLo": 0.177,
-     "oosAvgPct": -1.45
+     "oosAvgPct": -1.46
     },
     {
      "sym": "NESCO",
@@ -1420,40 +1420,40 @@
    "name": "Lower Bollinger band reversion",
    "benchmark": false,
    "inSample": {
-    "n": 50223,
-    "wins": 28644,
-    "winRate": 0.57,
-    "winLo": 0.566,
+    "n": 50303,
+    "wins": 28715,
+    "winRate": 0.571,
+    "winLo": 0.567,
     "winHi": 0.575,
-    "avgPct": -0.05,
-    "medianPct": 1.83,
+    "avgPct": -0.04,
+    "medianPct": 1.84,
     "profitFactor": 0.99,
     "avgDays": 10,
-    "p": 0.364156
+    "p": 0.47384
    },
    "outOfSample": {
-    "n": 28199,
-    "wins": 16695,
-    "winRate": 0.592,
-    "winLo": 0.586,
-    "winHi": 0.598,
-    "avgPct": 0.52,
-    "medianPct": 2.13,
+    "n": 28196,
+    "wins": 16643,
+    "winRate": 0.59,
+    "winLo": 0.585,
+    "winHi": 0.596,
+    "avgPct": 0.49,
+    "medianPct": 2.1,
     "profitFactor": 1.14,
     "avgDays": 10.1,
     "p": 0
    },
    "grade": "Works recently, not in the older data",
-   "vsBuyAndHoldOOS": -23.28,
+   "vsBuyAndHoldOOS": -22.21,
    "stocksWithTrades": 2107,
    "selectionCheck": {
     "pickedStocks": 25,
-    "allStocks": 2104,
-    "pickedOOSAvgPct": 0.49,
-    "allOOSAvgPct": 0.56,
-    "gapPct": -0.07,
-    "pickedPositiveShare": 0.56,
-    "allPositiveShare": 0.58
+    "allStocks": 2105,
+    "pickedOOSAvgPct": 0.55,
+    "allOOSAvgPct": 0.52,
+    "gapPct": 0.03,
+    "pickedPositiveShare": 0.6,
+    "allPositiveShare": 0.57
    },
    "pickedByInSample": [
     {
@@ -1463,10 +1463,10 @@
      "isWinLo": 0.711,
      "isAvgPct": 9.19,
      "shrunkWinRate": 0.753,
-     "oosN": 13,
-     "oosWinRate": 0.385,
-     "oosWinLo": 0.177,
-     "oosAvgPct": -1.74
+     "oosN": 14,
+     "oosWinRate": 0.357,
+     "oosWinLo": 0.163,
+     "oosAvgPct": -1.81
     },
     {
      "sym": "PIDILITIND",
@@ -1487,10 +1487,10 @@
      "isWinLo": 0.73,
      "isAvgPct": 4.38,
      "shrunkWinRate": 0.741,
-     "oosN": 10,
-     "oosWinRate": 0.4,
-     "oosWinLo": 0.168,
-     "oosAvgPct": -0.54
+     "oosN": 11,
+     "oosWinRate": 0.364,
+     "oosWinLo": 0.152,
+     "oosAvgPct": -0.77
     },
     {
      "sym": "PHOENIXLTD",
@@ -1498,7 +1498,7 @@
      "isWinRate": 0.857,
      "isWinLo": 0.685,
      "isAvgPct": 3.14,
-     "shrunkWinRate": 0.737,
+     "shrunkWinRate": 0.738,
      "oosN": 15,
      "oosWinRate": 0.8,
      "oosWinLo": 0.548,
@@ -1522,11 +1522,11 @@
      "isWinRate": 0.938,
      "isWinLo": 0.717,
      "isAvgPct": 7.38,
-     "shrunkWinRate": 0.733,
+     "shrunkWinRate": 0.734,
      "oosN": 9,
      "oosWinRate": 0.444,
      "oosWinLo": 0.189,
-     "oosAvgPct": -2.79
+     "oosAvgPct": -2.72
     },
     {
      "sym": "MADRASFERT",
@@ -1558,7 +1558,7 @@
      "isWinRate": 1,
      "isWinLo": 0.722,
      "isAvgPct": 7.54,
-     "shrunkWinRate": 0.713,
+     "shrunkWinRate": 0.714,
      "oosN": 10,
      "oosWinRate": 0.8,
      "oosWinLo": 0.49,
@@ -1618,11 +1618,11 @@
      "isWinRate": 0.923,
      "isWinLo": 0.667,
      "isAvgPct": 5.69,
-     "shrunkWinRate": 0.709,
+     "shrunkWinRate": 0.71,
      "oosN": 9,
      "oosWinRate": 0.556,
      "oosWinLo": 0.267,
-     "oosAvgPct": -1.47
+     "oosAvgPct": -1.61
     },
     {
      "sym": "CCL",
@@ -1637,6 +1637,54 @@
      "oosAvgPct": 0.45
     },
     {
+     "sym": "ATUL",
+     "isN": 26,
+     "isWinRate": 0.808,
+     "isWinLo": 0.621,
+     "isAvgPct": 2.1,
+     "shrunkWinRate": 0.705,
+     "oosN": 19,
+     "oosWinRate": 0.316,
+     "oosWinLo": 0.154,
+     "oosAvgPct": -1.87
+    },
+    {
+     "sym": "CUPID",
+     "isN": 26,
+     "isWinRate": 0.808,
+     "isWinLo": 0.621,
+     "isAvgPct": 6.28,
+     "shrunkWinRate": 0.705,
+     "oosN": 12,
+     "oosWinRate": 0.917,
+     "oosWinLo": 0.646,
+     "oosAvgPct": 8.06
+    },
+    {
+     "sym": "DEEPAKNTR",
+     "isN": 26,
+     "isWinRate": 0.808,
+     "isWinLo": 0.621,
+     "isAvgPct": 2.37,
+     "shrunkWinRate": 0.705,
+     "oosN": 19,
+     "oosWinRate": 0.632,
+     "oosWinLo": 0.41,
+     "oosAvgPct": 0.86
+    },
+    {
+     "sym": "MANAKSIA",
+     "isN": 26,
+     "isWinRate": 0.808,
+     "isWinLo": 0.621,
+     "isAvgPct": 2.14,
+     "shrunkWinRate": 0.705,
+     "oosN": 16,
+     "oosWinRate": 0.688,
+     "oosWinLo": 0.444,
+     "oosAvgPct": 1.93
+    },
+    {
      "sym": "GUJAPOLLO",
      "isN": 36,
      "isWinRate": 0.778,
@@ -1649,48 +1697,12 @@
      "oosAvgPct": -0.19
     },
     {
-     "sym": "ATUL",
-     "isN": 26,
-     "isWinRate": 0.808,
-     "isWinLo": 0.621,
-     "isAvgPct": 2.1,
-     "shrunkWinRate": 0.704,
-     "oosN": 19,
-     "oosWinRate": 0.316,
-     "oosWinLo": 0.154,
-     "oosAvgPct": -1.81
-    },
-    {
-     "sym": "CUPID",
-     "isN": 26,
-     "isWinRate": 0.808,
-     "isWinLo": 0.621,
-     "isAvgPct": 6.28,
-     "shrunkWinRate": 0.704,
-     "oosN": 11,
-     "oosWinRate": 0.909,
-     "oosWinLo": 0.623,
-     "oosAvgPct": 8.76
-    },
-    {
-     "sym": "DEEPAKNTR",
-     "isN": 26,
-     "isWinRate": 0.808,
-     "isWinLo": 0.621,
-     "isAvgPct": 2.37,
-     "shrunkWinRate": 0.704,
-     "oosN": 19,
-     "oosWinRate": 0.632,
-     "oosWinLo": 0.41,
-     "oosAvgPct": 0.86
-    },
-    {
      "sym": "BAHETI",
      "isN": 9,
      "isWinRate": 1,
      "isWinLo": 0.701,
      "isAvgPct": 11.08,
-     "shrunkWinRate": 0.703,
+     "shrunkWinRate": 0.704,
      "oosN": 4,
      "oosWinRate": 0.5,
      "oosWinLo": 0.15,
@@ -1702,11 +1714,11 @@
      "isWinRate": 1,
      "isWinLo": 0.701,
      "isAvgPct": 5.85,
-     "shrunkWinRate": 0.703,
+     "shrunkWinRate": 0.704,
      "oosN": 9,
      "oosWinRate": 0.667,
      "oosWinLo": 0.354,
-     "oosAvgPct": 0.19
+     "oosAvgPct": 0.63
     },
     {
      "sym": "MCX",
@@ -1715,10 +1727,10 @@
      "isWinLo": 0.616,
      "isAvgPct": 3.46,
      "shrunkWinRate": 0.702,
-     "oosN": 13,
-     "oosWinRate": 0.846,
-     "oosWinLo": 0.578,
-     "oosAvgPct": 3.59
+     "oosN": 14,
+     "oosWinRate": 0.857,
+     "oosWinLo": 0.601,
+     "oosAvgPct": 3.36
     },
     {
      "sym": "SIEMENS",
@@ -1743,18 +1755,6 @@
      "oosWinRate": 0.688,
      "oosWinLo": 0.444,
      "oosAvgPct": 3.54
-    },
-    {
-     "sym": "TITAN",
-     "isN": 29,
-     "isWinRate": 0.793,
-     "isWinLo": 0.616,
-     "isAvgPct": 2.41,
-     "shrunkWinRate": 0.702,
-     "oosN": 14,
-     "oosWinRate": 0.643,
-     "oosWinLo": 0.388,
-     "oosAvgPct": -0.39
     }
    ]
   },
@@ -1763,53 +1763,53 @@
    "name": "MACD histogram turns up",
    "benchmark": false,
    "inSample": {
-    "n": 52074,
-    "wins": 18460,
-    "winRate": 0.354,
+    "n": 52105,
+    "wins": 18473,
+    "winRate": 0.355,
     "winLo": 0.35,
     "winHi": 0.359,
     "avgPct": 2.66,
     "medianPct": -2.15,
     "profitFactor": 1.79,
     "avgDays": 10.9,
-    "p": 0.000129
+    "p": 0.000126
    },
    "outOfSample": {
-    "n": 24221,
-    "wins": 6945,
-    "winRate": 0.287,
+    "n": 24203,
+    "wins": 6930,
+    "winRate": 0.286,
     "winLo": 0.281,
     "winHi": 0.292,
-    "avgPct": -0.44,
-    "medianPct": -2.86,
+    "avgPct": -0.45,
+    "medianPct": -2.87,
     "profitFactor": 0.88,
     "avgDays": 9.8,
     "p": 0
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -24.24,
+   "vsBuyAndHoldOOS": -23.15,
    "stocksWithTrades": 2084,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 1989,
-    "pickedOOSAvgPct": 0.13,
-    "allOOSAvgPct": -0.63,
-    "gapPct": 0.76,
+    "pickedOOSAvgPct": 0.11,
+    "allOOSAvgPct": -0.64,
+    "gapPct": 0.75,
     "pickedPositiveShare": 0.44,
     "allPositiveShare": 0.34
    },
    "pickedByInSample": [
     {
      "sym": "HAL",
-     "isN": 33,
-     "isWinRate": 0.697,
-     "isWinLo": 0.527,
-     "isAvgPct": 5.11,
-     "shrunkWinRate": 0.568,
-     "oosN": 19,
-     "oosWinRate": 0.263,
-     "oosWinLo": 0.118,
-     "oosAvgPct": -0.8
+     "isN": 34,
+     "isWinRate": 0.706,
+     "isWinLo": 0.538,
+     "isAvgPct": 5.1,
+     "shrunkWinRate": 0.576,
+     "oosN": 18,
+     "oosWinRate": 0.222,
+     "oosWinLo": 0.09,
+     "oosAvgPct": -1.31
     },
     {
      "sym": "ASAL",
@@ -1841,7 +1841,7 @@
      "isWinRate": 0.63,
      "isWinLo": 0.442,
      "isAvgPct": 1.38,
-     "shrunkWinRate": 0.512,
+     "shrunkWinRate": 0.513,
      "oosN": 17,
      "oosWinRate": 0.118,
      "oosWinLo": 0.033,
@@ -1872,6 +1872,30 @@
      "oosAvgPct": -4.73
     },
     {
+     "sym": "TIJARIA",
+     "isN": 18,
+     "isWinRate": 0.667,
+     "isWinLo": 0.437,
+     "isAvgPct": 2.39,
+     "shrunkWinRate": 0.503,
+     "oosN": 9,
+     "oosWinRate": 0.333,
+     "oosWinLo": 0.121,
+     "oosAvgPct": 19.1
+    },
+    {
+     "sym": "SURYALAXMI",
+     "isN": 14,
+     "isWinRate": 0.714,
+     "isWinLo": 0.454,
+     "isAvgPct": 11.08,
+     "shrunkWinRate": 0.503,
+     "oosN": 18,
+     "oosWinRate": 0.111,
+     "oosWinLo": 0.031,
+     "oosAvgPct": -5.97
+    },
+    {
      "sym": "NEUEON",
      "isN": 10,
      "isWinRate": 0.8,
@@ -1884,36 +1908,12 @@
      "oosAvgPct": 9.66
     },
     {
-     "sym": "TIJARIA",
-     "isN": 18,
-     "isWinRate": 0.667,
-     "isWinLo": 0.437,
-     "isAvgPct": 2.39,
-     "shrunkWinRate": 0.502,
-     "oosN": 9,
-     "oosWinRate": 0.333,
-     "oosWinLo": 0.121,
-     "oosAvgPct": 19.1
-    },
-    {
-     "sym": "SURYALAXMI",
-     "isN": 14,
-     "isWinRate": 0.714,
-     "isWinLo": 0.454,
-     "isAvgPct": 11.08,
-     "shrunkWinRate": 0.502,
-     "oosN": 18,
-     "oosWinRate": 0.111,
-     "oosWinLo": 0.031,
-     "oosAvgPct": -5.97
-    },
-    {
      "sym": "DIXON",
      "isN": 35,
      "isWinRate": 0.571,
      "isWinLo": 0.409,
      "isAvgPct": 4.72,
-     "shrunkWinRate": 0.492,
+     "shrunkWinRate": 0.493,
      "oosN": 16,
      "oosWinRate": 0.563,
      "oosWinLo": 0.332,
@@ -1941,7 +1941,7 @@
      "oosN": 16,
      "oosWinRate": 0.375,
      "oosWinLo": 0.185,
-     "oosAvgPct": -0.07
+     "oosAvgPct": -0.11
     },
     {
      "sym": "BSE",
@@ -1949,7 +1949,7 @@
      "isWinRate": 0.609,
      "isWinLo": 0.408,
      "isAvgPct": 8.44,
-     "shrunkWinRate": 0.49,
+     "shrunkWinRate": 0.491,
      "oosN": 31,
      "oosWinRate": 0.323,
      "oosWinLo": 0.186,
@@ -1973,7 +1973,7 @@
      "isWinRate": 0.632,
      "isWinLo": 0.41,
      "isAvgPct": 14.49,
-     "shrunkWinRate": 0.489,
+     "shrunkWinRate": 0.49,
      "oosN": 16,
      "oosWinRate": 0.375,
      "oosWinLo": 0.185,
@@ -1985,7 +1985,7 @@
      "isWinRate": 0.667,
      "isWinLo": 0.417,
      "isAvgPct": 2.41,
-     "shrunkWinRate": 0.488,
+     "shrunkWinRate": 0.489,
      "oosN": 10,
      "oosWinRate": 0.3,
      "oosWinLo": 0.108,
@@ -1997,7 +1997,7 @@
      "isWinRate": 0.667,
      "isWinLo": 0.417,
      "isAvgPct": 11.54,
-     "shrunkWinRate": 0.488,
+     "shrunkWinRate": 0.489,
      "oosN": 7,
      "oosWinRate": 0.143,
      "oosWinLo": 0.026,
@@ -2009,7 +2009,7 @@
      "isWinRate": 0.667,
      "isWinLo": 0.417,
      "isAvgPct": 3.91,
-     "shrunkWinRate": 0.488,
+     "shrunkWinRate": 0.489,
      "oosN": 13,
      "oosWinRate": 0.231,
      "oosWinLo": 0.082,
@@ -2021,7 +2021,7 @@
      "isWinRate": 0.692,
      "isWinLo": 0.424,
      "isAvgPct": 5.64,
-     "shrunkWinRate": 0.487,
+     "shrunkWinRate": 0.488,
      "oosN": 9,
      "oosWinRate": 0.444,
      "oosWinLo": 0.189,
@@ -2033,7 +2033,7 @@
      "isWinRate": 0.727,
      "isWinLo": 0.434,
      "isAvgPct": 8.42,
-     "shrunkWinRate": 0.486,
+     "shrunkWinRate": 0.487,
      "oosN": 11,
      "oosWinRate": 0.182,
      "oosWinLo": 0.051,
