@@ -1474,7 +1474,7 @@ if(!EXTRA.includes("Tax"))EXTRA.push("Tax");
 if(!TABS.includes("Tax"))TABS.push("Tax");
 if(typeof ICON!=="undefined")ICON.Tax="🧾";
 const render0=render;
-render=function(){if(tab==="Tax"){nav();$("app").innerHTML=taxPage();return}render0()};
+render=function(){if(tab==="Tax"){nav();$("app").innerHTML=taxPage()+(window.dlActionBox?dlActionBox():"");return}render0()};
 nav();
 })();
 </script>
@@ -1528,6 +1528,7 @@ const box=()=>{const T=ls("dl_trades")||[];if(!T.length)return"";load();const S=
  ${rows.map(([s,a,i])=>`<div>${esc(s)}: from ${esc(a.d)}, ${f(a.r,2)} new per old share, ${a.b?"bonus":"split"} ${manual()[s]?.length?"":'<span class="k">(auto)</span>'}${!manual()[s]?.length&&a.r===2?' <span class="k">Yahoo lists a 1:1 bonus and a 2:1 split the same way. Check your broker and set the right type.</span>':""} <button class="chip" onclick="dlActionType('${esc(s)}',${i})">Make ${a.b?"split":"bonus"}</button> <button class="chip" onclick="dlActionDel('${esc(s)}',${i})">Remove</button></div>`).join("")||"<p>None found for the stocks you traded.</p>"}
  <div class="row" style="margin-top:8px"><label class="k">Stock<input id="ac_s" list="ac_l" style="width:110px"><datalist id="ac_l">${S.map(s=>`<option value="${esc(s)}">`).join("")}</datalist></label><label class="k">Ex-date<input id="ac_d" type="date"></label><label class="k">New per old share<input id="ac_r" type="number" step="0.01" placeholder="2" style="width:80px"></label><label class="k">Type<select id="ac_b"><option value="1">Bonus</option><option value="0">Split</option></select></label><button class="btn" onclick="dlAction($('ac_s').value,$('ac_d').value,$('ac_r').value,$('ac_b').value)">Add</button></div>
  <p class="d">Examples: 1:1 bonus = 2. 1:5 split = 5. 3:2 bonus = 2.5. Bonus: 1:2 = 1.5, 1:1 = 2. Bonus shares carry nil cost and the ex-date as their date. Then press Rebuild holdings from trades.</p></div>`};
+window.dlActionBox=()=>box();
 const r0=render;render=function(){r0();if(tab==="Portfolio")$("app")?.insertAdjacentHTML("beforeend",box());else if(tab==="Tax"&&(ls("dl_trades")||[]).length)load()};
 })();
 render();
