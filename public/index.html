@@ -1511,7 +1511,10 @@ render();
 const AUTO={},wait=new Set();
 const ratio=s=>{const m=String(s).match(/([\d.]+)\s*[:/]\s*([\d.]+)/);return m&&+m[2]>0?+m[1]/+m[2]:null};
 const manual=()=>ls("dl_actions")||{};
-const actions=s=>{const m=manual()[s];return(m&&m.length?m:AUTO[s]||[]).filter(a=>a.r>0&&a.r!==1).map(a=>({...a,b:a.b===undefined?a.r<2:!!a.b}))};
+// Yahoo gives only the ratio. Whole ratios (2, 3, 5...) are splits, except 2:1 which could be a split or a 1:1 bonus, so that one is flagged for you to check.
+// Non-whole ratios (1.5 for 1:2, 2.5 for 3:2) are bonuses. Below 1 is a reverse split.
+window.dlAutoBonus=r=>{if(r<1)return false;if(Math.abs(r-Math.round(r))>1e-6)return true;return false};
+const actions=s=>{const m=manual()[s];return(m&&m.length?m:AUTO[s]||[]).filter(a=>a.r>0&&a.r!==1).map(a=>({...a,b:a.b===undefined?dlAutoBonus(a.r):!!a.b}))};
 window.dlBonus=s=>actions(s).filter(a=>a.b).map(a=>({d:Date.parse(a.d),r:a.r}));
 window.dlAdjustLot=(q,p,s,d)=>{let r=1;for(const x of actions(s))if(!x.b&&d<Date.parse(x.d))r*=x.r;return{q:+(q*r).toFixed(6),p:p/r}};
 window.dlAdjust=T=>{const A={};return(Array.isArray(T)?T:[]).map(t=>{const a=A[t.s]||=actions(t.s).map(x=>({d:Date.parse(x.d),r:x.r,b:x.b}));let r=1;for(const x of a)if(!x.b&&t.d<x.d)r*=x.r;return r===1?t:{...t,q:+(t.q*r).toFixed(6),p:t.p/r}})};
@@ -1520,7 +1523,7 @@ function load(){const T=ls("dl_trades")||[];for(const s of new Set(T.map(t=>t.s)
  fetch("/api/history/"+encodeURIComponent(s)).then(r=>r.ok?r.json():Promise.reject()).then(h=>AUTO[s]=(h.splits||[]).map(([d,x])=>({d,r:ratio(x)})).filter(x=>x.r&&x.r!==1)).catch(()=>AUTO[s]=[]).finally(()=>{wait.delete(s);if(!wait.size){if(PV?.length&&PV.every(x=>x.raw===""))PV=dlBuild(ls("dl_trades")||[],ls("dl_tax")).hold.map(x=>({...x,raw:""}));render()}})}}
 window.dlAction=(s,d,r,b)=>{s=String(s||"").toUpperCase().trim();r=+r;if(!s||!Date.parse(d)||!(r>0)||r===1)return alert("Enter the stock, the ex-date and the number of new shares you hold for each old share (for example 2 for a 1:1 bonus or a 1:2 split).");
  const m=manual();m[s]=[...(m[s]?.length?m[s]:AUTO[s]||[]),{d,r,b:b==="1"}];ls("dl_actions",m);render()};
-window.dlActionType=(s,i)=>{const m=manual(),cur=m[s]?.length?m[s]:AUTO[s]||[];m[s]=cur.map((a,j)=>j===i?{d:a.d,r:a.r,b:!(a.b===undefined?a.r<2:!!a.b)}:a);ls("dl_actions",m);render()};
+window.dlActionType=(s,i)=>{const m=manual(),cur=m[s]?.length?m[s]:AUTO[s]||[];m[s]=cur.map((a,j)=>j===i?{d:a.d,r:a.r,b:!(a.b===undefined?dlAutoBonus(a.r):!!a.b)}:a);ls("dl_actions",m);render()};
 window.dlActionDel=(s,i)=>{const m=manual(),cur=m[s]?.length?m[s]:AUTO[s]||[];m[s]=cur.filter((_,j)=>j!==i);if(!m[s].length)m[s]=[{d:"1970-01-01",r:1}];ls("dl_actions",m);render()};
 
 const box=()=>{const T=ls("dl_trades")||[];if(!T.length)return"";load();const S=[...new Set(T.map(t=>t.s))].sort(),rows=S.flatMap(s=>actions(s).map((a,i)=>[s,a,i])),pend=wait.size;
