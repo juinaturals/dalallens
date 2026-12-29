@@ -501,6 +501,15 @@ async function history(sym) {
   return { monthly, quarterly, annual, dividends: list(ev.dividends, (e) => e.amount), splits: list(ev.splits, (e) => e.splitRatio) };
 }
 
+// Splits and bonus issues from Yahoo's chart API (the same source as prices), so it does not depend on the fundamentals feed.
+async function splitsOf(sym) {
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(sym))}?range=max&interval=1mo&events=split`);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const res = (await r.json())?.chart?.result?.[0] || {};
+  const splits = Object.values(res.events?.splits || {}).sort((a, b) => a.date - b.date).map((e) => [new Date((e.date + 19800) * 1000).toISOString().slice(0, 10), e.splitRatio]);
+  return { splits };
+}
+
 // ---------- Router ----------
 // ---- Server-side alerts. Needs the KV binding named ALERTS (the old name DALALLENS_ALERTS is accepted too). Without it, alerts stay in the browser. ----
 const kvOf = (env) => env.ALERTS || env.DALALLENS_ALERTS || null;
@@ -1249,6 +1258,13 @@ export default {
       catch (e) { return R({ error: "Index history unavailable" }, 503); }
     }
 
+    if (p.startsWith("/api/splits/")) {
+      let sym = ""; try { sym = decodeURIComponent(p.slice(12)).toUpperCase(); } catch (e) {}
+      if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
+      if (limited("sp" + ip, 300)) return R({ error: "Too many requests" }, 429);
+      try { return R(await cached("sp:" + sym, 21600, () => splitsOf(sym)), 200, "public, max-age=3600"); }
+      catch (e) { return R({ error: "Splits unavailable" }, 503); }
+    }
     if (p.startsWith("/api/history/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(13)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
