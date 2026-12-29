@@ -1397,7 +1397,10 @@ function ledger(T){
   const lots=old.filter(x=>((typeof ls==="function"&&ls("dl_isin")||{})[x.i]||x.s)===s).sort((a,b)=>a.e.localeCompare(b.e)).map(x=>({s,q:x.q,p:x.b/x.q,d:Date.parse(x.e)}));
   const days={};
   for(const t of rows)(days[dayKey(t.d)]||=[]).push(t);
+  // Bonus shares join the queue on the ex-date at nil cost, behind the shares already held. Fractions are not allotted.
+  const bon=(window.dlBonus?dlBonus(s):[]).sort((a,c)=>a.d-c.d),addBonus=upTo=>{while(bon.length&&bon[0].d<=upTo){const a=bon.shift(),held=lots.reduce((n,l)=>n+l.q,0),q=Math.floor(held*(a.r-1)+1e-6);if(q>0)lots.push({s,q,p:0,d:a.d})}};
   for(const day of Object.keys(days).sort()){
+   addBonus(Date.parse(`${day}T00:00:00Z`));
    const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy),d=Date.parse(`${day}T00:00:00Z`);
    for(const x of S)for(const y of B){
     const n=Math.min(x.q,y.q);
@@ -1411,6 +1414,7 @@ function ledger(T){
    for(const x of S)if(x.q>1e-6)unknown.push({s,d,q:x.q,p:x.p});
    B.forEach(x=>{if(x.q>1e-6)lots.push({s,q:x.q,p:x.p,d})});
   }
+  addBonus(Date.now());
   if(lots.length)openLots[s]=lots;
  }
  return{matches,openLots,unknown};
