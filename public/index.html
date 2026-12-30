@@ -219,12 +219,10 @@ const k="dl_s:"+u.slice(11),old=ls(k);if(old&&Date.now()-old.at<18e6)return old.
 try{for(let n=0;n<3;n++){try{const r=await fetch(u);if(r.ok){const x=await r.json();if(!x.partial)ls(k,{at:Date.now(),x});return x}if(r.status==404)break}catch(e){}await sleep(2000*(n+1))}if(old)return old.x;throw 0}finally{busy--}};
 let LIVE=false;
 function hdr(){const fr=DLStatus.freshness(D.updated);const t=D.loading?D.loading:D.updated?fr.text+" Nifty 6M "+f(D.niftyRet6m,1)+"%":"Live technical analysis only. Fundamentals appear after the daily data job runs.";const el=$("upd");el.textContent=t+(LIVE&&!D.loading?(isOpen()?" · Live prices (about 15 min delayed)":" · Prices as of last close"):(D.loading?"":" · Live quotes unavailable, showing the last daily snapshot"));const stale=!D.loading&&!!D.updated&&!fr.ok;el.style.color=stale?"#c5221f":"";el.style.fontWeight=stale?"700":""}
-/* Coalesces many render requests (live prices, stock enrichment) into one redraw per 1.5 s, so heavy tabs stop lagging. */
-let RQP=0;const later=(ms=1500)=>{if(RQP)return;RQP=setTimeout(()=>{RQP=0;if(document.activeElement?.tagName!=="INPUT")render()},ms)};
 async function poll(){try{const syms=D.stocks.map(s=>s.symbol);const q=await jget("/api/quotes?symbols="+encodeURIComponent(syms.join(",")));LIVE=true;
 $("idx").innerHTML=(q.indices||[]).map(i=>`<span style="white-space:nowrap"><b>${esc(i.name)}</b> ${f(i.price,1)} ${pc(i.chg)}</span>`).join("");
 D.stocks.forEach(s=>{const x=q.quotes[s.symbol];if(x&&(x.t?x.t*1000>=Date.parse(D.updated||0):isOpen())){s.price=x.price;s.chg1d=x.chg;s.fromHigh=+((x.price/s.high52-1)*100).toFixed(1);s.fromLow=+((x.price/s.low52-1)*100).toFixed(1)}});
-hdr();later()}catch(e){LIVE=false;hdr()}}
+hdr();const a=document.activeElement;if(!a||a.tagName!="INPUT")render()}catch(e){LIVE=false;hdr()}}
 async function lookup(){const s=$("lk").value.trim().toUpperCase();if(!s)return;$("lkm").textContent="Analysing "+s+"… up to 20 seconds";
 try{const x=await jget("/api/stock/"+encodeURIComponent(s));if(!get(x.symbol))D.stocks.push(x);const c=ls("dl_custom")||[];if(!c.includes(x.symbol)){c.push(x.symbol);ls("dl_custom",c)}CUR=x.symbol;render();openStock(x.symbol)}catch(e){$("lkm").textContent="Could not analyse "+s+". Check the NSE symbol."}}
 let PV=[];
@@ -313,7 +311,7 @@ return h+`<div class="card tw"><h3>${esc(s.name)}: quarterly results (₹ crore)
 const KEYS=["pe","eps","opm","opmY","npm","roe","de","salesGrowth","profitGrowth","profitQoQ","fin","review","hist","rsi","above200","scores"];
 async function enrich(){const todo=[...D.stocks];let n=0;const work=async()=>{let s;while((s=todo.shift())){try{const x=await jget("/api/stock/"+encodeURIComponent(s.symbol));
 for(const k of KEYS)if(x[k]!=null&&!(k=="scores"&&x.partial))s[k]=x[k];s.signals=[...new Set([...s.signals,...x.signals])];if(x.fin)s.partial=false}catch(e){}
-if(++n%6==0||!todo.length)later()}};await Promise.all([work(),work(),work(),work()])}
+if((++n%6==0||!todo.length)&&document.activeElement?.tagName!="INPUT")render()}};await Promise.all([work(),work(),work(),work()])}
 const wait=setInterval(()=>{if(D.stocks.length&&!D.loading){clearInterval(wait);enrich()}},1500);
 const v=(x,u="")=>x==null?"–":f(x,1)+u;
 const facts=s=>`PE ${v(s.pe)} · EPS ${v(s.eps??(s.pe>0?s.price/s.pe:null))} · OPM ${v(s.opm,"%")} · ROE ${v(s.roe,"%")} · Sales YoY ${v(s.salesGrowth,"%")} · Profit YoY ${v(s.profitGrowth,"%")}`;
