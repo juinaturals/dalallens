@@ -1397,6 +1397,7 @@ const heldOverYear=(buy,sell)=>{
 };
 function ledger(T){
  const matches=[],openLots={},unknown=[];
+ const avgCost=typeof ls==="function"&&ls("dl_cost_method")==="avg";
  const by={};
  for(const t of validTrades(T)){(by[t.s]||=[]).push({...t})}
  const first=Math.min(...validTrades(T).map(t=>t.d)),old=((typeof ls==="function"&&ls("dl_tax")?.X)||[]).filter(x=>x.e&&Date.parse(x.e)<first&&!(Date.parse(x.x)<first));
@@ -1406,7 +1407,9 @@ function ledger(T){
   const days={};
   for(const t of rows)(days[dayKey(t.d)]||=[]).push(t);
   // Bonus shares join the queue on the ex-date at nil cost, behind the shares already held. Fractions are not allotted.
-  const bon=(window.dlBonus?dlBonus(s):[]).sort((a,c)=>a.d-c.d),addBonus=upTo=>{while(bon.length&&bon[0].d<=upTo){const a=bon.shift(),held=lots.reduce((n,l)=>n+l.q,0),q=Math.floor(held*(a.r-1)+1e-6);if(q>0)lots.push({s,q,p:0,d:a.d})}};
+  const bon=(window.dlBonus?dlBonus(s):[]).sort((a,c)=>a.d-c.d),addBonus=upTo=>{while(bon.length&&bon[0].d<=upTo){const a=bon.shift();
+   if(avgCost){for(const l of lots){l.q=+(l.q*a.r).toFixed(6);l.p=l.p/a.r}continue}
+   const held=lots.reduce((n,l)=>n+l.q,0),q=Math.floor(held*(a.r-1)+1e-6);if(q>0)lots.push({s,q,p:0,d:a.d})}};
   for(const day of Object.keys(days).sort()){
    addBonus(Date.parse(`${day}T00:00:00Z`));
    const B=days[day].filter(t=>t.buy),S=days[day].filter(t=>!t.buy),d=Date.parse(`${day}T00:00:00Z`);
@@ -1485,6 +1488,7 @@ function annualCard(){const A=annualPL(),fys=Object.keys(A.R).sort().reverse();
  ${A.urow.length?`<table style="margin-top:8px"><tr><th>Stock</th><th>Shares</th><th>Cost</th><th>Unrealised</th></tr>${ur}</table>`:""}
  ${A.missing.length?`<p class="d" style="color:#b45309">No live price for ${A.missing.map(esc).join(", ")}. Their unrealised value is left out until a price loads.</p>`:""}</div>`}
 /* Bonus and split credits, and the cost per share before and after each one (cost of the position does not change; only the share count does). */
+window.setCostMethod=m=>{ls("dl_cost_method",m);render()};
 function fmtDay(ms){return new Date(ms).toISOString().slice(0,10)}
 function eventsCard(){const T=validTrades(ls("dl_trades")||[]),L=ledger(T),ev=[],sales=[];
  for(const s of [...new Set(T.map(t=>t.s))]){
@@ -1496,6 +1500,7 @@ function eventsCard(){const T=validTrades(ls("dl_trades")||[]),L=ledger(T),ev=[]
    const cost=buy-sold;
    ev.push({s,day:a.d,type:a.b?"bonus":"split",r:a.r,before,credit:after-before,after,cost,avgB:before?cost/before:0,avgA:after?cost/after:0})}}
  for(const m of L.matches)sales.push(m);sales.sort((x,y)=>y.d-x.d);
+ const cm=ls("dl_cost_method")==="avg"?"avg":"fifo";
  const n=(x,d=2)=>Number(x).toLocaleString("en-IN",{maximumFractionDigits:d});
  const m2=x=>`<span class="${x>=0?"up":"dn"}">₹${n(x,0)}</span>`;
  const evRows=ev.sort((x,y)=>x.day<y.day?-1:1).map(e=>`<tr><td>${esc(e.s)}</td><td>${e.day}</td><td>${e.type}</td><td>${n(e.r,2)}</td><td>${n(e.before,4)}</td><td>+${n(e.credit,4)}</td><td>${n(e.after,4)}</td><td>₹${n(e.avgB,2)} → ₹${n(e.avgA,2)}</td></tr>`).join("");
@@ -1503,7 +1508,8 @@ function eventsCard(){const T=validTrades(ls("dl_trades")||[]),L=ledger(T),ev=[]
   return`<tr><td>${fmtDay(m.d)}</td><td>${esc(m.s)}</td><td>${n(m.q,4)}</td><td>₹${n(m.p,2)}</td><td>${lot}</td><td>₹${n(m.b,2)}</td><td>₹${n(cost,0)}</td><td>₹${n(proceeds,0)}</td><td>${m2(m.gain)}</td><td>${m.term==="intraday"?"intraday":m.term==="lt"?"long-term":"short-term"}</td></tr>`}).join("");
  const total=sales.reduce((x,m)=>x+m.gain,0);
  return`<div class="card"><h3>Bonus and split credits</h3>
- <p class="d">Bonus shares are credited at nil cost, so the cost of your original shares does not change; the same total cost is spread over more shares. Split events restate cost per share. Sales use first-in, first-out, so the lot shown in each sale row is the one that was matched.</p>
+ <p class="d">${cm==="avg"?"Cost method: the cost of each open lot is spread over the bonus shares (cost per share divided by the ratio), so a sale is booked at the adjusted cost. Each lot keeps its purchase date.":"Cost method: bonus shares are credited at nil cost and sales match the earliest lot first (FIFO), so the sold original shares keep their full cost."}</p>
+ <div class="row" style="margin:6px 0"><span class="k">Cost after bonus:</span> <button class="chip" onclick="setCostMethod('fifo')" style="${cm!=="avg"?"font-weight:700":""}">Bonus at nil cost (FIFO)</button> <button class="chip" onclick="setCostMethod('avg')" style="${cm==="avg"?"font-weight:700":""}">Spread cost over all shares</button></div>
  ${ev.length?`<table><tr><th>Stock</th><th>Ex-date</th><th>Type</th><th>Ratio</th><th>Shares before</th><th>Credited</th><th>Shares after</th><th>Avg cost per share before → after</th></tr>${evRows}</table>`:'<p class="d">No bonus or split events on your holdings.</p>'}
  <h3 style="margin-top:14px">Realised sales, matched lot by lot</h3>
  ${sales.length?`<table><tr><th>Sell date</th><th>Stock</th><th>Shares</th><th>Sell price</th><th>Matched lot</th><th>Lot cost per share</th><th>Cost</th><th>Proceeds</th><th>Gain / loss</th><th>Term</th></tr>${saleRows}</table><p class="d" style="margin-top:6px">Total realised (all sales, including intraday): ${m2(total)}</p>`:'<p class="d">No sales yet.</p>'}</div>`}
