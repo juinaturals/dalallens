@@ -1,7 +1,7 @@
 {
- "at": "2026-12-30T17:16:05.054Z",
+ "at": "2026-12-31T17:18:04.785Z",
  "stocks": 2003,
- "segments": 2091,
+ "segments": 2092,
  "corporateActionCuts": 354,
  "jumpThresholdPct": 35,
  "costPct": 0.3,
@@ -12,16 +12,16 @@
   "t1_base": {
    "label": "T1 baseline: RSI(2) < 10, uptrend, original exits",
    "allPeriod": {
-    "trades": 90956,
+    "trades": 91031,
     "winRate": 0.566,
-    "winLo": 0.562,
+    "winLo": 0.563,
     "winHi": 0.569,
     "expectancyNetPct": 0.1,
     "medianNetPct": 0.67,
     "avgGrossPct": 0.4,
     "profitFactor": 1.05,
     "avgHoldDays": 3.9,
-    "pValue": 0.000001,
+    "pValue": 0,
     "years": [
      {
       "year": 2017,
@@ -79,19 +79,19 @@
      },
      {
       "year": 2026,
-      "trades": 8243,
-      "winRate": 0.569,
-      "avgNetPct": -0.07
+      "trades": 8318,
+      "winRate": 0.572,
+      "avgNetPct": -0.04
      }
     ]
    },
    "inSample": {
-    "trades": 62395,
+    "trades": 62433,
     "winRate": 0.572,
     "winLo": 0.568,
     "winHi": 0.575,
     "expectancyNetPct": 0.17,
-    "medianNetPct": 0.72,
+    "medianNetPct": 0.73,
     "avgGrossPct": 0.47,
     "profitFactor": 1.08,
     "avgHoldDays": 3.8,
@@ -135,41 +135,41 @@
      },
      {
       "year": 2023,
-      "trades": 11349,
-      "winRate": 0.639,
-      "avgNetPct": 0.92
+      "trades": 11368,
+      "winRate": 0.64,
+      "avgNetPct": 0.93
      },
      {
       "year": 2024,
-      "trades": 3828,
-      "winRate": 0.572,
-      "avgNetPct": 0.33
+      "trades": 3839,
+      "winRate": 0.573,
+      "avgNetPct": 0.34
      },
      {
       "year": 2025,
-      "trades": 1349,
+      "trades": 1355,
       "winRate": 0.554,
-      "avgNetPct": -0.39
+      "avgNetPct": -0.38
      },
      {
       "year": 2026,
-      "trades": 160,
+      "trades": 162,
       "winRate": 0.506,
-      "avgNetPct": -1.37
+      "avgNetPct": -1.44
      }
     ]
    },
    "outOfSample": {
-    "trades": 28561,
-    "winRate": 0.553,
-    "winLo": 0.547,
+    "trades": 28598,
+    "winRate": 0.554,
+    "winLo": 0.548,
     "winHi": 0.559,
     "expectancyNetPct": -0.04,
     "medianNetPct": 0.56,
     "avgGrossPct": 0.26,
     "profitFactor": 0.98,
     "avgHoldDays": 3.9,
-    "pValue": 0.195985,
+    "pValue": 0.263113,
     "years": [
      {
       "year": 2018,
@@ -203,27 +203,27 @@
      },
      {
       "year": 2023,
-      "trades": 572,
-      "winRate": 0.427,
-      "avgNetPct": 0.5
+      "trades": 553,
+      "winRate": 0.412,
+      "avgNetPct": 0.41
      },
      {
       "year": 2024,
-      "trades": 12262,
+      "trades": 12251,
       "winRate": 0.572,
-      "avgNetPct": 0.12
+      "avgNetPct": 0.11
      },
      {
       "year": 2025,
-      "trades": 6777,
+      "trades": 6771,
       "winRate": 0.555,
       "avgNetPct": -0.32
      },
      {
       "year": 2026,
-      "trades": 8083,
-      "winRate": 0.57,
-      "avgNetPct": -0.04
+      "trades": 8156,
+      "winRate": 0.573,
+      "avgNetPct": -0.01
      }
     ]
    },
@@ -356,10 +356,10 @@
     ]
    },
    "inSample": {
-    "trades": 2168,
+    "trades": 2169,
     "winRate": 0.627,
     "winLo": 0.607,
-    "winHi": 0.647,
+    "winHi": 0.648,
     "expectancyNetPct": 0.28,
     "medianNetPct": 0.85,
     "avgGrossPct": 0.58,
@@ -405,8 +405,8 @@
      },
      {
       "year": 2023,
-      "trades": 364,
-      "winRate": 0.64,
+      "trades": 365,
+      "winRate": 0.641,
       "avgNetPct": 0.45
      },
      {
@@ -424,12 +424,12 @@
     ]
    },
    "outOfSample": {
-    "trades": 957,
+    "trades": 956,
     "winRate": 0.63,
     "winLo": 0.599,
     "winHi": 0.66,
     "expectancyNetPct": 0.47,
-    "medianNetPct": 0.88,
+    "medianNetPct": 0.89,
     "avgGrossPct": 0.77,
     "profitFactor": 1.37,
     "avgHoldDays": 3.8,
@@ -461,9 +461,9 @@
      },
      {
       "year": 2023,
-      "trades": 7,
-      "winRate": 0.857,
-      "avgNetPct": 1.23
+      "trades": 6,
+      "winRate": 0.833,
+      "avgNetPct": 1.43
      },
      {
       "year": 2024,
@@ -540,15 +540,15 @@
   "t2_base": {
    "label": "T2 baseline: 50-day breakout, 20-day low exit",
    "allPeriod": {
-    "trades": 23943,
+    "trades": 23946,
     "winRate": 0.38,
     "winLo": 0.374,
     "winHi": 0.386,
-    "expectancyNetPct": 6.23,
+    "expectancyNetPct": 6.24,
     "medianNetPct": -4.98,
-    "avgGrossPct": 6.53,
-    "profitFactor": 1.84,
-    "avgHoldDays": 50.8,
+    "avgGrossPct": 6.54,
+    "profitFactor": 1.85,
+    "avgHoldDays": 50.9,
     "pValue": 0,
     "years": [
      {
@@ -603,26 +603,26 @@
       "year": 2025,
       "trades": 2612,
       "winRate": 0.319,
-      "avgNetPct": -1.43
+      "avgNetPct": -1.42
      },
      {
       "year": 2026,
-      "trades": 2865,
-      "winRate": 0.321,
-      "avgNetPct": -0.95
+      "trades": 2868,
+      "winRate": 0.323,
+      "avgNetPct": -0.86
      }
     ]
    },
    "inSample": {
-    "trades": 16497,
+    "trades": 16504,
     "winRate": 0.401,
     "winLo": 0.394,
-    "winHi": 0.409,
-    "expectancyNetPct": 9.12,
+    "winHi": 0.408,
+    "expectancyNetPct": 9.14,
     "medianNetPct": -4.35,
-    "avgGrossPct": 9.42,
-    "profitFactor": 2.25,
-    "avgHoldDays": 54,
+    "avgGrossPct": 9.44,
+    "profitFactor": 2.26,
+    "avgHoldDays": 54.1,
     "pValue": 0,
     "years": [
      {
@@ -663,41 +663,41 @@
      },
      {
       "year": 2023,
-      "trades": 3046,
+      "trades": 3050,
       "winRate": 0.546,
-      "avgNetPct": 15.98
+      "avgNetPct": 15.94
      },
      {
       "year": 2024,
-      "trades": 815,
-      "winRate": 0.323,
-      "avgNetPct": 1.89
+      "trades": 816,
+      "winRate": 0.322,
+      "avgNetPct": 1.87
      },
      {
       "year": 2025,
-      "trades": 442,
-      "winRate": 0.281,
-      "avgNetPct": -2.98
+      "trades": 444,
+      "winRate": 0.284,
+      "avgNetPct": -2.22
      },
      {
       "year": 2026,
       "trades": 85,
       "winRate": 0.388,
-      "avgNetPct": 4.74
+      "avgNetPct": 4.78
      }
     ]
    },
    "outOfSample": {
-    "trades": 7446,
-    "winRate": 0.333,
-    "winLo": 0.322,
-    "winHi": 0.343,
+    "trades": 7442,
+    "winRate": 0.334,
+    "winLo": 0.323,
+    "winHi": 0.344,
     "expectancyNetPct": -0.2,
-    "medianNetPct": -6.08,
+    "medianNetPct": -6.07,
     "avgGrossPct": 0.1,
     "profitFactor": 0.97,
     "avgHoldDays": 43.8,
-    "pValue": 0.520602,
+    "pValue": 0.516679,
     "years": [
      {
       "year": 2018,
@@ -731,27 +731,27 @@
      },
      {
       "year": 2023,
-      "trades": 113,
-      "winRate": 0.442,
-      "avgNetPct": 10
+      "trades": 109,
+      "winRate": 0.459,
+      "avgNetPct": 10.75
      },
      {
       "year": 2024,
-      "trades": 2286,
+      "trades": 2285,
       "winRate": 0.346,
-      "avgNetPct": 0.88
+      "avgNetPct": 0.89
      },
      {
       "year": 2025,
-      "trades": 2170,
-      "winRate": 0.327,
-      "avgNetPct": -1.11
+      "trades": 2168,
+      "winRate": 0.326,
+      "avgNetPct": -1.26
      },
      {
       "year": 2026,
-      "trades": 2780,
-      "winRate": 0.319,
-      "avgNetPct": -1.13
+      "trades": 2783,
+      "winRate": 0.321,
+      "avgNetPct": -1.03
      }
     ]
    },
@@ -814,11 +814,11 @@
     "winRate": 0.39,
     "winLo": 0.378,
     "winHi": 0.402,
-    "expectancyNetPct": 3.79,
-    "medianNetPct": -3.8,
-    "avgGrossPct": 4.09,
+    "expectancyNetPct": 3.81,
+    "medianNetPct": -3.78,
+    "avgGrossPct": 4.11,
     "profitFactor": 1.65,
-    "avgHoldDays": 49.1,
+    "avgHoldDays": 49.2,
     "pValue": 0,
     "years": [
      {
@@ -873,26 +873,26 @@
       "year": 2025,
       "trades": 967,
       "winRate": 0.319,
-      "avgNetPct": -1.11
+      "avgNetPct": -1.1
      },
      {
       "year": 2026,
       "trades": 422,
-      "winRate": 0.344,
-      "avgNetPct": -1.45
+      "winRate": 0.353,
+      "avgNetPct": -1.17
      }
     ]
    },
    "inSample": {
-    "trades": 4222,
+    "trades": 4225,
     "winRate": 0.41,
     "winLo": 0.395,
     "winHi": 0.425,
-    "expectancyNetPct": 5.79,
-    "medianNetPct": -3.2,
-    "avgGrossPct": 6.09,
+    "expectancyNetPct": 5.78,
+    "medianNetPct": -3.23,
+    "avgGrossPct": 6.08,
     "profitFactor": 2.03,
-    "avgHoldDays": 53,
+    "avgHoldDays": 52.9,
     "pValue": 0,
     "years": [
      {
@@ -933,21 +933,21 @@
      },
      {
       "year": 2023,
-      "trades": 1077,
-      "winRate": 0.587,
-      "avgNetPct": 15.95
+      "trades": 1078,
+      "winRate": 0.586,
+      "avgNetPct": 15.92
      },
      {
       "year": 2024,
-      "trades": 286,
-      "winRate": 0.336,
-      "avgNetPct": 1.18
+      "trades": 287,
+      "winRate": 0.334,
+      "avgNetPct": 1.11
      },
      {
       "year": 2025,
-      "trades": 140,
-      "winRate": 0.243,
-      "avgNetPct": -3.08
+      "trades": 141,
+      "winRate": 0.241,
+      "avgNetPct": -3.11
      },
      {
       "year": 2026,
@@ -958,16 +958,16 @@
     ]
    },
    "outOfSample": {
-    "trades": 2266,
-    "winRate": 0.352,
-    "winLo": 0.332,
-    "winHi": 0.372,
-    "expectancyNetPct": 0.07,
-    "medianNetPct": -4.77,
-    "avgGrossPct": 0.37,
-    "profitFactor": 1.01,
-    "avgHoldDays": 42,
-    "pValue": 0.866119,
+    "trades": 2263,
+    "winRate": 0.354,
+    "winLo": 0.335,
+    "winHi": 0.374,
+    "expectancyNetPct": 0.15,
+    "medianNetPct": -4.69,
+    "avgGrossPct": 0.45,
+    "profitFactor": 1.02,
+    "avgHoldDays": 42.1,
+    "pValue": 0.733722,
     "years": [
      {
       "year": 2018,
@@ -1001,27 +1001,27 @@
      },
      {
       "year": 2023,
-      "trades": 31,
-      "winRate": 0.516,
-      "avgNetPct": 9.76
+      "trades": 30,
+      "winRate": 0.533,
+      "avgNetPct": 10.41
      },
      {
       "year": 2024,
-      "trades": 976,
+      "trades": 975,
       "winRate": 0.369,
-      "avgNetPct": 1.19
+      "avgNetPct": 1.21
      },
      {
       "year": 2025,
-      "trades": 827,
-      "winRate": 0.331,
-      "avgNetPct": -0.78
+      "trades": 826,
+      "winRate": 0.332,
+      "avgNetPct": -0.76
      },
      {
       "year": 2026,
       "trades": 409,
-      "winRate": 0.345,
-      "avgNetPct": -1.55
+      "winRate": 0.355,
+      "avgNetPct": -1.26
      }
     ]
    },

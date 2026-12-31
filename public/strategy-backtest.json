@@ -1,11 +1,11 @@
 {
- "at": "2026-12-30T17:11:15.699Z",
+ "at": "2026-12-31T17:13:13.734Z",
  "stocks": 2107,
  "skipped": 68,
  "costPct": 0.3,
  "outOfSampleFrom": 0.7,
  "rulesTested": 6,
- "dataAsOf": "2026-12-30",
+ "dataAsOf": "2026-12-31",
  "method": "Stocks are ranked with the in-sample period only (shrunk win rate), then judged on the out-of-sample period. selectionCheck shows whether the picked stocks did better out of sample than all stocks. If the gap is near zero, the ranking carries no information.",
  "significanceNote": "Pooled significance uses trades from many stocks that share market moves, so p-values are optimistic. Treat a grade as a filter, not proof.",
  "rules": [
@@ -15,26 +15,26 @@
    "benchmark": true,
    "inSample": {
     "n": 2107,
-    "wins": 1441,
-    "winRate": 0.684,
-    "winLo": 0.664,
-    "winHi": 0.703,
-    "avgPct": 339.95,
-    "medianPct": 79.41,
-    "profitFactor": 22.3,
-    "avgDays": 2042.5,
+    "wins": 1445,
+    "winRate": 0.686,
+    "winLo": 0.666,
+    "winHi": 0.705,
+    "avgPct": 342.5,
+    "medianPct": 80.47,
+    "profitFactor": 22.55,
+    "avgDays": 2043.5,
     "p": 0
    },
    "outOfSample": {
     "n": 2107,
-    "wins": 855,
-    "winRate": 0.406,
-    "winLo": 0.385,
-    "winHi": 0.427,
-    "avgPct": 19.65,
-    "medianPct": -12.46,
-    "profitFactor": 1.88,
-    "avgDays": 612.8,
+    "wins": 861,
+    "winRate": 0.409,
+    "winLo": 0.388,
+    "winHi": 0.43,
+    "avgPct": 19.77,
+    "medianPct": -12.21,
+    "profitFactor": 1.89,
+    "avgDays": 613.1,
     "p": 0.000002
    },
    "grade": "Benchmark",
@@ -48,40 +48,40 @@
    "name": "50/200 day trend",
    "benchmark": false,
    "inSample": {
-    "n": 7286,
-    "wins": 2364,
+    "n": 7291,
+    "wins": 2365,
     "winRate": 0.324,
     "winLo": 0.314,
     "winHi": 0.335,
-    "avgPct": 39.01,
+    "avgPct": 38.98,
     "medianPct": -8.72,
-    "profitFactor": 5.63,
+    "profitFactor": 5.62,
     "avgDays": 137.1,
     "p": 0
    },
    "outOfSample": {
-    "n": 3571,
-    "wins": 689,
-    "winRate": 0.193,
-    "winLo": 0.18,
-    "winHi": 0.206,
-    "avgPct": -1.2,
+    "n": 3569,
+    "wins": 702,
+    "winRate": 0.197,
+    "winLo": 0.184,
+    "winHi": 0.21,
+    "avgPct": -1.04,
     "medianPct": -9.78,
-    "profitFactor": 0.87,
-    "avgDays": 69.4,
-    "p": 0.044476
+    "profitFactor": 0.89,
+    "avgDays": 69.5,
+    "p": 0.084253
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -20.85,
+   "vsBuyAndHoldOOS": -20.81,
    "stocksWithTrades": 2058,
    "selectionCheck": {
     "pickedStocks": 23,
     "allStocks": 1855,
-    "pickedOOSAvgPct": -3.17,
-    "allOOSAvgPct": 1.14,
-    "gapPct": -4.31,
+    "pickedOOSAvgPct": -3.58,
+    "allOOSAvgPct": 1.35,
+    "gapPct": -4.93,
     "pickedPositiveShare": 0.26,
-    "allPositiveShare": 0.24
+    "allPositiveShare": 0.25
    },
    "pickedByInSample": [
     {
@@ -142,7 +142,7 @@
      "oosN": 2,
      "oosWinRate": 0.5,
      "oosWinLo": 0.095,
-     "oosAvgPct": 9.38
+     "oosAvgPct": 9.2
     },
     {
      "sym": "WEIZMANIND",
@@ -286,7 +286,7 @@
      "oosN": 5,
      "oosWinRate": 0.2,
      "oosWinLo": 0.036,
-     "oosAvgPct": -10.57
+     "oosAvgPct": -10.53
     },
     {
      "sym": "GESHIP",
@@ -298,7 +298,7 @@
      "oosN": 1,
      "oosWinRate": 1,
      "oosWinLo": 0.207,
-     "oosAvgPct": 71.12
+     "oosAvgPct": 70.42
     },
     {
      "sym": "GULFPETRO",
@@ -310,7 +310,7 @@
      "oosN": 1,
      "oosWinRate": 1,
      "oosWinLo": 0.207,
-     "oosAvgPct": 43.15
+     "oosAvgPct": 34.3
     },
     {
      "sym": "HCC",
@@ -382,7 +382,7 @@
      "oosN": 3,
      "oosWinRate": 0.667,
      "oosWinLo": 0.208,
-     "oosAvgPct": 13.06
+     "oosAvgPct": 13.28
     }
    ]
   },
@@ -391,8 +391,8 @@
    "name": "Pullback in an uptrend (RSI 2)",
    "benchmark": false,
    "inSample": {
-    "n": 66786,
-    "wins": 37731,
+    "n": 66827,
+    "wins": 37763,
     "winRate": 0.565,
     "winLo": 0.561,
     "winHi": 0.569,
@@ -403,28 +403,28 @@
     "p": 0
    },
    "outOfSample": {
-    "n": 29572,
-    "wins": 16701,
+    "n": 29610,
+    "wins": 16741,
     "winRate": 0.565,
-    "winLo": 0.559,
-    "winHi": 0.57,
+    "winLo": 0.56,
+    "winHi": 0.571,
     "avgPct": -0.06,
     "medianPct": 0.65,
     "profitFactor": 0.97,
     "avgDays": 4,
-    "p": 0.073767
+    "p": 0.10344
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -19.71,
+   "vsBuyAndHoldOOS": -19.83,
    "stocksWithTrades": 2080,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 1986,
-    "pickedOOSAvgPct": 0.02,
-    "allOOSAvgPct": -0.34,
-    "gapPct": 0.36,
-    "pickedPositiveShare": 0.6,
-    "allPositiveShare": 0.47
+    "pickedOOSAvgPct": 0.04,
+    "allOOSAvgPct": -0.35,
+    "gapPct": 0.39,
+    "pickedPositiveShare": 0.64,
+    "allPositiveShare": 0.48
    },
    "pickedByInSample": [
     {
@@ -485,7 +485,7 @@
      "oosN": 16,
      "oosWinRate": 0.438,
      "oosWinLo": 0.231,
-     "oosAvgPct": 0
+     "oosAvgPct": 0.24
     },
     {
      "sym": "SONATSOFTW",
@@ -521,7 +521,7 @@
      "oosN": 14,
      "oosWinRate": 0.643,
      "oosWinLo": 0.388,
-     "oosAvgPct": 0.18
+     "oosAvgPct": 0.23
     },
     {
      "sym": "EUROBOND",
@@ -567,9 +567,9 @@
      "isAvgPct": 1.1,
      "shrunkWinRate": 0.715,
      "oosN": 23,
-     "oosWinRate": 0.652,
-     "oosWinLo": 0.449,
-     "oosAvgPct": -0.73
+     "oosWinRate": 0.696,
+     "oosWinLo": 0.491,
+     "oosAvgPct": -0.68
     },
     {
      "sym": "SIYSIL",
@@ -590,10 +590,10 @@
      "isWinLo": 0.642,
      "isAvgPct": 2.01,
      "shrunkWinRate": 0.714,
-     "oosN": 22,
-     "oosWinRate": 0.727,
-     "oosWinLo": 0.518,
-     "oosAvgPct": 1.5
+     "oosN": 23,
+     "oosWinRate": 0.739,
+     "oosWinLo": 0.535,
+     "oosAvgPct": 1.64
     },
     {
      "sym": "CDSL",
@@ -605,7 +605,7 @@
      "oosN": 27,
      "oosWinRate": 0.63,
      "oosWinLo": 0.442,
-     "oosAvgPct": 0.29
+     "oosAvgPct": 0.39
     },
     {
      "sym": "ATUL",
@@ -638,10 +638,10 @@
      "isWinLo": 0.631,
      "isAvgPct": 0.83,
      "shrunkWinRate": 0.707,
-     "oosN": 31,
-     "oosWinRate": 0.613,
-     "oosWinLo": 0.438,
-     "oosAvgPct": 0.28
+     "oosN": 32,
+     "oosWinRate": 0.625,
+     "oosWinLo": 0.453,
+     "oosAvgPct": 0.33
     },
     {
      "sym": "DCMNVL",
@@ -734,8 +734,8 @@
    "name": "Oversold bounce (RSI 14)",
    "benchmark": false,
    "inSample": {
-    "n": 30027,
-    "wins": 13863,
+    "n": 30034,
+    "wins": 13865,
     "winRate": 0.462,
     "winLo": 0.456,
     "winHi": 0.467,
@@ -746,28 +746,28 @@
     "p": 0
    },
    "outOfSample": {
-    "n": 15244,
-    "wins": 7095,
-    "winRate": 0.465,
-    "winLo": 0.458,
-    "winHi": 0.473,
-    "avgPct": 1.75,
+    "n": 15362,
+    "wins": 7206,
+    "winRate": 0.469,
+    "winLo": 0.461,
+    "winHi": 0.477,
+    "avgPct": 1.76,
     "medianPct": -0.3,
     "profitFactor": 1.42,
-    "avgDays": 12.9,
-    "p": 0.002146
+    "avgDays": 12.8,
+    "p": 0.001844
    },
    "grade": "Works in both periods, significant after correction",
-   "vsBuyAndHoldOOS": -17.9,
+   "vsBuyAndHoldOOS": -18.01,
    "stocksWithTrades": 2100,
    "selectionCheck": {
     "pickedStocks": 25,
-    "allStocks": 2048,
-    "pickedOOSAvgPct": 2.85,
-    "allOOSAvgPct": 2.12,
-    "gapPct": 0.73,
-    "pickedPositiveShare": 0.76,
-    "allPositiveShare": 0.62
+    "allStocks": 2051,
+    "pickedOOSAvgPct": 2.58,
+    "allOOSAvgPct": 2.14,
+    "gapPct": 0.44,
+    "pickedPositiveShare": 0.72,
+    "allPositiveShare": 0.63
    },
    "pickedByInSample": [
     {
@@ -840,7 +840,7 @@
      "oosN": 6,
      "oosWinRate": 0.667,
      "oosWinLo": 0.3,
-     "oosAvgPct": 7.26
+     "oosAvgPct": 7.25
     },
     {
      "sym": "IRB",
@@ -849,10 +849,10 @@
      "isWinLo": 0.548,
      "isAvgPct": 7.78,
      "shrunkWinRate": 0.612,
-     "oosN": 10,
-     "oosWinRate": 0.7,
-     "oosWinLo": 0.397,
-     "oosAvgPct": 4.94
+     "oosN": 11,
+     "oosWinRate": 0.727,
+     "oosWinLo": 0.434,
+     "oosAvgPct": 4.55
     },
     {
      "sym": "BANARBEADS",
@@ -888,7 +888,7 @@
      "oosN": 7,
      "oosWinRate": 0,
      "oosWinLo": 0,
-     "oosAvgPct": -6.59
+     "oosAvgPct": -6.53
     },
     {
      "sym": "CONSOFINVT",
@@ -900,7 +900,7 @@
      "oosN": 8,
      "oosWinRate": 0.875,
      "oosWinLo": 0.529,
-     "oosAvgPct": 6.65
+     "oosAvgPct": 6.69
     },
     {
      "sym": "SUPERHOUSE",
@@ -984,7 +984,7 @@
      "oosN": 12,
      "oosWinRate": 0.583,
      "oosWinLo": 0.32,
-     "oosAvgPct": 2.98
+     "oosAvgPct": 2.91
     },
     {
      "sym": "THYROCARE",
@@ -1032,7 +1032,7 @@
      "oosN": 8,
      "oosWinRate": 0.375,
      "oosWinLo": 0.137,
-     "oosAvgPct": 4.09
+     "oosAvgPct": 3.81
     },
     {
      "sym": "PENIND",
@@ -1065,10 +1065,10 @@
      "isWinLo": 0.523,
      "isAvgPct": 14.79,
      "shrunkWinRate": 0.588,
-     "oosN": 5,
-     "oosWinRate": 0.6,
-     "oosWinLo": 0.231,
-     "oosAvgPct": 4.12
+     "oosN": 6,
+     "oosWinRate": 0.5,
+     "oosWinLo": 0.188,
+     "oosAvgPct": -1.97
     }
    ]
   },
@@ -1077,38 +1077,38 @@
    "name": "20 day breakout",
    "benchmark": false,
    "inSample": {
-    "n": 36758,
-    "wins": 12759,
+    "n": 36774,
+    "wins": 12764,
     "winRate": 0.347,
     "winLo": 0.342,
     "winHi": 0.352,
     "avgPct": 4.03,
     "medianPct": -4.73,
     "profitFactor": 1.73,
-    "avgDays": 23.6,
+    "avgDays": 23.5,
     "p": 0
    },
    "outOfSample": {
-    "n": 17624,
-    "wins": 4977,
-    "winRate": 0.282,
+    "n": 17613,
+    "wins": 4980,
+    "winRate": 0.283,
     "winLo": 0.276,
     "winHi": 0.289,
-    "avgPct": -0.69,
+    "avgPct": -0.68,
     "medianPct": -5.7,
     "profitFactor": 0.88,
     "avgDays": 19.6,
-    "p": 0.006194
+    "p": 0.007101
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -20.34,
+   "vsBuyAndHoldOOS": -20.45,
    "stocksWithTrades": 2107,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 2094,
-    "pickedOOSAvgPct": 10.31,
-    "allOOSAvgPct": 0.27,
-    "gapPct": 10.04,
+    "pickedOOSAvgPct": 10.35,
+    "allOOSAvgPct": 0.3,
+    "gapPct": 10.06,
     "pickedPositiveShare": 0.36,
     "allPositiveShare": 0.34
    },
@@ -1171,7 +1171,7 @@
      "oosN": 8,
      "oosWinRate": 0.375,
      "oosWinLo": 0.137,
-     "oosAvgPct": 1.72
+     "oosAvgPct": 1.66
     },
     {
      "sym": "SOLARINDS",
@@ -1243,7 +1243,7 @@
      "oosN": 11,
      "oosWinRate": 0.364,
      "oosWinLo": 0.152,
-     "oosAvgPct": -1.18
+     "oosAvgPct": -1.11
     },
     {
      "sym": "TOUCHWOOD",
@@ -1267,7 +1267,7 @@
      "oosN": 12,
      "oosWinRate": 0.333,
      "oosWinLo": 0.138,
-     "oosAvgPct": 6.75
+     "oosAvgPct": 6.79
     },
     {
      "sym": "HONAUT",
@@ -1315,7 +1315,7 @@
      "oosN": 13,
      "oosWinRate": 0.462,
      "oosWinLo": 0.232,
-     "oosAvgPct": -1.73
+     "oosAvgPct": -1.7
     },
     {
      "sym": "DLF",
@@ -1327,7 +1327,7 @@
      "oosN": 10,
      "oosWinRate": 0.4,
      "oosWinLo": 0.168,
-     "oosAvgPct": 0.11
+     "oosAvgPct": 0.13
     },
     {
      "sym": "TIPSMUSIC",
@@ -1363,7 +1363,7 @@
      "oosN": 3,
      "oosWinRate": 0.667,
      "oosWinLo": 0.208,
-     "oosAvgPct": 69.82
+     "oosAvgPct": 70.79
     },
     {
      "sym": "HUDCO",
@@ -1385,9 +1385,9 @@
      "isAvgPct": 8.42,
      "shrunkWinRate": 0.473,
      "oosN": 13,
-     "oosWinRate": 0.385,
-     "oosWinLo": 0.177,
-     "oosAvgPct": -1.53
+     "oosWinRate": 0.308,
+     "oosWinLo": 0.127,
+     "oosAvgPct": -1.63
     },
     {
      "sym": "NESCO",
@@ -1420,40 +1420,40 @@
    "name": "Lower Bollinger band reversion",
    "benchmark": false,
    "inSample": {
-    "n": 50364,
-    "wins": 28769,
+    "n": 50378,
+    "wins": 28779,
     "winRate": 0.571,
     "winLo": 0.567,
     "winHi": 0.576,
     "avgPct": -0.03,
-    "medianPct": 1.84,
+    "medianPct": 1.85,
     "profitFactor": 0.99,
     "avgDays": 10,
-    "p": 0.560643
+    "p": 0.567958
    },
    "outOfSample": {
-    "n": 28203,
-    "wins": 16542,
-    "winRate": 0.587,
-    "winLo": 0.581,
-    "winHi": 0.592,
-    "avgPct": 0.41,
-    "medianPct": 2.05,
-    "profitFactor": 1.11,
+    "n": 28393,
+    "wins": 16721,
+    "winRate": 0.589,
+    "winLo": 0.583,
+    "winHi": 0.595,
+    "avgPct": 0.43,
+    "medianPct": 2.03,
+    "profitFactor": 1.12,
     "avgDays": 10.1,
     "p": 0
    },
    "grade": "Works recently, not in the older data",
-   "vsBuyAndHoldOOS": -19.24,
+   "vsBuyAndHoldOOS": -19.34,
    "stocksWithTrades": 2107,
    "selectionCheck": {
     "pickedStocks": 25,
     "allStocks": 2105,
-    "pickedOOSAvgPct": 0.42,
-    "allOOSAvgPct": 0.43,
-    "gapPct": -0.01,
+    "pickedOOSAvgPct": 0.47,
+    "allOOSAvgPct": 0.46,
+    "gapPct": 0.01,
     "pickedPositiveShare": 0.6,
-    "allPositiveShare": 0.56
+    "allPositiveShare": 0.57
    },
    "pickedByInSample": [
     {
@@ -1466,7 +1466,7 @@
      "oosN": 14,
      "oosWinRate": 0.357,
      "oosWinLo": 0.163,
-     "oosAvgPct": -2.25
+     "oosAvgPct": -2.07
     },
     {
      "sym": "PIDILITIND",
@@ -1490,7 +1490,7 @@
      "oosN": 11,
      "oosWinRate": 0.364,
      "oosWinLo": 0.152,
-     "oosAvgPct": -1.06
+     "oosAvgPct": -0.84
     },
     {
      "sym": "PHOENIXLTD",
@@ -1526,7 +1526,7 @@
      "oosN": 9,
      "oosWinRate": 0.444,
      "oosWinLo": 0.189,
-     "oosAvgPct": -3.01
+     "oosAvgPct": -2.91
     },
     {
      "sym": "MADRASFERT",
@@ -1538,7 +1538,7 @@
      "oosN": 24,
      "oosWinRate": 0.542,
      "oosWinLo": 0.351,
-     "oosAvgPct": -0.64
+     "oosAvgPct": -0.54
     },
     {
      "sym": "INDHOTEL",
@@ -1584,9 +1584,9 @@
      "isAvgPct": 2.27,
      "shrunkWinRate": 0.711,
      "oosN": 23,
-     "oosWinRate": 0.348,
-     "oosWinLo": 0.188,
-     "oosAvgPct": -1.76
+     "oosWinRate": 0.391,
+     "oosWinLo": 0.222,
+     "oosAvgPct": -1.61
     },
     {
      "sym": "RKEC",
@@ -1620,9 +1620,9 @@
      "isAvgPct": 5.69,
      "shrunkWinRate": 0.71,
      "oosN": 9,
-     "oosWinRate": 0.444,
-     "oosWinLo": 0.189,
-     "oosAvgPct": -1.84
+     "oosWinRate": 0.556,
+     "oosWinLo": 0.267,
+     "oosAvgPct": -1.69
     },
     {
      "sym": "CCL",
@@ -1631,10 +1631,10 @@
      "isWinLo": 0.622,
      "isAvgPct": 1.4,
      "shrunkWinRate": 0.706,
-     "oosN": 12,
-     "oosWinRate": 0.583,
-     "oosWinLo": 0.32,
-     "oosAvgPct": 0.45
+     "oosN": 13,
+     "oosWinRate": 0.615,
+     "oosWinLo": 0.355,
+     "oosAvgPct": 0.43
     },
     {
      "sym": "ATUL",
@@ -1658,7 +1658,7 @@
      "oosN": 12,
      "oosWinRate": 0.833,
      "oosWinLo": 0.552,
-     "oosAvgPct": 6.13
+     "oosAvgPct": 6.56
     },
     {
      "sym": "DEEPAKNTR",
@@ -1716,9 +1716,9 @@
      "isAvgPct": 5.85,
      "shrunkWinRate": 0.704,
      "oosN": 9,
-     "oosWinRate": 0.778,
-     "oosWinLo": 0.453,
-     "oosAvgPct": 0.97
+     "oosWinRate": 0.667,
+     "oosWinLo": 0.354,
+     "oosAvgPct": 0.67
     },
     {
      "sym": "MCX",
@@ -1728,9 +1728,9 @@
      "isAvgPct": 3.46,
      "shrunkWinRate": 0.702,
      "oosN": 14,
-     "oosWinRate": 0.786,
-     "oosWinLo": 0.524,
-     "oosAvgPct": 3.25
+     "oosWinRate": 0.857,
+     "oosWinLo": 0.601,
+     "oosAvgPct": 3.44
     },
     {
      "sym": "SIEMENS",
@@ -1763,8 +1763,8 @@
    "name": "MACD histogram turns up",
    "benchmark": false,
    "inSample": {
-    "n": 52121,
-    "wins": 18481,
+    "n": 52142,
+    "wins": 18485,
     "winRate": 0.355,
     "winLo": 0.35,
     "winHi": 0.359,
@@ -1772,13 +1772,13 @@
     "medianPct": -2.15,
     "profitFactor": 1.79,
     "avgDays": 10.9,
-    "p": 0.000125
+    "p": 0.000126
    },
    "outOfSample": {
-    "n": 24206,
-    "wins": 6921,
+    "n": 24204,
+    "wins": 6927,
     "winRate": 0.286,
-    "winLo": 0.28,
+    "winLo": 0.281,
     "winHi": 0.292,
     "avgPct": -0.46,
     "medianPct": -2.87,
@@ -1787,16 +1787,16 @@
     "p": 0
    },
    "grade": "Did not work out of sample",
-   "vsBuyAndHoldOOS": -20.11,
+   "vsBuyAndHoldOOS": -20.23,
    "stocksWithTrades": 2084,
    "selectionCheck": {
     "pickedStocks": 25,
-    "allStocks": 1990,
+    "allStocks": 1987,
     "pickedOOSAvgPct": 0.1,
-    "allOOSAvgPct": -0.67,
-    "gapPct": 0.77,
+    "allOOSAvgPct": -0.65,
+    "gapPct": 0.76,
     "pickedPositiveShare": 0.44,
-    "allPositiveShare": 0.33
+    "allPositiveShare": 0.34
    },
    "pickedByInSample": [
     {
@@ -1941,7 +1941,7 @@
      "oosN": 16,
      "oosWinRate": 0.375,
      "oosWinLo": 0.185,
-     "oosAvgPct": -0.22
+     "oosAvgPct": -0.18
     },
     {
      "sym": "BSE",
