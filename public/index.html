@@ -1462,7 +1462,7 @@ window.dlTaxEngine={ledger,fyOf,heldOverYear,due,taxEstimate};
    and unrealised P&L on open holdings at the current price. Quantities are raw, so dividend income uses the share count you actually held. */
 function heldOnRaw(s,day){const cut=Date.parse(day+"T00:00:00Z");const ev=[];
  for(const t of ls("dl_trades")||[])if(t.s===s&&t.d<cut)ev.push({d:t.d,k:1,q:t.buy?t.q:-t.q});
- for(const a of actions(s)){const d=Date.parse(a.d+"T00:00:00Z");if(d<cut)ev.push({d,k:0,a})}
+ for(const a of window.dlActions(s)){const d=Date.parse(a.d+"T00:00:00Z");if(d<cut)ev.push({d,k:0,a})}
  ev.sort((x,y)=>x.d-y.d||x.k-y.k);let q=0;
  for(const e of ev){if(e.k===1)q+=e.q;else if(e.a.b)q+=Math.floor(q*(e.a.r-1)+1e-6);else q*=e.a.r}
  return Math.max(0,q)}
@@ -1472,7 +1472,7 @@ function annualPL(){const T=validTrades(ls("dl_trades")||[]),L=ledger(T),R={},mi
  const syms=[...new Set(T.map(t=>t.s))];
  for(const s of syms)for(const [day,amt] of (window.DIVS?.[s]||[])){const q=heldOnRaw(s,day);if(q>0)add(fyOf(Date.parse(day+"T00:00:00Z")),"div",q*amt)}
  const H=dlBuild(T,ls("dl_tax")).hold;let unreal=0;
- const urow=H.map(h=>{const p=px(h.s);if(!p)missing.push(h.s);const v=p?h.q*p:0,c=h.q*h.a;if(p)unreal+=v-c;return{s:h.s,q:h.q,cost:c,val:v,pl:p?v-c:null}});
+ const urow=H.map(h=>{const p=window.dlPxOf(h.s);if(!p)missing.push(h.s);const v=p?h.q*p:0,c=h.q*h.a;if(p)unreal+=v-c;return{s:h.s,q:h.q,cost:c,val:v,pl:p?v-c:null}});
  return{R,unreal,urow,missing}}
 function annualCard(){const A=annualPL(),fys=Object.keys(A.R).sort().reverse();
  const m=x=>`<span class="${x>=0?"up":"dn"}">₹${f(x,0)}</span>`;
@@ -1542,6 +1542,7 @@ render();
 <script data-file="v30.js">
 // v30: bonus issues and splits. Trades before the ex-date are restated into today's shares, so quantity and average cost match your broker.
 (()=>{
+window.dlActions=s=>actions(s);
 const AUTO={},wait=new Set();
 const ratio=s=>{const m=String(s).match(/([\d.]+)\s*[:/]\s*([\d.]+)/);return m&&+m[2]>0?+m[1]/+m[2]:null};
 const manual=()=>ls("dl_actions")||{};
@@ -1755,6 +1756,7 @@ render();
 <script data-file="v36.js">
 // v36: trade-based analytics. Real XIRR from every cash flow, booked vs open profit, concentration, holdings export.
 (()=>{
+window.dlPxOf=s=>px(s);
 const px=s=>dlPx(s)||(deep(s)&&!deep(s).err?deep(s).price:get(s)?.price)||0,DAY=864e5,cash=v=>(v<0?"−":"")+"₹"+f(Math.abs(v),0),pc=v=>v==null?"–":f(v*100,1)+"%";
 const xirr=F=>{F=F.filter(x=>x.a);if(F.length<2||!F.some(x=>x.a<0)||!F.some(x=>x.a>0))return null;const t0=Math.min(...F.map(x=>x.t));if((Math.max(...F.map(x=>x.t))-t0)/DAY<30)return null;
  const n=r=>F.reduce((s,x)=>s+x.a/Math.pow(1+r,(x.t-t0)/DAY/365),0);let lo=-.95,hi=20;if(n(lo)*n(hi)>0)return null;for(let i=0;i<100;i++){const m=(lo+hi)/2;n(lo)*n(m)<=0?hi=m:lo=m}return(lo+hi)/2};
