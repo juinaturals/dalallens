@@ -503,11 +503,12 @@ async function history(sym) {
 
 // Splits and bonus issues from Yahoo's chart API (the same source as prices), so it does not depend on the fundamentals feed.
 async function splitsOf(sym) {
-  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(sym))}?range=max&interval=1mo&events=split`);
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(sym))}?range=max&interval=1mo&events=div,split`);
   if (!r.ok) throw new Error("yahoo " + r.status);
   const res = (await r.json())?.chart?.result?.[0] || {};
   const splits = Object.values(res.events?.splits || {}).sort((a, b) => a.date - b.date).map((e) => [new Date((e.date + 19800) * 1000).toISOString().slice(0, 10), e.splitRatio]);
-  return { splits };
+  const dividends = Object.values(res.events?.dividends || {}).sort((a, b) => a.date - b.date).map((e) => [new Date((e.date + 19800) * 1000).toISOString().slice(0, 10), e.amount]);
+  return { splits, dividends };
 }
 
 // ---------- Router ----------
@@ -1262,7 +1263,7 @@ export default {
       let sym = ""; try { sym = decodeURIComponent(p.slice(12)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
       if (limited("sp" + ip, 300)) return R({ error: "Too many requests" }, 429);
-      try { return R(await cached("sp:" + sym, 21600, () => splitsOf(sym)), 200, "public, max-age=3600"); }
+      try { return R(await cached("sp2:" + sym, 21600, () => splitsOf(sym)), 200, "public, max-age=3600"); }
       catch (e) { return R({ error: "Splits unavailable" }, 503); }
     }
     if (p.startsWith("/api/history/")) {
