@@ -501,6 +501,30 @@ async function history(sym) {
   return { monthly, quarterly, annual, dividends: list(ev.dividends, (e) => e.amount), splits: list(ev.splits, (e) => e.splitRatio) };
 }
 
+// Last 63 closes, rebased to 100 at the start of the window and aligned to the end (null before the window begins).
+function alignedSeries(c) {
+  const k = Math.min(63, c.length), base = c[c.length - k], out = Array(63).fill(null);
+  for (let i = 0; i < k; i++) out[63 - k + i] = +((c[c.length - k + i] / base) * 100).toFixed(2);
+  return out;
+}
+async function idxOf(sym) {
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=3mo&interval=1d`);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const c = ((await r.json())?.chart?.result?.[0]?.indicators?.quote?.[0]?.close || []).filter((x) => typeof x === "number" && x > 0);
+  if (c.length < 44) throw new Error("not enough history");
+  return alignedSeries(c);
+}
+// Sector momentum: percentage returns over 5, 10, 15, 21 and 42 trading days (about 1, 2, 3 weeks and 1, 2 months).
+async function returnsOf(sym) {
+  const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(sym))}?range=3mo&interval=1d`);
+  if (!r.ok) throw new Error("yahoo " + r.status);
+  const closes = ((await r.json())?.chart?.result?.[0]?.indicators?.quote?.[0]?.close || []).filter((x) => typeof x === "number" && x > 0);
+  const n = closes.length;
+  if (n < 44) throw new Error("not enough history");
+  const last = closes[n - 1], back = (k) => +((last / closes[n - 1 - k] - 1) * 100).toFixed(2);
+  return { w1: back(5), w2: back(10), w3: back(15), m1: back(21), m2: back(42), series: alignedSeries(closes) };
+}
+
 // Splits and bonus issues from Yahoo's chart API (the same source as prices), so it does not depend on the fundamentals feed.
 async function splitsOf(sym) {
   const r = await yf(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(tk(sym))}?range=max&interval=1mo&events=div,split`);
@@ -1259,6 +1283,22 @@ export default {
       catch (e) { return R({ error: "Index history unavailable" }, 503); }
     }
 
+    if (p === "/api/idx-series") {
+      const list = (new URL(rq.url).searchParams.get("symbols") || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => /^\^[A-Z&]{2,20}$/.test(x)).slice(0, 12);
+      if (!list.length) return R({ error: "No indices" }, 400);
+      if (limited("ix" + ip, 200)) return R({ error: "Too many requests" }, 429);
+      const out = {};
+      await Promise.all(list.map(async (sym) => { try { out[sym] = await cached("ix:" + sym, 3600, () => idxOf(sym)); } catch (e) { out[sym] = null; } }));
+      return R({ series: out }, 200, "public, max-age=900");
+    }
+    if (p === "/api/returns") {
+      const list = (new URL(rq.url).searchParams.get("symbols") || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => SYM.test(x)).slice(0, 40);
+      if (!list.length) return R({ error: "No symbols" }, 400);
+      if (limited("rt" + ip, 200)) return R({ error: "Too many requests" }, 429);
+      const out = {};
+      await Promise.all(list.map(async (sym) => { try { out[sym] = await cached("rt2:" + sym, 3600, () => returnsOf(sym)); } catch (e) { out[sym] = null; } }));
+      return R({ returns: out }, 200, "public, max-age=900");
+    }
     if (p.startsWith("/api/splits/")) {
       let sym = ""; try { sym = decodeURIComponent(p.slice(12)).toUpperCase(); } catch (e) {}
       if (!SYM.test(sym)) return R({ error: "Bad symbol" }, 400);
