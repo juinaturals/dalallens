@@ -1,11 +1,11 @@
 {
- "at": "2026-12-26",
- "stocks": 2115,
+ "at": "2027-01-02",
+ "stocks": 2123,
  "step": 10,
  "hold": 63,
  "testFrom": "2023-01-01",
- "signals": 166207,
- "skippedForBadBars": 737,
+ "signals": 167058,
+ "skippedForBadBars": 743,
  "survivorship": {
   "listed": 950,
   "withData": 940,
@@ -19,10 +19,10 @@
    "side": "bear",
    "grade": "A",
    "period": "test",
-   "n": 1259,
+   "n": 1281,
    "winPct": 49.4,
    "medianRetPct": -0.47,
-   "medianRetAfterCostPct": -1.77,
+   "medianRetAfterCostPct": -1.79,
    "worstAdversePct": -100
   },
   {
@@ -39,10 +39,10 @@
    "side": "bear",
    "grade": "B",
    "period": "test",
-   "n": 8643,
-   "winPct": 48.1,
-   "medianRetPct": -0.84,
-   "medianRetAfterCostPct": -1.87,
+   "n": 8776,
+   "winPct": 48.5,
+   "medianRetPct": -0.7,
+   "medianRetAfterCostPct": -1.67,
    "worstAdversePct": -100
   },
   {
@@ -52,17 +52,17 @@
    "n": 11162,
    "winPct": 46,
    "medianRetPct": -1.89,
-   "medianRetAfterCostPct": -2.92,
+   "medianRetAfterCostPct": -2.93,
    "worstAdversePct": -100
   },
   {
    "side": "bear",
    "grade": "C",
    "period": "test",
-   "n": 27565,
-   "winPct": 48.4,
-   "medianRetPct": -0.74,
-   "medianRetAfterCostPct": -1.78,
+   "n": 27951,
+   "winPct": 48.7,
+   "medianRetPct": -0.63,
+   "medianRetAfterCostPct": -1.67,
    "worstAdversePct": -100
   },
   {
@@ -79,10 +79,10 @@
    "side": "bull",
    "grade": "A",
    "period": "test",
-   "n": 1321,
+   "n": 1326,
    "winPct": 45.6,
-   "medianRetPct": -1.96,
-   "medianRetAfterCostPct": -3.21,
+   "medianRetPct": -1.97,
+   "medianRetAfterCostPct": -3.35,
    "worstAdversePct": -65.1
   },
   {
@@ -92,17 +92,17 @@
    "n": 1805,
    "winPct": 45.4,
    "medianRetPct": -2.6,
-   "medianRetAfterCostPct": -3.68,
+   "medianRetAfterCostPct": -3.69,
    "worstAdversePct": -82
   },
   {
    "side": "bull",
    "grade": "B",
    "period": "test",
-   "n": 7853,
-   "winPct": 48,
-   "medianRetPct": -0.85,
-   "medianRetAfterCostPct": -2.1,
+   "n": 7901,
+   "winPct": 47.9,
+   "medianRetPct": -0.92,
+   "medianRetAfterCostPct": -2.18,
    "worstAdversePct": -77.3
   },
   {
@@ -112,17 +112,17 @@
    "n": 11904,
    "winPct": 43.9,
    "medianRetPct": -3.11,
-   "medianRetAfterCostPct": -4.23,
+   "medianRetAfterCostPct": -4.25,
    "worstAdversePct": -90.5
   },
   {
    "side": "bull",
    "grade": "C",
    "period": "test",
-   "n": 26672,
-   "winPct": 48.2,
-   "medianRetPct": -0.82,
-   "medianRetAfterCostPct": -1.98,
+   "n": 26929,
+   "winPct": 48,
+   "medianRetPct": -0.91,
+   "medianRetAfterCostPct": -2.08,
    "worstAdversePct": -81.9
   },
   {
@@ -132,7 +132,7 @@
    "n": 34213,
    "winPct": 44.9,
    "medianRetPct": -2.47,
-   "medianRetAfterCostPct": -3.56,
+   "medianRetAfterCostPct": -3.59,
    "worstAdversePct": -87
   }
  ],
